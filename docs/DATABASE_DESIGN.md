@@ -1,0 +1,59 @@
+# Database Design
+
+## 1. Overview & Architecture
+
+Personal Automation Bot uses **SQLAlchemy 2.x** typed ORM (`Mapped`, `mapped_column`) backed by **SQLite** by default (`storage/database/personal_automation_bot.db`) and managed through **Alembic** schema migrations.
+
+- **Portable Primary Keys**: All models inherit `UUIDPrimaryKeyMixin` (`sqlalchemy.Uuid(as_uuid=True)`), compatible with both SQLite and future PostgreSQL backends.
+- **Timezone-Aware UTC Timestamps**: `UTCDateTime` (`app/database/base.py`) normalizes datetimes to UTC on write and restores `tzinfo=UTC` when reading back from SQLite.
+- **SQLite Pragmas**: Every connection (`app/database/session.py`) configures:
+  - `PRAGMA foreign_keys=ON`
+  - `PRAGMA busy_timeout=5000`
+  - `PRAGMA journal_mode=WAL` (for file-backed SQLite)
+- **Session Lifecycle**: Request-scoped sessions are injected via `get_db_session()` (with automatic rollback on exceptions) and atomic service/background work uses `session_scope()`.
+
+---
+
+## 2. Entity Relationship Summary
+
+```text
+conversations ──< messages          (ondelete: CASCADE)
+conversations ──< tasks             (ondelete: SET NULL — preserves task history)
+tasks         ──< task_steps        (ondelete: RESTRICT, unique(task_id, sequence))
+tasks         ──< approvals         (ondelete: RESTRICT)
+task_steps    ──< approvals         (ondelete: RESTRICT, nullable)
+tasks         ──< execution_logs    (ondelete: RESTRICT, nullable)
+task_steps    ──< execution_logs    (ondelete: RESTRICT, nullable)
+workflows     ──< schedules         (ondelete: RESTRICT)
+app_settings                        (standalone typed config store)
+tools                               (standalone tool config store)
+```
+
+---
+
+## 3. Core Models (`backend/app/models/`)
+
+1. **`AppSetting` (`app_settings`)**: `id`, `key` (unique, indexed), `value`, `value_type` (`string|integer|float|boolean|json`), `description`, `created_at`, `updated_at`. Rejects secret/credential-named keys.
+2. **`Conversation` (`conversations`)**: `id`, `title`, `status` (`active|archived`), `created_at`, `updated_at`.
+3. **`Message` (`messages`)**: `id`, `conversation_id` (FK, indexed), `role` (`user|assistant|system|tool`), `content`, `metadata` (JSON, mapped to `metadata_json`), `created_at`. Composite index on `(conversation_id, created_at)`.
+4. **`Task` (`tasks`)**: `id`, `conversation_id` (nullable FK), `title`, `description`, `status` (`pending|queued|running|awaiting_approval|completed|failed|cancelled`), `priority` (`1..10`), `error_message`, `created_at`, `updated_at`, `started_at`, `completed_at`. Composite index on `(status, created_at)`.
+5. **`TaskStep` (`task_steps`)**: `id`, `task_id` (FK, indexed), `sequence` (`>= 1`, unique per task), `name`, `description`, `status`, `input_data` (JSON), `output_data` (JSON), `error_message`, `created_at`, `started_at`, `completed_at`.
+6. **`Approval` (`approvals`)**: `id`, `task_id` (FK), `task_step_id` (nullable FK), `action_type`, `target`, `parameters_snapshot` (JSON), `status` (`pending|approved|rejected|expired|cancelled`), `requested_at`, `decided_at`, `rejection_reason`.
+7. **`ExecutionLog` (`execution_logs`)**: `id`, `task_id` (nullable FK), `task_step_id` (nullable FK), `level` (`DEBUG|INFO|WARNING|ERROR|CRITICAL`), `event_type`, `message`, `metadata` (JSON, mapped to `metadata_json`), `created_at`. Composite index on `(task_id, created_at)`.
+8. **`Tool` (`tools`)**: `id`, `name` (unique), `description`, `category` (`filesystem|desktop|browser|system|integration`), `enabled`, `configuration` (JSON), `created_at`, `updated_at`.
+9. **`Workflow` (`workflows`)**: `id`, `name` (unique), `description`, `definition` (JSON), `enabled`, `created_at`, `updated_at`.
+10. **`Schedule` (`schedules`)**: `id`, `workflow_id` (FK), `name` (unique), `trigger_type` (`cron|interval|date`), `trigger_configuration` (JSON), `enabled`, `next_run_at`, `created_at`, `updated_at`.
+
+---
+
+## 4. Alembic Migrations & Pre-Alembic Upgrade Safety
+
+- Configuration: `backend/alembic.ini` points to `app/database/migrations` (`env.py` resolves `DATABASE_URL` from `Settings` or `-x db_url=...` and enables SQLite `render_as_batch=True`).
+- Startup (`app/database/initialization.py`): Executes `alembic upgrade head` automatically when `AUTO_RUN_MIGRATIONS=true` rather than calling `Base.metadata.create_all()`.
+- **Pre-Alembic Safety**: If an existing SQLite database predates `alembic_version` and already contains any schema tables, `_prepare_pre_alembic_database()` preserves existing user tables and rows, creates only missing tables if partial, stamps the initial migration revision (`6668fbe4fb3c`), and then upgrades cleanly to `head`.
+- **Standard Commands** (from `backend/`):
+  ```powershell
+  alembic upgrade head
+  alembic downgrade -1
+  alembic revision --autogenerate -m "describe_change"
+  ```

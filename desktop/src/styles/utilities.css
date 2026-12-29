@@ -17,8 +17,9 @@
   color: var(--color-text-muted);
 }
 
-.text-danger {
-  color: var(--color-danger);
+.text-danger,
+.text-critical {
+  color: var(--color-critical);
 }
 
 .sr-only {

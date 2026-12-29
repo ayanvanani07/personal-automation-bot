@@ -1,9 +1,11 @@
-"""Common foundation schemas for health, system status, and structured errors."""
+"""Common foundation schemas for health, system status, pagination, and errors."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+T = TypeVar("T")
 
 
 class ErrorResponse(BaseModel):
@@ -39,3 +41,19 @@ class SystemStatusResponse(BaseModel):
     database_connected: bool
     uptime_seconds: float
     timestamp: datetime
+
+
+class PaginationParams(BaseModel):
+    """Validated offset/limit pagination parameters."""
+
+    limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+
+
+class PaginatedResponse(BaseModel, Generic[T]):
+    """Generic paginated collection response."""
+
+    items: list[T]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)

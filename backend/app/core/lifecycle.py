@@ -27,6 +27,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(
         log_level=settings.log_level,
         log_file=settings.resolved_log_file,
+        max_bytes=settings.log_max_bytes,
+        backup_count=settings.log_backup_count,
     )
     initialize_database(settings)
 

@@ -1,33 +1,35 @@
 # Implementation Roadmap
 
-## Phase 1 — Master Foundation *(Current — Complete)*
+## Phase 1 — Master Foundation *(Complete)*
 
 - Monorepo directory structure for `desktop/`, `backend/`, `storage/`, `scripts/`, and `docs/`
 - Electron main process, window lifecycle, backend supervisor, allowlisted IPC handlers, and hardened sandboxed preload bridge
-- React + Vite + TypeScript frontend shell, plain CSS design system, centralized API configuration/client, and Dashboard system readiness view
-- FastAPI application factory, Pydantic settings, structured logging, lifespan lifecycle, `/api/v1/health`, and `/api/v1/system/status`
-- SQLite initialization with SQLAlchemy 2.0 (`WAL` mode + foreign keys)
-- Pytest test suite (unit, integration, API) and Windows PowerShell automation scripts
+- React 18 + Vite + TypeScript frontend shell, plain CSS foundation, centralized API client, and Dashboard system readiness view
+- FastAPI application factory, Pydantic settings, logging, lifespan lifecycle, `/api/v1/health`, and `/api/v1/system/status`
+- Windows PowerShell automation scripts and initial test setup
 
 ---
 
-## Phase 2 — Core Persistence, Settings & Real-Time Events
+## Phase 2 — Backend Infrastructure, Database & Monochrome Design System *(Current — Complete)*
 
-- Implement SQLAlchemy domain models (`models/user.py`, `conversation.py`, `message.py`, `task.py`, `task_step.py`, `approval.py`, `tool.py`, `workflow.py`, `schedule.py`, `execution_log.py`, `app_setting.py`)
-- Set up Alembic migrations in `backend/app/database/migrations/`
-- Implement Pydantic schemas, service layer, and REST endpoints for conversations, tasks, settings, and logs
-- Implement `backend/app/events/` and `desktop/src/services/websocket/websocket-client.ts`
-- Add `docs/DATABASE_DESIGN.md` and `docs/API_DOCUMENTATION.md`
+- SQLAlchemy 2.x typed ORM architecture (`UTCDateTime`, UUID primary keys, SQLite WAL + FK pragmas, `session_scope()`)
+- 10 foundational models: `AppSetting`, `Conversation`, `Message`, `Task`, `TaskStep`, `Approval`, `ExecutionLog`, `Tool`, `Workflow`, `Schedule`
+- Alembic integration (`alembic.ini`, `env.py`, initial migration, safe pre-Alembic database migration bridging)
+- Pydantic v2 schemas (`common`, `settings`, `conversation`, `task`, `approval`, `tool`, `automation`)
+- Reusable service layer (`settings_service`, `conversation_service`, `task_service`) with status transition validation and secret-key protection
+- REST endpoints for settings, conversations, messages, and tasks with pagination, filtering, `404`/`422` handling, and request correlation logging
+- Official dark monochrome design system (`#111111`–`#292929`, `#FFFFFF`, `#A0A0A0`, `#666666`, `#333333`, `#DC4545`) and self-hosted `Poppins`, `Inter`, and `JetBrains Mono` fonts
+- Comprehensive unit, integration, migration, and API test suite + documentation (`DATABASE_DESIGN.md`, `API_DOCUMENTATION.md`, `SECURITY.md`)
 
 ---
 
-## Phase 3 — Security, Approvals & Tool Registry
+## Phase 3 — Security, Approvals, Tool Registry & Settings UI
 
 - Implement `backend/app/security/` (`policy_engine.py`, `risk_classifier.py`, `permission_manager.py`, `approval_manager.py`, `credential_manager.py`, `audit_manager.py`)
 - Implement `tools/base/` (`ToolInterface`, `ToolContext`, `ToolResult`) and `tools/registry.py`
-- Implement safe filesystem (`tools/filesystem/`) and system info/monitoring (`tools/system/`) tools
-- Build desktop `ApprovalDialog`, `ConfirmDialog`, `Toast`, `Approvals` page, and `Tools` page
-- Add `docs/SECURITY.md`
+- Implement safe filesystem (`tools/filesystem/`) and system monitoring (`tools/system/`) tools
+- Implement `backend/app/events/` and `desktop/src/services/websocket/websocket-client.ts`
+- Build desktop `ApprovalDialog`, `ConfirmDialog`, `Toast`, `Approvals` page, `Tools` page, and `Settings` page
 
 ---
 

@@ -17,12 +17,14 @@ From the repository root (`d:\personal-automation-bot`), run:
 .\scripts\setup.ps1
 ```
 
-What `setup.ps1` does:
-1. Creates `backend\.venv` if it does not already exist.
-2. Upgrades `pip` and installs `backend\requirements-dev.txt` (which includes `requirements.txt`).
-3. Creates `backend\.env` from `backend\.env.example` if missing.
-4. Ensures `storage\` subdirectories exist.
-5. Installs `desktop\` npm dependencies via `npm install`.
+Or manually set up the backend:
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install -r requirements-dev.txt
+```
 
 ---
 
@@ -30,10 +32,14 @@ What `setup.ps1` does:
 
 Backend settings are configured in `backend\.env` (never commit this file). Defaults from `backend\.env.example`:
 
+- `APP_NAME="Personal Automation Bot"`
 - `APP_ENV=development`
+- `APP_VERSION=0.2.0`
 - `API_HOST=127.0.0.1`
 - `API_PORT=8000`
+- `API_PREFIX=/api/v1`
 - `LOG_LEVEL=INFO`
+- `AUTO_RUN_MIGRATIONS=true`
 - `DATABASE_URL=` *(optional override; defaults to `sqlite:///.../storage/database/personal_automation_bot.db`)*
 - `CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]`
 
@@ -41,15 +47,33 @@ Frontend API configuration lives in `desktop\src\services\api\api-config.ts` and
 
 ---
 
-## 4. Running in Development
+## 4. Database Migrations (Alembic)
+
+Run migrations manually from `backend\` inside `.venv`:
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+
+# Apply all migrations
+alembic upgrade head
+
+# Roll back one migration
+alembic downgrade -1
+
+# Generate a new migration after model edits
+alembic revision --autogenerate -m "describe_schema_change"
+```
+
+---
+
+## 5. Running in Development
 
 ### Start Everything (Recommended)
 
 ```powershell
 .\scripts\start-dev.ps1
 ```
-
-This starts the FastAPI backend on `http://127.0.0.1:8000`, waits for `/api/v1/health`, then launches the Vite renderer + Electron desktop shell.
 
 ### Stop Dev Processes
 
@@ -61,7 +85,8 @@ This starts the FastAPI backend on `http://127.0.0.1:8000`, waits for `/api/v1/h
 
 ```powershell
 cd backend
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+.\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload
 ```
 
 ### Run Desktop Only
@@ -71,13 +96,11 @@ cd desktop
 npm run dev
 ```
 
-When launched standalone, Electron's `backend-manager.ts` automatically probes `127.0.0.1:8000` and spawns `backend\.venv` if the backend is not already running.
-
 ---
 
-## 5. Testing, Linting & Building
+## 6. Testing, Linting & Building
 
-Run all Phase 1 validations:
+Run all automated validations:
 
 ```powershell
 .\scripts\test.ps1
@@ -88,8 +111,9 @@ Or run individual checks:
 ```powershell
 # Backend tests & lint
 cd backend
-.\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\Activate.ps1
+pytest -v
+ruff check app tests
 
 # Frontend typecheck, lint & build
 cd desktop
@@ -98,8 +122,20 @@ npm run lint
 npm run build
 ```
 
-Production desktop build script:
+Production build check script:
 
 ```powershell
 .\scripts\build.ps1
 ```
+
+---
+
+## 7. Monochrome Design System Usage Conventions
+
+All frontend components and pages must consume centralized tokens from `desktop/src/styles/variables.css`:
+
+- **Surfaces**: `--color-bg-primary` (`#111111`), `--color-bg-secondary` (`#191919`), `--color-surface` / `--color-bg-card` (`#222222`), `--color-surface-elevated` / `--color-bg-elevated` (`#292929`).
+- **Text & Borders**: `--color-text-primary` (`#FFFFFF`), `--color-text-secondary` (`#A0A0A0`), `--color-text-muted` (`#666666`), `--color-border` (`#333333`).
+- **Accents**: `--color-accent` (`#FFFFFF`) and `--color-critical` / `--color-danger` (`#DC4545`, reserved strictly for critical errors and destructive confirmations).
+- **Fonts**: `--font-heading` (`Poppins`), `--font-body` (`Inter`), `--font-mono` (`JetBrains Mono`), loaded locally via `@fontsource/*`.
+- **Component CSS**: Use component-scoped `.css` files (`ComponentName.css`) and CSS custom properties — never hardcode hex colors inside components.

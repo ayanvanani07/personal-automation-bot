@@ -1,11 +1,12 @@
-"""Integration tests for SQLite initialization and pragmas."""
+"""Integration tests for SQLite initialization, pragmas, and transactional scopes."""
 
 import pytest
 from sqlalchemy import text
 
 from app.core.config import Settings
 from app.database.initialization import initialize_database
-from app.database.session import get_db, is_database_connected
+from app.database.session import get_db, is_database_connected, session_scope
+from app.models import AppSetting
 
 
 @pytest.mark.integration
@@ -36,3 +37,16 @@ def test_get_db_yields_working_session(isolated_settings: Settings) -> None:
         assert result == 1
     finally:
         session_gen.close()
+
+
+@pytest.mark.integration
+def test_session_scope_rolls_back_on_exception(isolated_settings: Settings) -> None:
+    initialize_database(isolated_settings)
+
+    with pytest.raises(RuntimeError), session_scope() as session:
+        session.add(AppSetting(key="rollback.test", value="1"))
+        raise RuntimeError("Force rollback")
+
+    with session_scope() as session:
+        persisted = session.query(AppSetting).filter_by(key="rollback.test").first()
+        assert persisted is None

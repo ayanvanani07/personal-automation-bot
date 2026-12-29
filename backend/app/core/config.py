@@ -1,5 +1,7 @@
 """Environment-driven application configuration."""
 
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,6 +16,8 @@ from app.core.constants import (
     DEFAULT_LOG_FILENAME,
 )
 from app.utils.path_utils import get_backend_root, get_repo_root
+
+_VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 
 class Settings(BaseSettings):
@@ -35,6 +39,8 @@ class Settings(BaseSettings):
     api_port: int = 8000
     api_prefix: str = API_V1_PREFIX
     log_level: str = "INFO"
+    log_max_bytes: int = 5 * 1024 * 1024
+    log_backup_count: int = 3
 
     cors_origins: list[str] = Field(
         default_factory=lambda: [
@@ -45,6 +51,38 @@ class Settings(BaseSettings):
 
     storage_dir: Path | None = None
     database_url: str | None = None
+    auto_run_migrations: bool = True
+
+    @field_validator("app_env")
+    @classmethod
+    def _validate_app_env(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        return normalized or "development"
+
+    @field_validator("api_port")
+    @classmethod
+    def _validate_api_port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("api_port must be between 1 and 65535.")
+        return value
+
+    @field_validator("api_prefix")
+    @classmethod
+    def _validate_api_prefix(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            return API_V1_PREFIX
+        if not stripped.startswith("/"):
+            stripped = f"/{stripped}"
+        return stripped.rstrip("/") or API_V1_PREFIX
+
+    @field_validator("log_level")
+    @classmethod
+    def _validate_log_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if normalized not in _VALID_LOG_LEVELS:
+            raise ValueError(f"log_level must be one of {sorted(_VALID_LOG_LEVELS)}.")
+        return normalized
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -61,9 +99,13 @@ class Settings(BaseSettings):
 
     @property
     def resolved_storage_dir(self) -> Path:
-        """Resolve the local storage root directory."""
+        """Resolve the local storage root directory safely across dev and packaged builds."""
         if self.storage_dir is not None:
             return self.storage_dir.expanduser().resolve()
+        if getattr(sys, "frozen", False):
+            local_app_data = os.environ.get("LOCALAPPDATA")
+            if local_app_data:
+                return (Path(local_app_data) / "PersonalAutomationBot" / "storage").resolve()
         return (get_repo_root() / "storage").resolve()
 
     @property

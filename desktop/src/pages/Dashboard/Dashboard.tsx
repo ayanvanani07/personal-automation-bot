@@ -137,14 +137,14 @@ export function Dashboard({ diagnostics }: DashboardProps) {
 
       <section className="dashboard__card dashboard__foundation">
         <div className="dashboard__card-header">
-          <h2>Phase 1 Foundation Status</h2>
+          <h2>System Foundation Status</h2>
           <span className="dashboard__tag dashboard__tag--connected">READY</span>
         </div>
         <p className="dashboard__description">
-          Core monorepo structure, Electron main/preload/IPC isolation, React UI shell,
-          centralized API configuration, FastAPI application startup, and SQLite initialization are
-          active. Domain models, AI orchestration, security policies, automation tools, browser
-          control, and external integrations are cleanly structured and reserved for Phase 2+.
+          Core monorepo structure, Electron main/preload/IPC isolation, monochrome design tokens,
+          centralized API client, FastAPI backend, SQLite persistence models, and Alembic database
+          migrations are active. AI orchestration, automation tools, browser control, and external
+          integrations remain cleanly reserved for Phase 3+.
         </p>
       </section>
     </div>

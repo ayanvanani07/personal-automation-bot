@@ -6,7 +6,7 @@ export interface NavItem {
 }
 
 export const APP_TITLE = 'Personal Automation Bot';
-export const APP_SUBTITLE = 'Phase 1 Foundation';
+export const APP_SUBTITLE = 'Desktop Control Center';
 
 export const NAVIGATION_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', active: true },
@@ -16,5 +16,5 @@ export const NAVIGATION_ITEMS: NavItem[] = [
   { id: 'tools', label: 'Tools', active: false, phaseBadge: 'Phase 3' },
   { id: 'integrations', label: 'Integrations', active: false, phaseBadge: 'Phase 5' },
   { id: 'history', label: 'History', active: false, phaseBadge: 'Phase 4' },
-  { id: 'settings', label: 'Settings', active: false, phaseBadge: 'Phase 2' },
+  { id: 'settings', label: 'Settings', active: false, phaseBadge: 'Phase 3' },
 ];

@@ -18,3 +18,9 @@
   overflow-y: auto;
   padding: var(--space-6);
 }
+
+@media (max-width: 840px) {
+  .main-layout__content {
+    padding: var(--space-4);
+  }
+}
