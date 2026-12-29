@@ -27,7 +27,7 @@ export async function createMainWindow(): Promise<BrowserWindow> {
     minHeight: 640,
     show: false,
     title: 'Personal Automation Bot',
-    backgroundColor: '#0f141b',
+    backgroundColor: '#111111',
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,

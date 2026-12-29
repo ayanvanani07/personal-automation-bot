@@ -1,34 +1,46 @@
-:root {
-  --color-bg-primary: #0b1017;
-  --color-bg-secondary: #121923;
-  --color-bg-elevated: #182230;
-  --color-bg-hover: #1e2a3b;
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
 
-  --color-border-subtle: #233044;
-  --color-border-strong: #32445e;
+  /* Official Monochrome Surfaces */
+  --color-bg-primary: #111111;
+  --color-bg-secondary: #191919;
+  --color-bg-card: #222222;
+  --color-bg-elevated: #292929;
+  --color-bg-hover: #303030;
 
-  --color-text-primary: #e6edf5;
-  --color-text-secondary: #9fb0c7;
-  --color-text-muted: #6f829c;
+  /* Official Typography Hierarchy */
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #a0a0a0;
+  --color-text-muted: #666666;
 
-  --color-accent: #38bdf8;
-  --color-accent-soft: rgba(56, 189, 248, 0.14);
+  /* Borders & Dividers */
+  --color-border: #333333;
+  --color-border-subtle: #2a2a2a;
+  --color-border-strong: #4a4a4a;
 
-  --color-success: #22c55e;
-  --color-success-soft: rgba(34, 197, 94, 0.14);
-  --color-warning: #f59e0b;
-  --color-warning-soft: rgba(245, 158, 11, 0.14);
-  --color-danger: #ef4444;
-  --color-danger-soft: rgba(239, 68, 68, 0.14);
+  /* Official Accents & Semantic States */
+  --color-accent: #ffffff;
+  --color-accent-contrast: #111111;
+  --color-accent-soft: rgba(255, 255, 255, 0.08);
+  --color-accent-border: rgba(255, 255, 255, 0.24);
 
-  --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+  --color-danger: #dc4545;
+  --color-danger-soft: rgba(220, 69, 69, 0.12);
+  --color-danger-border: rgba(220, 69, 69, 0.38);
 
+  /* Typography */
+  --font-heading: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  /* Radii */
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
 
+  /* Spacing Scale */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -37,7 +49,42 @@
   --space-6: 24px;
   --space-8: 32px;
 
+  /* Layout, Elevation & Motion */
   --sidebar-width: 248px;
   --header-height: 64px;
-  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.32);
+  --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * Reserved token override layer for a possible future light monochrome theme.
+ * No runtime theme switcher is exposed in Phase 1.
+ */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg-primary: #f7f7f7;
+  --color-bg-secondary: #efefef;
+  --color-bg-card: #ffffff;
+  --color-bg-elevated: #e8e8e8;
+  --color-bg-hover: #dfdfdf;
+
+  --color-text-primary: #111111;
+  --color-text-secondary: #555555;
+  --color-text-muted: #888888;
+
+  --color-border: #d4d4d4;
+  --color-border-subtle: #e2e2e2;
+  --color-border-strong: #b8b8b8;
+
+  --color-accent: #111111;
+  --color-accent-contrast: #ffffff;
+  --color-accent-soft: rgba(17, 17, 17, 0.06);
+  --color-accent-border: rgba(17, 17, 17, 0.22);
+
+  --color-danger: #dc4545;
+  --color-danger-soft: rgba(220, 69, 69, 0.1);
+  --color-danger-border: rgba(220, 69, 69, 0.35);
+
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.08);
 }

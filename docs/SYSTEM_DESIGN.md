@@ -67,3 +67,25 @@ The directory structure already establishes package boundaries for:
 - **`app/models/`, `schemas/`, `services/`**: Domain persistence models, contracts, and business logic.
 
 These packages intentionally contain only `__init__.py` markers in Phase 1 to preserve clean boundaries without premature implementation.
+
+---
+
+## 4. Visual Design Tokens & Typography
+
+All UI modules, dialogs, notifications, and loading states must consume centralized CSS custom properties defined in `desktop/src/styles/variables.css` rather than hardcoded colors:
+
+| Token | Value | Usage |
+| --- | --- | --- |
+| `--color-bg-primary` | `#111111` | Electron window & app canvas background |
+| `--color-bg-secondary` | `#191919` | Sidebar and header surfaces |
+| `--color-bg-card` | `#222222` | Dashboard and domain cards |
+| `--color-bg-elevated` | `#292929` | Elevated controls, pills, active nav states |
+| `--color-border` | `#333333` | Subtle surface dividers and borders |
+| `--color-text-primary` | `#FFFFFF` | Primary text & monochrome primary accent |
+| `--color-text-secondary` | `#A0A0A0` | Readable secondary text and labels |
+| `--color-text-muted` | `#666666` | Disabled states and muted markers |
+| `--color-danger` | `#DC4545` | Critical errors and destructive actions |
+| `--font-heading` | `Poppins` | Headings (`h1`–`h4`, brand titles) |
+| `--font-body` | `Inter` | Standard body and control copy |
+| `--font-mono` | `JetBrains Mono` | Endpoints, versions, timestamps, runtime info |
+

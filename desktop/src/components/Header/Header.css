@@ -6,7 +6,7 @@
   justify-content: space-between;
   padding: 0 var(--space-6);
   background-color: var(--color-bg-secondary);
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border);
   gap: var(--space-4);
 }
 
@@ -17,13 +17,15 @@
 }
 
 .header__title {
+  font-family: var(--font-heading);
   font-size: 17px;
   font-weight: 600;
+  color: var(--color-text-primary);
 }
 
 .header__subtitle {
   font-size: 12.5px;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 
 .header__actions {
@@ -36,25 +38,26 @@
   padding: 5px 10px;
   border-radius: var(--radius-full);
   font-size: 12px;
+  font-weight: 500;
   color: var(--color-text-secondary);
   background-color: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border);
 }
 
 .header__refresh-btn {
   padding: 6px 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   background-color: var(--color-bg-elevated);
   color: var(--color-text-primary);
   font-size: 13px;
   font-weight: 500;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .header__refresh-btn:not(:disabled):hover {
   background-color: var(--color-bg-hover);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-border);
 }
 
 .header__refresh-btn:disabled {

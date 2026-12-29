@@ -25,7 +25,8 @@ export function Dashboard({ diagnostics }: DashboardProps) {
       {errorMessage && (
         <div className="dashboard__alert" role="alert">
           <div>
-            <strong>Backend Connection Issue:</strong> {errorMessage}
+            <strong className="dashboard__alert-title">Backend Connection Issue:</strong>{' '}
+            {errorMessage}
           </div>
           <span className="mono">{API_CONFIG.baseUrl}</span>
         </div>
@@ -99,7 +100,7 @@ export function Dashboard({ diagnostics }: DashboardProps) {
             <h2>Desktop Shell & Preload IPC</h2>
             <span
               className={`dashboard__tag ${
-                isElectronRuntime ? 'dashboard__tag--connected' : 'dashboard__tag--connecting'
+                isElectronRuntime ? 'dashboard__tag--connected' : 'dashboard__tag--neutral'
               }`}
             >
               {isElectronRuntime ? 'ELECTRON' : 'BROWSER'}

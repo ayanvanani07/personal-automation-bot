@@ -53,7 +53,7 @@ FastAPI Backend (127.0.0.1:8000) ──▶ SQLite (storage/database/)
 
 - **No raw `ipcRenderer` exposure**: `preload.ts` uses `contextBridge.exposeInMainWorld('electronAPI', apiBridge)` over explicitly defined channel constants in `ipc-channels.ts`.
 - **Sandboxed renderer**: `webPreferences` enforces `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, and `webSecurity: true`.
-- **Bundled preload**: `electron/preload/preload.ts` is bundled into CommonJS (`dist-electron/preload.js`) with `esbuild` so multi-file preload imports execute cleanly inside Electron's sandbox.
+- **Bundled preload**: `electron/preload/preload.ts` is bundled into CommonJS (`dist-electron/preload.cjs`) with `esbuild` so multi-file preload imports execute cleanly inside Electron's sandbox.
 
 ---
 
@@ -62,3 +62,14 @@ FastAPI Backend (127.0.0.1:8000) ──▶ SQLite (storage/database/)
 - **Engine**: SQLite via SQLAlchemy 2.0 (`sqlite:///.../storage/database/personal_automation_bot.db` by default).
 - **Pragmas**: `PRAGMA foreign_keys = ON` and `PRAGMA journal_mode = WAL` enabled on every connection for referential integrity and concurrent read safety.
 - **Initialization**: Handled cleanly inside FastAPI's `lifespan` hook (`core/lifecycle.py` -> `database/initialization.py`), ensuring storage directories exist and verifying connectivity at startup.
+
+---
+
+## 5. Official Visual Design System
+
+The desktop shell and React UI enforce a strict dark monochrome visual identity across all current and future screens:
+
+- **Surface & Text Palette**: `#111111` (primary), `#191919` (secondary), `#222222` (cards), `#292929` (elevated), `#333333` (borders), `#FFFFFF` (primary text & primary accent), `#A0A0A0` (secondary text), `#666666` (muted), `#DC4545` (critical/destructive).
+- **Typography**: Self-hosted `Poppins` for headings, `Inter` for body copy, and `JetBrains Mono` for technical metadata.
+- **Centralized Tokens**: Defined in `desktop/src/styles/variables.css` with a reserved `[data-theme='light']` override layer for future extensibility (no theme switcher UI exposed).
+
