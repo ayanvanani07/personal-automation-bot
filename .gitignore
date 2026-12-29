@@ -1,0 +1,89 @@
+# Python virtual environments & caches
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+build/
+develop-eggs/
+dist/
+eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Vite / Electron
+node_modules/
+desktop/node_modules/
+desktop/dist/
+desktop/dist-electron/
+desktop/release/
+desktop/out/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment files & secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+desktop/.env
+!.env.example
+!backend/.env.example
+!desktop/.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+client_secret*.json
+token.json
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+storage/database/*
+!storage/database/.gitkeep
+
+# Logs
+*.log
+storage/logs/*
+!storage/logs/.gitkeep
+
+# Generated artifacts, browser profiles & backups
+storage/artifacts/screenshots/*
+!storage/artifacts/screenshots/.gitkeep
+storage/artifacts/downloads/*
+!storage/artifacts/downloads/.gitkeep
+storage/artifacts/reports/*
+!storage/artifacts/reports/.gitkeep
+storage/browser/*
+!storage/browser/.gitkeep
+storage/backups/*
+!storage/backups/.gitkeep
+
+# Runtime PID / temp files
+.dev-pids.json
+*.pid
+*.tmp
+*.bak
+
+# IDE & OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

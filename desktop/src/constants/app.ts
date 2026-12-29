@@ -1,0 +1,20 @@
+export interface NavItem {
+  id: string;
+  label: string;
+  active: boolean;
+  phaseBadge?: string;
+}
+
+export const APP_TITLE = 'Personal Automation Bot';
+export const APP_SUBTITLE = 'Phase 1 Foundation';
+
+export const NAVIGATION_ITEMS: NavItem[] = [
+  { id: 'dashboard', label: 'Dashboard', active: true },
+  { id: 'assistant', label: 'Assistant', active: false, phaseBadge: 'Phase 4' },
+  { id: 'automations', label: 'Automations', active: false, phaseBadge: 'Phase 4' },
+  { id: 'approvals', label: 'Approvals', active: false, phaseBadge: 'Phase 3' },
+  { id: 'tools', label: 'Tools', active: false, phaseBadge: 'Phase 3' },
+  { id: 'integrations', label: 'Integrations', active: false, phaseBadge: 'Phase 5' },
+  { id: 'history', label: 'History', active: false, phaseBadge: 'Phase 4' },
+  { id: 'settings', label: 'Settings', active: false, phaseBadge: 'Phase 2' },
+];
