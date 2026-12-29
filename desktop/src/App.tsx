@@ -1,24 +1,103 @@
-import { useBackendStatus } from '@/hooks/useBackendStatus';
-import { MainLayout } from '@/layouts/MainLayout/MainLayout';
-import { Dashboard } from '@/pages/Dashboard/Dashboard';
+import { useEffect, useState } from 'react';
 
-export function App() {
+import { ErrorBoundary } from '@/components/ErrorBoundary/ErrorBoundary';
+import { ToastContainer } from '@/components/Toast/Toast';
+import type { ActiveRouteId } from '@/constants/app';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useBackendStatus } from '@/hooks/useBackendStatus';
+import { useToast } from '@/hooks/useToast';
+import { MainLayout } from '@/layouts/MainLayout/MainLayout';
+import { AppRoutes } from '@/routes/AppRoutes';
+import { apiClient } from '@/services/api/api-client';
+import { websocketClient } from '@/services/websocket/websocket-client';
+
+const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> = {
+  dashboard: {
+    title: 'System Dashboard',
+    subtitle: 'Local runtime diagnostics, API connectivity, and database readiness',
+  },
+  approvals: {
+    title: 'Security Approvals',
+    subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',
+  },
+  tools: {
+    title: 'Tools & Safety Policies',
+    subtitle: 'Manage filesystem and system tools gated by centralized policy controls',
+  },
+  settings: {
+    title: 'Settings & Credential Vault',
+    subtitle: 'Manage typed configuration and DPAPI-encrypted local secrets',
+  },
+};
+
+function WorkspaceShell() {
   const diagnostics = useBackendStatus();
+  const { showToast } = useToast();
+  const [activeRoute, setActiveRoute] = useState<ActiveRouteId>('dashboard');
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+
+  useEffect(() => {
+    websocketClient.connect();
+    const unsubscribe = websocketClient.subscribe((event) => {
+      if (event.event_type === 'approval.requested') {
+        showToast({
+          title: 'New Approval Request',
+          message: String(event.payload.action_type ?? 'High-risk operation queued'),
+          variant: 'default',
+        });
+      }
+      if (
+        event.event_type === 'connected' ||
+        event.event_type === 'approval.requested' ||
+        event.event_type === 'approval.decided'
+      ) {
+        void apiClient
+          .listApprovals('pending', 1, 0)
+          .then((res) => setPendingApprovalsCount(res.total))
+          .catch(() => {});
+      }
+    });
+
+    void apiClient
+      .listApprovals('pending', 1, 0)
+      .then((res) => setPendingApprovalsCount(res.total))
+      .catch(() => {});
+
+    return () => {
+      unsubscribe();
+      websocketClient.disconnect();
+    };
+  }, [showToast]);
+
+  const headerMeta = ROUTE_HEADERS[activeRoute];
 
   return (
     <MainLayout
-      activeRoute="dashboard"
-      pageTitle="System Dashboard"
-      pageSubtitle="Local runtime diagnostics, API connectivity, and database readiness"
+      activeRoute={activeRoute}
+      pageTitle={headerMeta.title}
+      pageSubtitle={headerMeta.subtitle}
       connectionState={diagnostics.connectionState}
       isElectronRuntime={diagnostics.isElectronRuntime}
       isRefreshing={diagnostics.isRefreshing}
+      navBadges={{ approvals: pendingApprovalsCount }}
+      onNavigate={(id) => setActiveRoute(id as ActiveRouteId)}
       onRefresh={() => {
         void diagnostics.refresh();
       }}
     >
-      <Dashboard diagnostics={diagnostics} />
+      <AppRoutes activeRoute={activeRoute} diagnostics={diagnostics} />
     </MainLayout>
+  );
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <ToastProvider>
+        <WorkspaceShell />
+        <ToastContainer />
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }
 

@@ -13,6 +13,8 @@ interface MainLayoutProps {
   connectionState: ConnectionIndicatorState;
   isElectronRuntime: boolean;
   isRefreshing: boolean;
+  navBadges?: Record<string, number>;
+  onNavigate: (routeId: string) => void;
   onRefresh: () => void;
   children: ReactNode;
 }
@@ -24,12 +26,14 @@ export function MainLayout({
   connectionState,
   isElectronRuntime,
   isRefreshing,
+  navBadges,
+  onNavigate,
   onRefresh,
   children,
 }: MainLayoutProps) {
   return (
     <div className="main-layout">
-      <Sidebar activeRoute={activeRoute} />
+      <Sidebar activeRoute={activeRoute} onNavigate={onNavigate} badges={navBadges} />
       <div className="main-layout__body">
         <Header
           title={pageTitle}

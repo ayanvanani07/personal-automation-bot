@@ -43,6 +43,8 @@ desktop/.env
 *.pem
 *.key
 *.p12
+*.vault
+storage/credentials.vault
 credentials.json
 client_secret*.json
 token.json

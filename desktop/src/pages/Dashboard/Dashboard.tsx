@@ -141,10 +141,10 @@ export function Dashboard({ diagnostics }: DashboardProps) {
           <span className="dashboard__tag dashboard__tag--connected">READY</span>
         </div>
         <p className="dashboard__description">
-          Core monorepo structure, Electron main/preload/IPC isolation, monochrome design tokens,
-          centralized API client, FastAPI backend, SQLite persistence models, and Alembic database
-          migrations are active. AI orchestration, automation tools, browser control, and external
-          integrations remain cleanly reserved for Phase 3+.
+          Core Electron isolation, monochrome design system, FastAPI backend, SQLite migrations,
+          WebSocket event bus, security policy &amp; approval controls, DPAPI credential vault, and
+          confined filesystem/system tools are active. AI orchestration, workflow execution, browser
+          control, and external integrations remain cleanly reserved for Phase 4+.
         </p>
       </section>
     </div>

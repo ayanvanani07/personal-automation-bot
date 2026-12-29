@@ -88,6 +88,18 @@ Response (`200 OK`):
 }
 ```
 
+### `GET /api/v1/settings/credentials`
+
+Lists encrypted credential keys with masked previews (`[{"key": "github.pat", "masked_preview": "••••••••"}]`). Plaintext secrets are never returned.
+
+### `PUT /api/v1/settings/credentials/{key}`
+
+Encrypts and stores a write-only credential via Windows DPAPI (`{"value": "..."}`).
+
+### `DELETE /api/v1/settings/credentials/{key}` (`204 No Content`)
+
+Deletes a stored credential or returns `404`.
+
 ---
 
 ## 3. Conversation Endpoints
@@ -146,3 +158,33 @@ Returns paginated task summaries with optional `status` and `conversation_id` fi
 ### `GET /api/v1/tasks/{task_id}`
 
 Returns task metadata along with its ordered `steps`, or `404` if missing.
+
+---
+
+## 5. Approval Endpoints
+
+- `GET /api/v1/approvals?status=pending&limit=20&offset=0`: Lists approval requests.
+- `POST /api/v1/approvals` (`201 Created`): Creates a pending approval snapshot (`task_id`, `action_type`, `target`, `parameters_snapshot`).
+- `GET /api/v1/approvals/{approval_id}`: Retrieves an approval record (`404` if missing).
+- `POST /api/v1/approvals/{approval_id}/approve`: Approves a pending request and emits `approval.decided`.
+- `POST /api/v1/approvals/{approval_id}/reject`: Rejects a pending request with optional `{"reason": "..."}` and emits `approval.decided`.
+
+---
+
+## 6. Tool Registry & Execution Endpoints
+
+- `GET /api/v1/tools?limit=20&offset=0`: Lists all registered tools merged with database `enabled` flags and `default_risk` metadata.
+- `GET /api/v1/tools/{tool_name}`: Retrieves tool metadata and JSON parameter schema.
+- `PATCH /api/v1/tools/{tool_name}`: Enables/disables a tool or updates its stored configuration (`{"enabled": false}`).
+- `POST /api/v1/tools/{tool_name}/execute`: Evaluates `PermissionManager` (`RiskClassifier` + `PolicyEngine` + `ApprovalManager`). Returns:
+  - `{"status": "executed", "result": {...}}` when permitted (or supplied with matching `approval_id`).
+  - `{"status": "awaiting_approval", "approval_id": "..."}` when high/critical risk requires user approval.
+  - `403 Forbidden` when denied by policy or tool disablement.
+
+---
+
+## 7. Audit Log & WebSocket Endpoints
+
+- `GET /api/v1/logs?level=INFO&limit=30&offset=0`: Lists sanitized `ExecutionLog` entries newest-first.
+- `WS /ws`: Emits `connected`, `pong` (on `"ping"`), `approval.requested`, `approval.decided`, `tool.executed`, `tool.updated`, and `setting.updated` JSON events.
+

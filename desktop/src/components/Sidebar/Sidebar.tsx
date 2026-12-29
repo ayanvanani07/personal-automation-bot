@@ -4,9 +4,11 @@ import './Sidebar.css';
 
 interface SidebarProps {
   activeRoute: string;
+  onNavigate: (routeId: string) => void;
+  badges?: Record<string, number>;
 }
 
-export function Sidebar({ activeRoute }: SidebarProps) {
+export function Sidebar({ activeRoute, onNavigate, badges }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Primary navigation">
       <div className="sidebar__brand">
@@ -24,6 +26,7 @@ export function Sidebar({ activeRoute }: SidebarProps) {
         <ul className="sidebar__list">
           {NAVIGATION_ITEMS.map((item) => {
             const isCurrent = item.id === activeRoute;
+            const badgeCount = badges?.[item.id];
             return (
               <li key={item.id} className="sidebar__item">
                 <button
@@ -31,6 +34,11 @@ export function Sidebar({ activeRoute }: SidebarProps) {
                   disabled={!item.active}
                   aria-current={isCurrent ? 'page' : undefined}
                   className={`sidebar__link ${isCurrent ? 'sidebar__link--active' : ''}`}
+                  onClick={() => {
+                    if (item.active) {
+                      onNavigate(item.id);
+                    }
+                  }}
                   title={
                     item.active
                       ? item.label
@@ -38,9 +46,11 @@ export function Sidebar({ activeRoute }: SidebarProps) {
                   }
                 >
                   <span>{item.label}</span>
-                  {item.phaseBadge && (
+                  {item.phaseBadge ? (
                     <span className="sidebar__badge">{item.phaseBadge}</span>
-                  )}
+                  ) : badgeCount && badgeCount > 0 ? (
+                    <span className="sidebar__badge sidebar__badge--count">{badgeCount}</span>
+                  ) : null}
                 </button>
               </li>
             );
@@ -50,7 +60,7 @@ export function Sidebar({ activeRoute }: SidebarProps) {
 
       <div className="sidebar__footer">
         <span className="sidebar__footer-label">Local-First Desktop Bot</span>
-        <span className="sidebar__footer-meta mono">v0.2.0</span>
+        <span className="sidebar__footer-meta mono">v0.3.0</span>
       </div>
     </aside>
   );

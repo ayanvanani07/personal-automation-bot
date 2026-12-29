@@ -1,11 +1,11 @@
-"""FastAPI application factory and ASGI entrypoint."""
+"""FastAPI application factory, WebSocket endpoint, and ASGI entrypoint."""
 
 import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
@@ -13,6 +13,8 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.lifecycle import lifespan
 from app.core.logging import request_id_var
+from app.events.event_manager import EventManager
+from app.events.event_types import EventType, RealtimeEvent
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +46,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         incoming_id = request.headers.get("X-Request-ID")
-        correlation_id = incoming_id.strip()[:64] if incoming_id and incoming_id.strip() else str(
-            uuid.uuid4()
+        correlation_id = (
+            incoming_id.strip()[:64]
+            if incoming_id and incoming_id.strip()
+            else str(uuid.uuid4())
         )
         token = request_id_var.set(correlation_id)
         started = time.perf_counter()
@@ -66,6 +70,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(application)
     application.include_router(api_router, prefix=resolved_settings.api_prefix)
+
+    @application.websocket("/ws")
+    async def websocket_events(websocket: WebSocket) -> None:
+        event_manager: EventManager = application.state.event_manager
+        await event_manager.websocket_manager.connect(websocket)
+        try:
+            connected_event = RealtimeEvent(
+                event_type=EventType.CONNECTED,
+                payload={
+                    "service": resolved_settings.app_name,
+                    "version": resolved_settings.app_version,
+                },
+            )
+            await websocket.send_json(connected_event.model_dump(mode="json"))
+            while True:
+                raw_message = await websocket.receive_text()
+                if raw_message.strip().lower() == "ping":
+                    pong_event = RealtimeEvent(event_type=EventType.PONG)
+                    await websocket.send_json(pong_event.model_dump(mode="json"))
+        except WebSocketDisconnect:
+            event_manager.websocket_manager.disconnect(websocket)
 
     @application.get("/", tags=["root"])
     def read_root() -> dict[str, str]:

@@ -52,6 +52,21 @@ class Settings(BaseSettings):
     storage_dir: Path | None = None
     database_url: str | None = None
     auto_run_migrations: bool = True
+    allowed_filesystem_roots: list[Path] = Field(default_factory=list)
+    require_approval_for_high_risk: bool = True
+
+    @field_validator("allowed_filesystem_roots", mode="before")
+    @classmethod
+    def _parse_allowed_roots(cls, value: object) -> list[Path]:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if not stripped.startswith("["):
+                return [Path(item.strip()) for item in stripped.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [Path(str(item).strip()) for item in value if str(item).strip()]
+        return list(value)  # type: ignore[arg-type]
 
     @field_validator("app_env")
     @classmethod
@@ -124,6 +139,18 @@ class Settings(BaseSettings):
     def resolved_log_file(self) -> Path:
         """Resolve the backend log file path inside storage/logs."""
         return self.resolved_storage_dir / "logs" / DEFAULT_LOG_FILENAME
+
+    @property
+    def resolved_credentials_vault_path(self) -> Path:
+        """Resolve the DPAPI-encrypted credentials vault file inside storage."""
+        return self.resolved_storage_dir / "credentials.vault"
+
+    @property
+    def resolved_allowed_filesystem_roots(self) -> tuple[Path, ...]:
+        """Resolve allowed filesystem root directories for safe file tools."""
+        if self.allowed_filesystem_roots:
+            return tuple(root.expanduser().resolve() for root in self.allowed_filesystem_roots)
+        return (self.resolved_storage_dir,)
 
 
 @lru_cache(maxsize=1)

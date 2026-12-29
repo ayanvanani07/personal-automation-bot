@@ -1,26 +1,43 @@
-# Security Architecture (Phase 2 Baseline)
+# Security Architecture (Phase 3)
 
-## 1. Implemented Security Controls
+## 1. Centralized Security Pipeline (`backend/app/security/`)
 
-1. **No Plaintext Credentials in Settings or Git**:
-   - `AppSetting` validation (`app/schemas/settings.py`) blocks keys containing secret markers (`secret`, `password`, `passwd`, `token`, `api_key`, `apikey`, `private_key`, `credential`, `auth_key`).
-   - `.env`, `*.pem`, `*.key`, `credentials.json`, `token.json`, local databases, and logs are excluded in `.gitignore`.
-2. **Secret-Safe Logging**:
-   - `RequestCorrelationFilter` (`app/core/logging.py`) attaches `request_id` for diagnostics and masks credential-like `key=value` substrings (`redact_sensitive_text`) before writing console or rotating log files.
-3. **Validated Input & Mass-Assignment Prevention**:
-   - All API endpoints bind separate Pydantic v2 `Create`, `Update`, and `Response` models (`extra` ignored by default, strict type/range/length validators, no raw ORM model binding).
-4. **Sanitized Error Responses**:
-   - Global handlers in `app/core/exceptions.py` catch `IntegrityError`, `SQLAlchemyError`, and unexpected exceptions, returning standardized `ErrorResponse` JSON payloads without exposing internal SQL queries, paths, or stack traces.
-5. **Parameterized Queries & Data Integrity**:
-   - All persistence operations use SQLAlchemy 2.x parameterized queries (`select()`, `where()`, ORM sessions).
-   - SQLite enforces `PRAGMA foreign_keys=ON`. Task audit records (`task_steps`, `approvals`, `execution_logs`) use `ondelete="RESTRICT"` to prevent silent cascade deletion of audit history.
-6. **CORS & Electron Process Isolation**:
-   - FastAPI CORS restricts origins to configured `CORS_ORIGINS` and local desktop schemes.
-   - Electron renderer runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `webSecurity: true`, and an allowlisted `contextBridge` API (`ipc-channels.ts`).
+Every tool execution passes through a centralized enforcement chain before touching the filesystem or OS:
 
----
+```text
+ToolExecuteRequest
+   │
+   ▼
+ToolInterface.validate_parameters()
+   │
+   ▼
+RiskClassifier (LOW / MEDIUM / HIGH / CRITICAL)
+   │
+   ▼
+PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
+   │
+   ├── DENY             ──▶ AuditManager (WARNING) + 403 PermissionDeniedError
+   ├── REQUIRE_APPROVAL ──▶ ApprovalManager verifies exact snapshot or queues PENDING Approval
+   └── ALLOW            ──▶ ToolInterface.execute() + AuditManager (ExecutionLog) + WebSocket Event
+```
 
-## 2. Planned Security Extensions (Phase 3+)
+### Core Components
 
-- Encrypted / Windows Credential Manager secret storage (`app/security/credential_manager.py`).
-- Centralized policy engine, risk classification, permission enforcement, and interactive approval execution (`app/security/`).
+1. **Risk Classifier (`risk_classifier.py`)**:
+   - `LOW`: Read-only tools (`file_reader`, `file_search`, `system_info`, `resource_monitor`, `file_manager:stat`, `directory_manager:list`, `process_manager:list|inspect`).
+   - `MEDIUM`: Confined workspace creation/appends (`file_writer:create|append`, `directory_manager:create`).
+   - `HIGH`: Destructive or overwriting filesystem mutations (`file_writer:overwrite`, `file_manager:copy|move|delete`, `directory_manager:delete`).
+   - `CRITICAL`: Process termination (`process_manager:terminate`) or any path touching protected system/secret boundaries.
+2. **Policy Engine (`policy_engine.py`)**:
+   - Blocks disabled tools (`403`).
+   - Confines filesystem tools strictly inside `Settings.resolved_allowed_filesystem_roots` (`storage/` by default) and blocks `.env`, `.git`, `.ssh`, `.venv`, `*.vault`, `*.key`, `*.pem`, and Windows OS system folders (`core/security.py`).
+   - Blocks terminating `pid <= 4` or the active backend process PID.
+   - Requires explicit user approval when `risk_level` is `HIGH` or `CRITICAL`.
+3. **Approval Manager (`approval_manager.py`)**:
+   - Stores exact `action_type`, `target`, and sanitized `parameters_snapshot` on `Approval`.
+   - Enforces single transition (`pending` -> `approved` or `rejected`) and blocks approval replay if `action_type`, `target`, or `parameters_snapshot` changes.
+4. **Encrypted Credential Vault (`credential_manager.py`)**:
+   - Encrypts local credentials using Windows DPAPI (`CryptProtectData` / `CryptUnprotectData` via `ctypes.windll.crypt32`) into `storage/credentials.vault` (excluded from Git).
+   - API endpoints return key names and fixed masks (`••••••••`) only — plaintext secrets are never logged or returned.
+5. **Audit Manager (`audit_manager.py`)**:
+   - Sanitizes payloads recursively (`sanitize_payload_for_audit`) before writing immutable `ExecutionLog` entries.

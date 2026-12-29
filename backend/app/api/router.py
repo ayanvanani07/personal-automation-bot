@@ -1,8 +1,17 @@
-"""Root API v1 router wiring Phase 2 persistence and foundation endpoints."""
+"""Root API v1 router wiring Phase 3 security, tools, events, and persistence routes."""
 
 from fastapi import APIRouter
 
-from app.api.routes import conversations, health, settings, system, tasks
+from app.api.routes import (
+    approvals,
+    conversations,
+    health,
+    logs,
+    settings,
+    system,
+    tasks,
+    tools,
+)
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["health"])
@@ -10,3 +19,6 @@ api_router.include_router(system.router, prefix="/system", tags=["system"])
 api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
 api_router.include_router(conversations.router, prefix="/conversations", tags=["conversations"])
 api_router.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
+api_router.include_router(approvals.router, prefix="/approvals", tags=["approvals"])
+api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
+api_router.include_router(logs.router, prefix="/logs", tags=["logs"])

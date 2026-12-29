@@ -1,0 +1,25 @@
+import type { ActiveRouteId } from '@/constants/app';
+import type { BackendDiagnostics } from '@/hooks/useBackendStatus';
+import { Approvals } from '@/pages/Approvals/Approvals';
+import { Dashboard } from '@/pages/Dashboard/Dashboard';
+import { Settings } from '@/pages/Settings/Settings';
+import { Tools } from '@/pages/Tools/Tools';
+
+interface AppRoutesProps {
+  activeRoute: ActiveRouteId;
+  diagnostics: BackendDiagnostics;
+}
+
+export function AppRoutes({ activeRoute, diagnostics }: AppRoutesProps) {
+  switch (activeRoute) {
+    case 'approvals':
+      return <Approvals />;
+    case 'tools':
+      return <Tools />;
+    case 'settings':
+      return <Settings />;
+    case 'dashboard':
+    default:
+      return <Dashboard diagnostics={diagnostics} />;
+  }
+}

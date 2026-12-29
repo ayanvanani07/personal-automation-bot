@@ -119,6 +119,18 @@ class InvalidStateTransitionError(AppException):
         )
 
 
+class PermissionDeniedError(AppException):
+    """Raised when security policy denies an operation."""
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            error_code="permission_denied",
+            status_code=status.HTTP_403_FORBIDDEN,
+            details=details,
+        )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach global exception handlers to the FastAPI instance."""
 

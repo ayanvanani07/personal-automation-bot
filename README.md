@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 2 (Backend Infrastructure, Database Architecture & Monochrome Design System Complete)**
-> Phase 2 adds SQLAlchemy 2.x ORM models, Alembic migrations, typed Pydantic v2 schemas, reusable services, REST endpoints (`/settings`, `/conversations`, `/tasks`), request correlation logging, comprehensive pytest coverage, and the official dark monochrome design system (`#111111`–`#292929`, Poppins/Inter/JetBrains Mono). AI orchestration, automation tools, browser/desktop control, and external integrations remain cleanly reserved for Phase 3+.
+> **Current Status — Phase 3 (Security, Approvals, Tool Registry & Settings UI Complete)**
+> Phase 3 adds the centralized security policy engine (`RiskClassifier`, `PolicyEngine`, `PermissionManager`, `ApprovalManager`, DPAPI `CredentialManager`, `AuditManager`), `ToolInterface` + registry with 8 confined filesystem and `psutil` system tools, real-time WebSocket event streaming (`/ws`), and monochrome UI views for **Approvals**, **Tools**, and **Settings** alongside `ApprovalDialog`, `ConfirmDialog`, and `Toast`. AI orchestration, workflow execution, browser/desktop control, and external integrations remain reserved for Phase 4+.
 
 ---
 
@@ -74,7 +74,11 @@ To stop background dev processes cleanly:
 - `GET /api/v1/system/status` — Non-sensitive runtime status
 - `GET /api/v1/settings`, `GET /api/v1/settings/{key}`, `PUT /api/v1/settings/{key}` — Typed non-secret settings
 - `POST /api/v1/conversations`, `GET /api/v1/conversations`, `GET /api/v1/conversations/{id}`, `PATCH /api/v1/conversations/{id}`, `GET /api/v1/conversations/{id}/messages` — Conversation & chronological message persistence
-- `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{id}` — Task & ordered step persistence
+- `GET /api/v1/tasks`, `POST /api/v1/tasks`, `GET /api/v1/tasks/{id}` — Task & ordered step persistence
+- `GET /api/v1/approvals`, `POST /api/v1/approvals`, `POST /api/v1/approvals/{id}/approve|reject` — Approval queue & snapshot verification
+- `GET /api/v1/tools`, `PATCH /api/v1/tools/{name}`, `POST /api/v1/tools/{name}/execute` — Tool registry & permission-gated execution
+- `GET /api/v1/settings/credentials`, `PUT|DELETE /api/v1/settings/credentials/{key}` — Write-only DPAPI encrypted credentials
+- `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
 

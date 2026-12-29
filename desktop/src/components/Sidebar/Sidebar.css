@@ -126,6 +126,13 @@
   color: var(--color-text-secondary);
 }
 
+.sidebar__badge--count {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-weight: var(--font-weight-semibold);
+}
+
 .sidebar__footer {
   display: flex;
   align-items: center;

@@ -10,7 +10,7 @@
 
 ---
 
-## Phase 2 — Backend Infrastructure, Database & Monochrome Design System *(Current — Complete)*
+## Phase 2 — Backend Infrastructure, Database & Monochrome Design System *(Complete)*
 
 - SQLAlchemy 2.x typed ORM architecture (`UTCDateTime`, UUID primary keys, SQLite WAL + FK pragmas, `session_scope()`)
 - 10 foundational models: `AppSetting`, `Conversation`, `Message`, `Task`, `TaskStep`, `Approval`, `ExecutionLog`, `Tool`, `Workflow`, `Schedule`
@@ -23,13 +23,13 @@
 
 ---
 
-## Phase 3 — Security, Approvals, Tool Registry & Settings UI
+## Phase 3 — Security, Approvals, Tool Registry & Settings UI *(Current — Complete)*
 
-- Implement `backend/app/security/` (`policy_engine.py`, `risk_classifier.py`, `permission_manager.py`, `approval_manager.py`, `credential_manager.py`, `audit_manager.py`)
-- Implement `tools/base/` (`ToolInterface`, `ToolContext`, `ToolResult`) and `tools/registry.py`
-- Implement safe filesystem (`tools/filesystem/`) and system monitoring (`tools/system/`) tools
-- Implement `backend/app/events/` and `desktop/src/services/websocket/websocket-client.ts`
-- Build desktop `ApprovalDialog`, `ConfirmDialog`, `Toast`, `Approvals` page, `Tools` page, and `Settings` page
+- Implemented `backend/app/security/` (`policy_engine.py`, `risk_classifier.py`, `permission_manager.py`, `approval_manager.py`, `credential_manager.py`, `audit_manager.py`) and `core/security.py`
+- Implemented `tools/base/` (`ToolInterface`, `ToolContext`, `ToolResult`) and `tools/registry.py`
+- Implemented confined filesystem (`tools/filesystem/`) and `psutil` system monitoring (`tools/system/`) tools
+- Implemented `backend/app/events/` (`EventManager`, `WebSocketManager`, `/ws`) and `desktop/src/services/websocket/websocket-client.ts`
+- Built monochrome desktop `ApprovalDialog`, `ConfirmDialog`, `Toast`, `ErrorBoundary`, `LoadingScreen`, `Approvals`, `Tools`, and `Settings` pages
 
 ---
 

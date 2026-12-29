@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 APP_NAME = "Personal Automation Bot"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 API_V1_PREFIX = "/api/v1"
 
 DEFAULT_DATABASE_FILENAME = "personal_automation_bot.db"
@@ -157,3 +157,21 @@ class TriggerType(StrEnum):
     CRON = "cron"
     INTERVAL = "interval"
     DATE = "date"
+
+
+class RiskLevel(StrEnum):
+    """Risk classification tiers for operations and automation tools."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class PolicyDecision(StrEnum):
+    """Security policy evaluation outcomes."""
+
+    ALLOW = "allow"
+    REQUIRE_APPROVAL = "require_approval"
+    DENY = "deny"
+

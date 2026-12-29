@@ -1,4 +1,4 @@
-"""Pydantic schemas for persisted approval records (enforcement deferred to Phase 3)."""
+"""Pydantic schemas for persisted approval records and interactive decisions."""
 
 from datetime import datetime
 from typing import Any
@@ -24,6 +24,12 @@ class ApprovalUpdate(BaseModel):
 
     status: ApprovalStatus
     rejection_reason: str | None = Field(default=None, max_length=2000)
+
+
+class ApprovalRejectRequest(BaseModel):
+    """Optional rejection reason supplied when rejecting a pending approval."""
+
+    reason: str | None = Field(default=None, max_length=2000)
 
 
 class ApprovalResponse(BaseModel):

@@ -98,3 +98,17 @@ class SettingResponse(BaseModel):
     description: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class CredentialUpsertRequest(BaseModel):
+    """Write-only payload for storing an encrypted credential."""
+
+    value: str = Field(..., min_length=1, max_length=10000)
+
+
+class CredentialMaskedResponse(BaseModel):
+    """Masked credential summary (never exposes plaintext secret)."""
+
+    key: str
+    masked_preview: str = "••••••••"
+

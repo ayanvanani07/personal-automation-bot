@@ -7,7 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
+from app.events.event_manager import EventManager
 from app.schemas.common import PaginationParams
+from app.security.credential_manager import CredentialManager
+from app.tools.registry import ToolRegistry
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -27,3 +30,18 @@ def get_pagination_params(
 ) -> PaginationParams:
     """Parse and validate query pagination parameters."""
     return PaginationParams(limit=limit, offset=offset)
+
+
+def get_tool_registry(request: Request) -> ToolRegistry:
+    """Return the active ToolRegistry attached to application state."""
+    return request.app.state.tool_registry
+
+
+def get_event_manager(request: Request) -> EventManager:
+    """Return the active EventManager attached to application state."""
+    return request.app.state.event_manager
+
+
+def get_credential_manager(request: Request) -> CredentialManager:
+    """Return the active CredentialManager attached to application state."""
+    return request.app.state.credential_manager
