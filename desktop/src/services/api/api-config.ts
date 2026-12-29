@@ -13,5 +13,6 @@ export const API_CONFIG = {
     approvals: '/approvals',
     tools: '/tools',
     logs: '/logs',
+    ai: '/ai',
   },
 } as const;

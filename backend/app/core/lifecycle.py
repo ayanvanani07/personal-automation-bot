@@ -8,6 +8,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.ai import (
+    AIProviderFactory,
+    AIProviderManager,
+    build_default_ai_provider_registry,
+)
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.database.initialization import initialize_database
@@ -57,6 +62,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             else InMemoryCredentialStore()
         )
         app.state.credential_manager = CredentialManager(store)
+
+    ai_manager = getattr(app.state, "ai_provider_manager", None)
+    if ai_manager is None:
+        ai_registry = build_default_ai_provider_registry()
+        ai_factory = AIProviderFactory(
+            registry=ai_registry,
+            settings=settings,
+            credential_manager=app.state.credential_manager,
+        )
+        ai_manager = AIProviderManager(registry=ai_registry, factory=ai_factory)
+    with session_scope() as db:
+        ai_manager.sync_providers_to_db(db)
+    app.state.ai_provider_manager = ai_manager
 
     logger.info(
         "%s v%s started in %s mode",

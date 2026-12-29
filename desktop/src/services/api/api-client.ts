@@ -1,4 +1,14 @@
 import type {
+  AIConfiguration,
+  AIConfigurationUpdatePayload,
+  AIConnectionTestResponse,
+  AIGeneratePayload,
+  AIGenerateResponse,
+  AIModelsListResponse,
+  AIOllamaModelPullResponse,
+  AIProviderPatchPayload,
+  AIProviderStatus,
+  AIStreamEventFrame,
   ApprovalItem,
   ApprovalStatus,
   CredentialItem,
@@ -15,9 +25,14 @@ import type {
 import { API_CONFIG } from './api-config';
 import { normalizeUnknownApiError, parseApiErrorResponse } from './api-errors';
 
-async function requestJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
+async function requestJson<T>(
+  endpoint: string,
+  init?: RequestInit,
+  timeoutOverrideMs?: number,
+): Promise<T> {
   const controller = new AbortController();
-  const timeoutHandle = window.setTimeout(() => controller.abort(), API_CONFIG.timeoutMs);
+  const effectiveTimeout = timeoutOverrideMs ?? API_CONFIG.timeoutMs;
+  const timeoutHandle = window.setTimeout(() => controller.abort(), effectiveTimeout);
 
   try {
     const response = await fetch(`${API_CONFIG.baseUrl}${endpoint}`, {
@@ -146,4 +161,120 @@ export const apiClient = {
     requestJson<PaginatedResponse<ExecutionLogItem>>(
       `${API_CONFIG.endpoints.logs}?limit=${limit}&offset=${offset}`,
     ),
+
+  listAIProviders: (): Promise<AIProviderStatus[]> =>
+    requestJson<AIProviderStatus[]>(`${API_CONFIG.endpoints.ai}/providers`),
+
+  patchAIProvider: (
+    providerId: string,
+    payload: AIProviderPatchPayload,
+  ): Promise<AIProviderStatus> =>
+    requestJson<AIProviderStatus>(
+      `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  testAIProviderConnection: (providerId: string): Promise<AIConnectionTestResponse> =>
+    requestJson<AIConnectionTestResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/test-connection`,
+      { method: 'POST' },
+      25000,
+    ),
+
+  listAIModels: (providerId?: string): Promise<AIModelsListResponse> => {
+    const path = providerId
+      ? `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/models`
+      : `${API_CONFIG.endpoints.ai}/models`;
+    return requestJson<AIModelsListResponse>(path, undefined, 25000);
+  },
+
+  pullOllamaModel: (
+    model: string,
+    confirmDownload: boolean,
+  ): Promise<AIOllamaModelPullResponse> =>
+    requestJson<AIOllamaModelPullResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/ollama/models/pull`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ model, confirm_download: confirmDownload }),
+      },
+      300000,
+    ),
+
+  getAIConfiguration: (): Promise<AIConfiguration> =>
+    requestJson<AIConfiguration>(`${API_CONFIG.endpoints.ai}/configuration`),
+
+  updateAIConfiguration: (
+    payload: AIConfigurationUpdatePayload,
+  ): Promise<AIConfiguration> =>
+    requestJson<AIConfiguration>(`${API_CONFIG.endpoints.ai}/configuration`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  generateAITest: (payload: AIGeneratePayload): Promise<AIGenerateResponse> =>
+    requestJson<AIGenerateResponse>(
+      `${API_CONFIG.endpoints.ai}/generate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      65000,
+    ),
+
+  streamAITest: async (
+    payload: AIGeneratePayload,
+    onFrame: (frame: AIStreamEventFrame) => void,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    let response: Response;
+    try {
+      response = await fetch(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.ai}/generate/stream`, {
+        method: 'POST',
+        headers: {
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal,
+      });
+    } catch (error) {
+      throw normalizeUnknownApiError(error);
+    }
+
+    if (!response.ok) {
+      throw await parseApiErrorResponse(response);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      return;
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) {
+          continue;
+        }
+        const jsonPart = line.slice(5).trim();
+        if (!jsonPart) {
+          continue;
+        }
+        onFrame(JSON.parse(jsonPart) as AIStreamEventFrame);
+      }
+    }
+  },
 };

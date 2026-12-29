@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 3 (Security, Approvals, Tool Registry & Settings UI Complete)**
-> Phase 3 adds the centralized security policy engine (`RiskClassifier`, `PolicyEngine`, `PermissionManager`, `ApprovalManager`, DPAPI `CredentialManager`, `AuditManager`), `ToolInterface` + registry with 8 confined filesystem and `psutil` system tools, real-time WebSocket event streaming (`/ws`), and monochrome UI views for **Approvals**, **Tools**, and **Settings** alongside `ApprovalDialog`, `ConfirmDialog`, and `Toast`. AI orchestration, workflow execution, browser/desktop control, and external integrations remain reserved for Phase 4+.
+> **Current Status — Phase 4 (Free AI Providers & Provider Abstraction Complete)**
+> Phase 4 integrates provider-independent zero-cost AI support (`AIProvider`, `AIProviderRegistry`, `AIProviderFactory`, `AIProviderManager`) prioritizing local **Ollama** inference (`FREE_LOCAL`) alongside optional verified **Google Gemini Free Tier** inference (`FREE_CLOUD_LIMITED`) encrypted via Windows DPAPI, host hardware model recommendations, explicit-consent local pulls, real-time `ai.*` WebSocket events, and monochrome **AI Provider Settings** in the desktop app. Full assistant chat orchestration, workflow planning, Playwright browser control, Windows desktop automation, and external integrations remain reserved for Phase 5+.
 
 ---
 
@@ -78,6 +78,7 @@ To stop background dev processes cleanly:
 - `GET /api/v1/approvals`, `POST /api/v1/approvals`, `POST /api/v1/approvals/{id}/approve|reject` — Approval queue & snapshot verification
 - `GET /api/v1/tools`, `PATCH /api/v1/tools/{name}`, `POST /api/v1/tools/{name}/execute` — Tool registry & permission-gated execution
 - `GET /api/v1/settings/credentials`, `PUT|DELETE /api/v1/settings/credentials/{key}` — Write-only DPAPI encrypted credentials
+- `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/test-connection`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Zero-cost AI provider configuration, discovery, and test inference
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -89,6 +90,7 @@ To stop background dev processes cleanly:
 - [Database Design](docs/DATABASE_DESIGN.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [Security Baseline](docs/SECURITY.md)
+- [AI Provider Guide](docs/AI_PROVIDER_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

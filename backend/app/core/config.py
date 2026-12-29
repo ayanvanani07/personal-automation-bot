@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     allowed_filesystem_roots: list[Path] = Field(default_factory=list)
     require_approval_for_high_risk: bool = True
 
+    ai_default_provider: str = "ollama"
+    ai_ollama_base_url: str = "http://localhost:11434"
+    ai_request_timeout_seconds: float = 60.0
+    ai_allow_cloud_providers: bool = True
+
     @field_validator("allowed_filesystem_roots", mode="before")
     @classmethod
     def _parse_allowed_roots(cls, value: object) -> list[Path]:
@@ -80,6 +85,27 @@ class Settings(BaseSettings):
         if not 1 <= value <= 65535:
             raise ValueError("api_port must be between 1 and 65535.")
         return value
+
+    @field_validator("ai_default_provider")
+    @classmethod
+    def _validate_ai_default_provider(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        return normalized or "ollama"
+
+    @field_validator("ai_ollama_base_url")
+    @classmethod
+    def _validate_ai_ollama_base_url(cls, value: str) -> str:
+        stripped = value.strip().rstrip("/")
+        if not stripped.startswith(("http://", "https://")):
+            raise ValueError("ai_ollama_base_url must begin with http:// or https://.")
+        return stripped
+
+    @field_validator("ai_request_timeout_seconds")
+    @classmethod
+    def _validate_ai_timeout(cls, value: float) -> float:
+        if not 1.0 <= value <= 600.0:
+            raise ValueError("ai_request_timeout_seconds must be between 1 and 600.")
+        return float(value)
 
     @field_validator("api_prefix")
     @classmethod

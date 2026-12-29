@@ -47,3 +47,18 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - API endpoints return key names and fixed masks (`••••••••`) only — plaintext secrets are never logged or returned.
 5. **Audit Manager (`audit_manager.py`)**:
    - Sanitizes payloads recursively (`sanitize_payload_for_audit`) before writing immutable `ExecutionLog` entries.
+
+---
+
+## 2. Phase 4 AI Security & Zero-Cost Policy (`backend/app/ai/`)
+
+1. **Strict Separation from Execution Layer**:
+   - Modules under `backend/app/ai/` have zero imports of `app.tools`, `permission_manager`, `approval_manager`, or `subprocess`. AI providers cannot touch the filesystem, spawn processes, execute tools, or self-approve actions.
+2. **Credential Storage & Transmission**:
+   - Optional Google Gemini API keys are stored encrypted via Windows DPAPI under key `ai.gemini.api_key` in `CredentialManager` (`storage/credentials.vault`).
+   - API keys are never persisted in `ai_provider_configs`, `app_settings`, `.env`, `execution_logs`, API responses, or React/browser storage (`assert_safe_provider_configuration()` explicitly blocks sensitive keys or `AIza*` strings).
+   - Gemini API calls transmit the key strictly via the `x-goog-api-key` HTTP header (never in URL query parameters), and both `core/logging.py` (`redact_sensitive_text`) and `ai/exceptions.py` (`sanitize_ai_error_text`) scrub credential strings before logging or returning errors.
+3. **Code-Enforced Zero-Cost Eligibility (`PAID_PROVIDER_BLOCKED`)**:
+   - `AIProviderRegistry`, `AIProviderFactory`, and `AIProviderManager` permit only `FREE_LOCAL` (`ollama`) and verified `FREE_CLOUD_LIMITED` (`gemini`) providers without billing/payment requirements.
+   - Gemini models are checked against the curated Free Tier allowlist (`is_gemini_model_free_tier_verified`) before requests run; paid-only Pro/Ultra/Veo/Imagen models and remote Ollama `:cloud` tags are rejected with `403 PAID_PROVIDER_BLOCKED`.
+   - Quota exhaustion (`429 FREE_QUOTA_EXHAUSTED`) or unreachable local Ollama (`CONNECTION_FAILED`) never falls back automatically to paid inference or silently reroutes local prompts to cloud providers.

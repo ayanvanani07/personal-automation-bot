@@ -1,8 +1,9 @@
-"""Root API v1 router wiring Phase 3 security, tools, events, and persistence routes."""
+"""Root API v1 router wiring security, tools, events, AI providers, and persistence routes."""
 
 from fastapi import APIRouter
 
 from app.api.routes import (
+    ai,
     approvals,
     conversations,
     health,
@@ -22,3 +23,4 @@ api_router.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
 api_router.include_router(approvals.router, prefix="/approvals", tags=["approvals"])
 api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
 api_router.include_router(logs.router, prefix="/logs", tags=["logs"])
+api_router.include_router(ai.router, prefix="/ai", tags=["ai"])

@@ -21,6 +21,10 @@ class EventType(StrEnum):
     TOOL_UPDATED = "tool.updated"
     SETTING_UPDATED = "setting.updated"
     AUDIT_CREATED = "audit.created"
+    AI_PROVIDER_STATUS_CHANGED = "ai.provider_status_changed"
+    AI_MODEL_AVAILABILITY_CHANGED = "ai.model_availability_changed"
+    AI_PROVIDER_CONNECTION_FAILED = "ai.provider_connection_failed"
+    AI_PROVIDER_QUOTA_EXHAUSTED = "ai.provider_quota_exhausted"
 
 
 class RealtimeEvent(BaseModel):

@@ -1,5 +1,6 @@
-"""SQLAlchemy ORM models package exporting all Phase 2 models."""
+"""SQLAlchemy ORM models package exporting all persistence models."""
 
+from app.models.ai_provider import AIProviderConfig
 from app.models.app_setting import AppSetting
 from app.models.approval import Approval
 from app.models.conversation import Conversation
@@ -12,6 +13,7 @@ from app.models.tool import Tool
 from app.models.workflow import Workflow
 
 __all__ = [
+    "AIProviderConfig",
     "AppSetting",
     "Approval",
     "Conversation",

@@ -5,6 +5,7 @@ from collections.abc import Generator
 from fastapi import Query, Request
 from sqlalchemy.orm import Session
 
+from app.ai import AIProviderManager
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.events.event_manager import EventManager
@@ -45,3 +46,8 @@ def get_event_manager(request: Request) -> EventManager:
 def get_credential_manager(request: Request) -> CredentialManager:
     """Return the active CredentialManager attached to application state."""
     return request.app.state.credential_manager
+
+
+def get_ai_provider_manager(request: Request) -> AIProviderManager:
+    """Return the active AIProviderManager attached to application state."""
+    return request.app.state.ai_provider_manager

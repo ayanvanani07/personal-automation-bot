@@ -27,6 +27,7 @@ task_steps    ──< execution_logs    (ondelete: RESTRICT, nullable)
 workflows     ──< schedules         (ondelete: RESTRICT)
 app_settings                        (standalone typed config store)
 tools                               (standalone tool config store)
+ai_provider_configs                 (standalone non-secret AI provider state)
 ```
 
 ---
@@ -43,6 +44,7 @@ tools                               (standalone tool config store)
 8. **`Tool` (`tools`)**: `id`, `name` (unique), `description`, `category` (`filesystem|desktop|browser|system|integration`), `enabled`, `configuration` (JSON), `created_at`, `updated_at`.
 9. **`Workflow` (`workflows`)**: `id`, `name` (unique), `description`, `definition` (JSON), `enabled`, `created_at`, `updated_at`.
 10. **`Schedule` (`schedules`)**: `id`, `workflow_id` (FK), `name` (unique), `trigger_type` (`cron|interval|date`), `trigger_configuration` (JSON), `enabled`, `next_run_at`, `created_at`, `updated_at`.
+11. **`AIProviderConfig` (`ai_provider_configs`)**: `id`, `provider_id` (unique, indexed), `provider_name`, `provider_type` (`local|cloud`), `pricing_category` (`free_local|free_cloud_limited|paid|trial_only|unknown`), `requires_api_key`, `requires_payment_method`, `requires_billing_account`, `supports_streaming`, `supports_structured_output`, `is_enabled`, `is_available`, `connection_status`, `connection_message`, `selected_model`, `configuration` (JSON, non-secret endpoint/timeout overrides only — never plaintext API keys), `free_tier_verified_at`, `free_tier_notes`, `last_tested_at`, `created_at`, `updated_at`.
 
 ---
 

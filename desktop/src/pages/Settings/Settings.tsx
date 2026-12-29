@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { AIProviderSettings } from '@/features/ai/AIProviderSettings';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -123,6 +124,8 @@ export function Settings() {
 
   return (
     <div className="settings-page">
+      <AIProviderSettings />
+
       <section className="settings-page__panel">
         <div className="settings-page__header">
           <h2>Application Settings</h2>

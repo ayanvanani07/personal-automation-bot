@@ -14,13 +14,15 @@ DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 
 _SENSITIVE_PATTERN = re.compile(
-    r"(?i)(authorization|api[_-]?key|token|secret|password)\s*[:=]\s*([^\s,;]+)"
+    r"(?i)(authorization|x-goog-api-key|api[_-]?key|token|secret|password)\s*[:=]\s*([^\s,;]+)"
 )
+_GOOGLE_KEY_PATTERN = re.compile(r"AIza[0-9A-Za-z_-]{20,}")
 
 
 def redact_sensitive_text(message: str) -> str:
-    """Mask credential-like key/value substrings before emitting logs."""
-    return _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", message)
+    """Mask credential-like key/value substrings and API key tokens before emitting logs."""
+    redacted = _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", message)
+    return _GOOGLE_KEY_PATTERN.sub("[REDACTED_API_KEY]", redacted)
 
 
 class RequestCorrelationFilter(logging.Filter):

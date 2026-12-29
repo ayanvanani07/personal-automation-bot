@@ -39,7 +39,7 @@ Returns `200 OK` when SQLite is reachable (`503` if disconnected):
 {
   "status": "ok",
   "service": "Personal Automation Bot",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "environment": "development",
   "database": "connected",
   "timestamp": "2026-12-30T02:15:00Z"
@@ -186,5 +186,24 @@ Returns task metadata along with its ordered `steps`, or `404` if missing.
 ## 7. Audit Log & WebSocket Endpoints
 
 - `GET /api/v1/logs?level=INFO&limit=30&offset=0`: Lists sanitized `ExecutionLog` entries newest-first.
-- `WS /ws`: Emits `connected`, `pong` (on `"ping"`), `approval.requested`, `approval.decided`, `tool.executed`, `tool.updated`, and `setting.updated` JSON events.
+- `WS /ws`: Emits `connected`, `pong` (on `"ping"`), `approval.requested`, `approval.decided`, `tool.executed`, `tool.updated`, `setting.updated`, `ai.provider_status_changed`, `ai.model_availability_changed`, `ai.provider_connection_failed`, and `ai.provider_quota_exhausted` JSON events.
+
+---
+
+## 8. AI Providers & Free-Tier Configuration (`/api/v1/ai`)
+
+All AI endpoints enforce the zero-cost eligibility policy (`FREE_LOCAL` / verified `FREE_CLOUD_LIMITED` only, blocking `PAID`, `TRIAL_ONLY`, `UNKNOWN`, and paid-only models with `403 PAID_PROVIDER_BLOCKED`) with zero automatic paid fallback.
+
+- `GET /api/v1/ai/providers`: Lists registered AI providers with capability, free-tier notes, encrypted credential presence (`has_api_key`), and verified probe status.
+- `GET /api/v1/ai/providers/{provider_id}`: Returns detailed status and configuration for a provider (`404 PROVIDER_NOT_FOUND` if unknown).
+- `PATCH /api/v1/ai/providers/{provider_id}`: Updates enablement, non-secret endpoint config (`base_url`, `timeout_seconds`), `selected_model`, or write-only encrypted Gemini API key (`api_key` / `clear_api_key`).
+- `GET /api/v1/ai/providers/{provider_id}/status`: Retrieves persisted connection and quota status metadata.
+- `POST /api/v1/ai/providers/{provider_id}/test-connection`: Performs a live reachability/auth probe without ever faking `connected` before a real check passes.
+- `GET /api/v1/ai/models` & `GET /api/v1/ai/providers/{provider_id}/models`: Discovers installed local Ollama models (with `psutil` hardware recommendations) or verified Free Tier Gemini models.
+- `POST /api/v1/ai/providers/{provider_id}/models/pull`: Pulls a local Ollama model only when `{"model": "...", "confirm_download": true}` is explicitly submitted (`422` otherwise; `403` on `:cloud` tags).
+- `GET /api/v1/ai/configuration` & `PUT /api/v1/ai/configuration`: Reads and updates active `selected_provider_id`, `selected_model_id`, and safe inference defaults (`timeout_seconds`, `temperature`, `stream_by_default`, `allow_cloud_providers`).
+- `POST /api/v1/ai/generate`: Executes unified text or structured JSON (`response_format: "json"`) test generation on the active/requested free provider.
+- `POST /api/v1/ai/generate/stream`: Streams normalized chunks via Server-Sent Events (`text/event-stream`).
+
+Normalized error codes (`ErrorResponse.error`): `PROVIDER_NOT_FOUND`, `PROVIDER_DISABLED`, `PROVIDER_NOT_CONFIGURED`, `PROVIDER_UNAVAILABLE`, `CONNECTION_FAILED`, `AUTHENTICATION_FAILED`, `MODEL_NOT_FOUND`, `MODEL_NOT_AVAILABLE`, `RATE_LIMIT_EXCEEDED`, `FREE_QUOTA_EXHAUSTED`, `REQUEST_TIMEOUT`, `INVALID_RESPONSE`, `UNSUPPORTED_CAPABILITY`, and `PAID_PROVIDER_BLOCKED`.
 
