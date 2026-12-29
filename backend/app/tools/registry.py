@@ -1,12 +1,18 @@
-"""Tool registry synchronizing built-in tools with persistent DB metadata."""
+"""Tool registry synchronizing built-in tools and gating authorized execution."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.models.tool import Tool
 from app.schemas.tool import ToolUpdate
+from app.security.permission_manager import (
+    ExecutionAuthorization,
+    is_valid_execution_authorization,
+)
+from app.tools.base.tool_context import ToolContext
 from app.tools.base.tool_interface import ToolInterface
+from app.tools.base.tool_result import ToolResult
 from app.tools.filesystem.directory_manager import DirectoryManagerTool
 from app.tools.filesystem.file_manager import FileManagerTool
 from app.tools.filesystem.file_reader import FileReaderTool
@@ -19,7 +25,7 @@ from app.utils.datetime_utils import utc_now
 
 
 class ToolRegistry:
-    """In-memory registry of built-in ToolInterface implementations."""
+    """Registry of ToolInterface implementations with sealed execution gate."""
 
     def __init__(self) -> None:
         self._tools: dict[str, ToolInterface] = {}
@@ -56,11 +62,10 @@ class ToolRegistry:
                     configuration=None,
                 )
                 db.add(row)
-            else:
-                if row.description != defn.description or row.category != defn.category.value:
-                    row.description = defn.description
-                    row.category = defn.category.value
-                    row.updated_at = now
+            elif row.description != defn.description or row.category != defn.category.value:
+                row.description = defn.description
+                row.category = defn.category.value
+                row.updated_at = now
             synced.append(row)
 
         db.commit()
@@ -79,12 +84,9 @@ class ToolRegistry:
         return row
 
     def update_record(self, db: Session, name: str, payload: ToolUpdate) -> Tool:
+        """Update operational enablement/configuration without altering built-in definition."""
         row = self.get_record(db, name)
         fields = payload.model_fields_set
-        if "description" in fields:
-            row.description = payload.description
-        if "category" in fields and payload.category is not None:
-            row.category = payload.category.value
         if "enabled" in fields and payload.enabled is not None:
             row.enabled = payload.enabled
         if "configuration" in fields:
@@ -94,6 +96,25 @@ class ToolRegistry:
         db.commit()
         db.refresh(row)
         return row
+
+    def execute_authorized(
+        self,
+        tool: ToolInterface,
+        authorization: ExecutionAuthorization,
+        context: ToolContext,
+    ) -> ToolResult:
+        """Execute a tool strictly from a sealed ExecutionAuthorization issued by PermissionManager."""
+        if not is_valid_execution_authorization(authorization):
+            raise PermissionDeniedError("Tool execution requires a valid ExecutionAuthorization.")
+        if authorization.tool_name != tool.definition.name:
+            raise PermissionDeniedError(
+                "Authorization tool name mismatch.",
+                details={"authorized": authorization.tool_name, "requested": tool.definition.name},
+            )
+        if authorization.allowed_roots != context.allowed_roots or authorization.dry_run != context.dry_run:
+            raise PermissionDeniedError("Execution context does not match authorization scope.")
+
+        return tool.execute(authorization.parameters, context)
 
 
 def build_default_tool_registry() -> ToolRegistry:

@@ -54,7 +54,11 @@ class FileWriterTool(ToolInterface):
 
     def execute(self, parameters: dict[str, Any], context: ToolContext) -> ToolResult:
         started = time.perf_counter()
-        target = resolve_confined_path(parameters["path"], context.allowed_roots)
+        target = resolve_confined_path(
+            parameters["path"],
+            context.allowed_roots,
+            for_mutation=True,
+        )
         mode: str = parameters["mode"]
         content: str = parameters["content"]
 

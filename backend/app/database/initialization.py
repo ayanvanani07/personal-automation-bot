@@ -70,10 +70,14 @@ def _prepare_pre_alembic_database(engine: Engine, cfg: Config) -> None:
             tables=[Base.metadata.tables[name] for name in sorted(missing_tables)],
         )
 
-    initial_revision = _get_initial_revision_id(cfg)
-    if initial_revision is not None:
-        logger.info("Stamping pre-Alembic database at initial revision %s.", initial_revision)
-        command.stamp(cfg, initial_revision)
+    approval_cols = {col["name"] for col in inspect(engine).get_columns("approvals")}
+    if "consumed_at" in approval_cols:
+        target_stamp = "head"
+    else:
+        target_stamp = _get_initial_revision_id(cfg) or "head"
+
+    logger.info("Stamping pre-Alembic database at revision %s.", target_stamp)
+    command.stamp(cfg, target_stamp)
 
 
 def run_migrations(settings: Settings, *, engine: Engine | None = None) -> None:

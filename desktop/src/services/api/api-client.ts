@@ -97,6 +97,9 @@ export const apiClient = {
     );
   },
 
+  getApproval: (approvalId: string): Promise<ApprovalItem> =>
+    requestJson<ApprovalItem>(`${API_CONFIG.endpoints.approvals}/${encodeURIComponent(approvalId)}`),
+
   approveRequest: (approvalId: string): Promise<ApprovalItem> =>
     requestJson<ApprovalItem>(
       `${API_CONFIG.endpoints.approvals}/${encodeURIComponent(approvalId)}/approve`,

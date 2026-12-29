@@ -110,10 +110,99 @@ def test_approval_gated_tool_execution_and_audit_logs(
     target_file = isolated_settings.resolved_storage_dir / "artifacts" / "reports" / "phase3_test.txt"
     assert target_file.read_text(encoding="utf-8") == "updated-content"
 
+    # Approval is now marked consumed and cannot be replayed
+    detail_resp = api_client.get(f"/api/v1/approvals/{approval_id}")
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["consumed_at"] is not None
+
+    replay_resp = api_client.post(
+        "/api/v1/tools/file_writer/execute",
+        json={
+            "parameters": {
+                "path": "artifacts/reports/phase3_test.txt",
+                "content": "updated-content",
+                "mode": "overwrite",
+            },
+            "approval_id": approval_id,
+        },
+    )
+    assert replay_resp.status_code == 403
+    assert replay_resp.json()["error"] == "permission_denied"
+
     # Audit logs recorded
     logs_resp = api_client.get("/api/v1/logs?limit=20&offset=0")
     assert logs_resp.status_code == 200
     assert logs_resp.json()["total"] >= 3
+
+
+@pytest.mark.api
+def test_phase3_hardening_blocks_db_log_tampering_and_metadata_override(
+    api_client: TestClient,
+) -> None:
+    # Cannot mutate SQLite DB or logs
+    db_tamper = api_client.post(
+        "/api/v1/tools/file_writer/execute",
+        json={
+            "parameters": {
+                "path": "database/test.db",
+                "content": "corrupt",
+                "mode": "append",
+            }
+        },
+    )
+    assert db_tamper.status_code == 403
+
+    log_tamper = api_client.post(
+        "/api/v1/tools/file_writer/execute",
+        json={
+            "parameters": {
+                "path": "logs/backend.log",
+                "content": "forged",
+                "mode": "append",
+            }
+        },
+    )
+    assert log_tamper.status_code == 403
+
+    # Cannot use NTFS ADS or reserved Windows device names
+    ads_attempt = api_client.post(
+        "/api/v1/tools/file_reader/execute",
+        json={"parameters": {"path": "artifacts/reports/note.txt:hidden"}},
+    )
+    assert ads_attempt.status_code == 403
+
+    dev_attempt = api_client.post(
+        "/api/v1/tools/file_reader/execute",
+        json={"parameters": {"path": "artifacts/reports/CON.txt"}},
+    )
+    assert dev_attempt.status_code == 403
+
+    # PATCH /tools/{name} ignores category/description tampering
+    patch_resp = api_client.patch(
+        "/api/v1/tools/file_reader",
+        json={"enabled": True, "category": "system", "description": "spoofed"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["category"] == "filesystem"
+    assert patch_resp.json()["description"] != "spoofed"
+
+    # DB AppSetting cannot override security settings
+    api_client.put(
+        "/api/v1/settings/require_approval_for_high_risk",
+        json={"value": "false", "value_type": "boolean"},
+    )
+    gated_resp = api_client.post(
+        "/api/v1/tools/file_writer/execute",
+        json={
+            "parameters": {
+                "path": "artifacts/reports/still_gated.txt",
+                "content": "x",
+                "mode": "overwrite",
+            }
+        },
+    )
+    assert gated_resp.status_code == 200
+    assert gated_resp.json()["status"] == "awaiting_approval"
 
 
 @pytest.mark.api

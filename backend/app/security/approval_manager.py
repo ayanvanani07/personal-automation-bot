@@ -1,9 +1,9 @@
-"""Persistent approval request creation, decision transitions, and verification."""
+"""Persistent approval request creation, decision transitions, and single-use consumption."""
 
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.constants import ApprovalStatus
@@ -20,7 +20,7 @@ from app.utils.datetime_utils import utc_now
 
 
 class ApprovalManager:
-    """Manage Approval records and verify exact operation snapshots before execution."""
+    """Manage Approval records and enforce exact single-use snapshot consumption."""
 
     def create_request(
         self,
@@ -134,6 +134,11 @@ class ApprovalManager:
                 f"Approval '{approval_id}' has status '{approval.status}', not 'approved'.",
                 details={"approval_id": str(approval_id), "status": approval.status},
             )
+        if approval.consumed_at is not None:
+            raise PermissionDeniedError(
+                f"Approval '{approval_id}' has already been consumed.",
+                details={"approval_id": str(approval_id)},
+            )
 
         expected_snapshot = sanitize_payload_for_audit(parameters_snapshot)
         if (
@@ -146,3 +151,40 @@ class ApprovalManager:
                 details={"approval_id": str(approval_id)},
             )
         return approval
+
+    def consume_approved_for_execution(
+        self,
+        db: Session,
+        approval_id: UUID,
+        *,
+        action_type: str,
+        target: str,
+        parameters_snapshot: dict[str, Any],
+    ) -> Approval:
+        """Verify snapshot match and atomically mark an approval as consumed once."""
+        self.verify_approved_for_execution(
+            db,
+            approval_id,
+            action_type=action_type,
+            target=target,
+            parameters_snapshot=parameters_snapshot,
+        )
+        now = utc_now()
+        stmt = (
+            update(Approval)
+            .where(
+                Approval.id == approval_id,
+                Approval.status == ApprovalStatus.APPROVED.value,
+                Approval.consumed_at.is_(None),
+            )
+            .values(consumed_at=now)
+        )
+        result = db.execute(stmt)
+        if result.rowcount != 1:
+            db.rollback()
+            raise PermissionDeniedError(
+                f"Approval '{approval_id}' could not be consumed atomically.",
+                details={"approval_id": str(approval_id)},
+            )
+        db.commit()
+        return self.get(db, approval_id)

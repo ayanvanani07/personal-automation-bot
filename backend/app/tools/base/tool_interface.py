@@ -32,6 +32,10 @@ class ToolInterface(ABC):
 
     def resolve_target(self, parameters: dict[str, Any], _context: ToolContext) -> str:
         """Return a canonical human-readable target identifier for audit & approval snapshots."""
+        source = parameters.get("source")
+        destination = parameters.get("destination")
+        if source is not None and destination is not None:
+            return f"{source} -> {destination}"
         for key in ("path", "source", "directory", "pid", "action"):
             value = parameters.get(key)
             if value is not None:

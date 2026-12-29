@@ -59,6 +59,14 @@ def test_alembic_upgrade_downgrade_roundtrip(tmp_path: Path) -> None:
     command.downgrade(cfg, "-1")
     engine = create_engine(db_url)
     try:
+        cols_after_step_down = {c["name"] for c in inspect(engine).get_columns("approvals")}
+        assert "consumed_at" not in cols_after_step_down
+    finally:
+        engine.dispose()
+
+    command.downgrade(cfg, "base")
+    engine = create_engine(db_url)
+    try:
         tables_after_downgrade = set(inspect(engine).get_table_names())
         assert tables_after_downgrade <= {"alembic_version"}
     finally:

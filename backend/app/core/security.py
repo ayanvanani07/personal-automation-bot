@@ -1,5 +1,6 @@
 """Core security utilities for path confinement and audit payload sanitization."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,10 @@ _PROTECTED_PATH_SEGMENTS: tuple[str, ...] = (
     ".azure",
     ".venv",
     "node_modules",
+    "database",
 )
+
+_PROTECTED_MUTATION_SEGMENTS: tuple[str, ...] = ("logs",)
 
 _PROTECTED_FILENAMES: tuple[str, ...] = (
     ".env",
@@ -23,12 +27,39 @@ _PROTECTED_FILENAMES: tuple[str, ...] = (
     "token.json",
 )
 
+_PROTECTED_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        ".pem",
+        ".key",
+        ".p12",
+        ".vault",
+        ".db",
+        ".db-wal",
+        ".db-shm",
+        ".sqlite",
+        ".sqlite3",
+    }
+)
+
 _PROTECTED_SYSTEM_PREFIXES_WIN: tuple[str, ...] = (
     "c:\\windows",
     "c:\\program files",
     "c:\\program files (x86)",
     "c:\\programdata",
 )
+
+_WIN_RESERVED_DEVICE_STEMS: frozenset[str] = frozenset(
+    {
+        "con",
+        "prn",
+        "aux",
+        "nul",
+        *(f"com{i}" for i in range(1, 10)),
+        *(f"lpt{i}" for i in range(1, 10)),
+    }
+)
+
+_DRIVE_PREFIX_RE = re.compile(r"^[a-zA-Z]:[\\/]")
 
 
 def is_sensitive_key(key: str) -> bool:
@@ -53,6 +84,29 @@ def sanitize_payload_for_audit(payload: Any) -> Any:
     return payload
 
 
+def has_unsafe_path_syntax(raw_path: str) -> bool:
+    """Detect null bytes, UNC/device paths, NTFS alternate data streams, or reserved device names."""
+    if "\x00" in raw_path:
+        return True
+    stripped = raw_path.strip()
+    if not stripped:
+        return True
+    if stripped.startswith(("\\\\", "//")):
+        return True
+
+    remainder = stripped[2:] if _DRIVE_PREFIX_RE.match(stripped) else stripped
+    if ":" in remainder:
+        return True
+
+    for segment in re.split(r"[\\/]+", remainder):
+        if not segment:
+            continue
+        stem = segment.split(".")[0].lower()
+        if stem in _WIN_RESERVED_DEVICE_STEMS:
+            return True
+    return False
+
+
 def resolve_candidate_path(raw_path: str | Path, base_dir: Path | None = None) -> Path:
     """Resolve a path relative to base_dir when not absolute."""
     path = Path(raw_path).expanduser()
@@ -62,7 +116,7 @@ def resolve_candidate_path(raw_path: str | Path, base_dir: Path | None = None) -
 
 
 def is_protected_path(path: Path) -> bool:
-    """Return True if path targets OS system folders, credentials, or repository secrets."""
+    """Return True if path targets OS system folders, credentials, DBs, or repo secrets."""
     resolved = path.resolve()
     parts_lower = [part.lower() for part in resolved.parts]
 
@@ -70,7 +124,7 @@ def is_protected_path(path: Path) -> bool:
         return True
     if resolved.name.lower() in _PROTECTED_FILENAMES:
         return True
-    if resolved.suffix.lower() in {".pem", ".key", ".p12", ".vault"}:
+    if resolved.suffix.lower() in _PROTECTED_EXTENSIONS:
         return True
 
     full_lower = str(resolved).lower()
@@ -78,6 +132,17 @@ def is_protected_path(path: Path) -> bool:
         full_lower == prefix or full_lower.startswith(f"{prefix}\\")
         for prefix in _PROTECTED_SYSTEM_PREFIXES_WIN
     )
+
+
+def is_protected_mutation_path(path: Path) -> bool:
+    """Return True if path cannot be modified or deleted by filesystem tools (e.g. audit logs)."""
+    if is_protected_path(path):
+        return True
+    resolved = path.resolve()
+    parts_lower = [part.lower() for part in resolved.parts]
+    if any(seg in parts_lower for seg in _PROTECTED_MUTATION_SEGMENTS):
+        return True
+    return resolved.suffix.lower() == ".log"
 
 
 def is_path_within_roots(path: Path, allowed_roots: tuple[Path, ...] | list[Path]) -> bool:

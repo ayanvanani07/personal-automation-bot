@@ -57,7 +57,12 @@ class FileManagerTool(ToolInterface):
     def execute(self, parameters: dict[str, Any], context: ToolContext) -> ToolResult:
         started = time.perf_counter()
         action: str = parameters["action"]
-        source_path = resolve_confined_path(parameters["source"], context.allowed_roots)
+        mutates_source = action in {"move", "delete"}
+        source_path = resolve_confined_path(
+            parameters["source"],
+            context.allowed_roots,
+            for_mutation=mutates_source,
+        )
         if not source_path.exists() or not source_path.is_file():
             raise NotFoundError("File", parameters["source"])
 
@@ -94,7 +99,13 @@ class FileManagerTool(ToolInterface):
                 data={"action": action, "deleted_path": str(source_path)},
             )
 
-        dest_path = resolve_confined_path(parameters["destination"], context.allowed_roots)
+        dest_path = resolve_confined_path(
+            parameters["destination"],
+            context.allowed_roots,
+            for_mutation=True,
+        )
+        if dest_path == source_path:
+            raise DomainValidationError("Source and destination paths must differ.")
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         if action == "copy":
             shutil.copy2(source_path, dest_path)

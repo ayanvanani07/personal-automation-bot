@@ -69,7 +69,8 @@ class FileSearchTool(ToolInterface):
                 continue
             if contains is not None:
                 try:
-                    text = candidate.read_bytes()[:262_144].decode("utf-8", errors="ignore")
+                    with candidate.open("rb") as handle:
+                        text = handle.read(262_144).decode("utf-8", errors="ignore")
                 except OSError:
                     continue
                 if contains not in text.lower():

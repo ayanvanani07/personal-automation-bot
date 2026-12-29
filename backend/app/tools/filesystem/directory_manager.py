@@ -43,7 +43,11 @@ class DirectoryManagerTool(ToolInterface):
     def execute(self, parameters: dict[str, Any], context: ToolContext) -> ToolResult:
         started = time.perf_counter()
         action: str = parameters["action"]
-        target = resolve_confined_path(parameters["path"], context.allowed_roots)
+        target = resolve_confined_path(
+            parameters["path"],
+            context.allowed_roots,
+            for_mutation=(action in {"create", "delete"}),
+        )
 
         if action == "list":
             if not target.exists() or not target.is_dir():

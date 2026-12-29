@@ -69,6 +69,12 @@ export function ApprovalDialog({
             <dt>Requested At</dt>
             <dd className="mono">{new Date(approval.requested_at).toLocaleString()}</dd>
           </div>
+          {approval.consumed_at && (
+            <div className="approval-dialog__row">
+              <dt>Consumed At</dt>
+              <dd className="mono">{new Date(approval.consumed_at).toLocaleString()}</dd>
+            </div>
+          )}
         </dl>
 
         <div className="approval-dialog__snapshot">

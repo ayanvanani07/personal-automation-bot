@@ -146,7 +146,7 @@ def execute_tool(
             require_approval_for_high_risk=settings.require_approval_for_high_risk
         )
     )
-    check = permission_manager.check_tool_execution(
+    check = permission_manager.authorize_tool_execution(
         db=db,
         tool_name=tool_name,
         tool_enabled=record.enabled,
@@ -156,6 +156,7 @@ def execute_tool(
         target=target,
         allowed_roots=allowed_roots,
         approval_id=payload.approval_id,
+        dry_run=payload.dry_run,
     )
 
     if not check.allowed and not check.requires_approval:
@@ -214,7 +215,10 @@ def execute_tool(
             result=None,
         )
 
-    result = tool.execute(validated_params, context)
+    if check.authorization is None:
+        raise PermissionDeniedError("Tool execution could not be authorized.")
+
+    result = registry.execute_authorized(tool, check.authorization, context)
     _audit_manager.record(
         db,
         task_id=payload.task_id,
@@ -225,6 +229,8 @@ def execute_tool(
             "tool_name": tool_name,
             "target": target,
             "risk_level": check.evaluation.risk.level.value,
+            "approval_id": str(payload.approval_id) if payload.approval_id else None,
+            "approval_consumed": check.verified_approval is not None and not payload.dry_run,
             "dry_run": payload.dry_run,
             "duration_ms": result.duration_ms,
             "parameters": validated_params,

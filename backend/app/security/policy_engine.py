@@ -7,7 +7,9 @@ from typing import Any
 
 from app.core.constants import PolicyDecision, RiskLevel, ToolCategory
 from app.core.security import (
+    has_unsafe_path_syntax,
     is_path_within_roots,
+    is_protected_mutation_path,
     is_protected_path,
     resolve_candidate_path,
 )
@@ -23,6 +25,19 @@ class PolicyEvaluation:
     decision: PolicyDecision
     risk: RiskAssessment
     reason: str
+
+
+def _is_mutating_field(tool_name: str, action: str, field: str) -> bool:
+    if tool_name == "file_writer":
+        return field == "path"
+    if tool_name == "directory_manager":
+        return field == "path" and action in {"create", "delete"}
+    if tool_name == "file_manager":
+        if field == "destination" and action in {"copy", "move"}:
+            return True
+        if field == "source" and action in {"move", "delete"}:
+            return True
+    return False
 
 
 class PolicyEngine:
@@ -48,14 +63,24 @@ class PolicyEngine:
                 reason=f"Tool '{tool_name}' is disabled by configuration.",
             )
 
+        action = str(parameters.get("action") or parameters.get("mode") or "").strip().lower()
+
         if category == ToolCategory.FILESYSTEM:
             base_anchor = allowed_roots[0] if allowed_roots else None
             for field in _FILESYSTEM_PATH_FIELDS:
                 raw_value = parameters.get(field)
                 if not raw_value:
                     continue
-                resolved = resolve_candidate_path(str(raw_value), base_anchor)
-                if is_protected_path(resolved):
+                raw_str = str(raw_value)
+                if has_unsafe_path_syntax(raw_str):
+                    return PolicyEvaluation(
+                        decision=PolicyDecision.DENY,
+                        risk=risk,
+                        reason=f"Unsafe path syntax for '{field}' is denied.",
+                    )
+                resolved = resolve_candidate_path(raw_str, base_anchor)
+                mutates = _is_mutating_field(tool_name, action, field)
+                if is_protected_path(resolved) or (mutates and is_protected_mutation_path(resolved)):
                     return PolicyEvaluation(
                         decision=PolicyDecision.DENY,
                         risk=risk,
@@ -65,25 +90,21 @@ class PolicyEngine:
                     return PolicyEvaluation(
                         decision=PolicyDecision.DENY,
                         risk=risk,
-                        reason=(
-                            f"Path for '{field}' escapes allowed workspace directories."
-                        ),
+                        reason=f"Path for '{field}' escapes allowed workspace directories.",
                     )
 
-        if tool_name == "process_manager":
-            action = str(parameters.get("action") or "").strip().lower()
-            if action == "terminate":
-                raw_pid = parameters.get("pid")
-                try:
-                    pid = int(raw_pid) if raw_pid is not None else -1
-                except (TypeError, ValueError):
-                    pid = -1
-                if pid <= 4 or pid == os.getpid():
-                    return PolicyEvaluation(
-                        decision=PolicyDecision.DENY,
-                        risk=risk,
-                        reason="Terminating system or current backend process is denied.",
-                    )
+        if tool_name == "process_manager" and action == "terminate":
+            raw_pid = parameters.get("pid")
+            try:
+                pid = int(raw_pid) if raw_pid is not None else -1
+            except (TypeError, ValueError):
+                pid = -1
+            if pid <= 4 or pid == os.getpid():
+                return PolicyEvaluation(
+                    decision=PolicyDecision.DENY,
+                    risk=risk,
+                    reason="Terminating system or current backend process is denied.",
+                )
 
         if (
             risk.level in {RiskLevel.HIGH, RiskLevel.CRITICAL}

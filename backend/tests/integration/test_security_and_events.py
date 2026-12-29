@@ -50,8 +50,8 @@ def test_approval_lifecycle_and_replay_protection(db_session, isolated_settings)
     with pytest.raises(InvalidStateTransitionError):
         ApprovalManager().approve(db_session, approval.id)
 
-    # Matching snapshot succeeds
-    check = perm_mgr.check_tool_execution(
+    # First authorized execution consumes approval atomically
+    first_auth = perm_mgr.authorize_tool_execution(
         db=db_session,
         tool_name="file_writer",
         tool_enabled=True,
@@ -62,7 +62,23 @@ def test_approval_lifecycle_and_replay_protection(db_session, isolated_settings)
         allowed_roots=allowed_roots,
         approval_id=approval.id,
     )
-    assert check.allowed is True
+    assert first_auth.allowed is True
+    assert first_auth.verified_approval is not None
+    assert first_auth.verified_approval.consumed_at is not None
+
+    # Replay attempt with already consumed approval fails closed
+    with pytest.raises(PermissionDeniedError):
+        perm_mgr.authorize_tool_execution(
+            db=db_session,
+            tool_name="file_writer",
+            tool_enabled=True,
+            category=ToolCategory.FILESYSTEM,
+            default_risk=RiskLevel.MEDIUM,
+            parameters={"path": "reports/summary.txt", "content": "v2", "mode": "overwrite"},
+            target="reports/summary.txt",
+            allowed_roots=allowed_roots,
+            approval_id=approval.id,
+        )
 
     # Mismatched parameters/target rejected
     with pytest.raises(PermissionDeniedError):

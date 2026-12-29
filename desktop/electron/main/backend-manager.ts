@@ -110,7 +110,8 @@ export class BackendManager {
       ['-m', 'uvicorn', 'app.main:app', '--host', DEFAULT_BACKEND_HOST, '--port', String(DEFAULT_BACKEND_PORT)],
       {
         cwd: backendDir,
-        stdio: 'pipe',
+        // Avoid un-drained OS pipes stalling uvicorn writes on Windows; logs persist to storage/logs/app.log.
+        stdio: 'ignore',
         windowsHide: true,
       },
     );

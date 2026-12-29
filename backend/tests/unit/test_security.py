@@ -7,15 +7,19 @@ from pathlib import Path
 import pytest
 
 from app.core.constants import PolicyDecision, RiskLevel, ToolCategory
-from app.core.exceptions import DomainValidationError
-from app.core.security import sanitize_payload_for_audit
+from app.core.exceptions import DomainValidationError, PermissionDeniedError
+from app.core.security import has_unsafe_path_syntax, sanitize_payload_for_audit
 from app.security.credential_manager import (
     CredentialManager,
     InMemoryCredentialStore,
     WindowsDPAPICredentialStore,
 )
+from app.security.permission_manager import ExecutionAuthorization, PermissionManager
 from app.security.policy_engine import PolicyEngine
 from app.security.risk_classifier import RiskClassifier
+from app.tools.base.tool_context import ToolContext
+from app.tools.registry import build_default_tool_registry
+from app.utils.datetime_utils import utc_now
 
 
 @pytest.mark.unit
@@ -176,3 +180,109 @@ def test_sanitize_payload_for_audit_masks_secrets() -> None:
     assert sanitized["api_key"] == "[REDACTED]"
     assert sanitized["nested"][0]["token"] == "[REDACTED]"
     assert sanitized["nested"][1]["safe"] == 123
+
+
+@pytest.mark.unit
+def test_unsafe_windows_paths_and_db_log_boundaries(tmp_path: Path) -> None:
+    for unsafe in (
+        "artifacts/note.txt:ads",
+        "artifacts/a\x00b.txt",
+        "\\\\server\\share\\file.txt",
+        "artifacts/CON.txt",
+    ):
+        assert has_unsafe_path_syntax(unsafe) is True
+
+    classifier = RiskClassifier()
+    engine = PolicyEngine(require_approval_for_high_risk=True)
+    roots = (tmp_path,)
+
+    # Reading live DB denied
+    db_read = engine.evaluate(
+        tool_name="file_reader",
+        tool_enabled=True,
+        category=ToolCategory.FILESYSTEM,
+        risk=classifier.classify(
+            tool_name="file_reader",
+            category=ToolCategory.FILESYSTEM,
+            default_risk=RiskLevel.LOW,
+            parameters={"path": "database/personal_automation_bot.db"},
+            allowed_roots=roots,
+        ),
+        parameters={"path": "database/personal_automation_bot.db"},
+        allowed_roots=roots,
+    )
+    assert db_read.decision == PolicyDecision.DENY
+
+    # Mutating logs denied, reading logs allowed
+    log_write = engine.evaluate(
+        tool_name="file_writer",
+        tool_enabled=True,
+        category=ToolCategory.FILESYSTEM,
+        risk=classifier.classify(
+            tool_name="file_writer",
+            category=ToolCategory.FILESYSTEM,
+            default_risk=RiskLevel.MEDIUM,
+            parameters={"path": "logs/backend.log", "mode": "append", "content": "x"},
+            allowed_roots=roots,
+        ),
+        parameters={"path": "logs/backend.log", "mode": "append", "content": "x"},
+        allowed_roots=roots,
+    )
+    assert log_write.decision == PolicyDecision.DENY
+
+    log_read = engine.evaluate(
+        tool_name="file_reader",
+        tool_enabled=True,
+        category=ToolCategory.FILESYSTEM,
+        risk=classifier.classify(
+            tool_name="file_reader",
+            category=ToolCategory.FILESYSTEM,
+            default_risk=RiskLevel.LOW,
+            parameters={"path": "logs/backend.log"},
+            allowed_roots=roots,
+        ),
+        parameters={"path": "logs/backend.log"},
+        allowed_roots=roots,
+    )
+    assert log_read.decision == PolicyDecision.ALLOW
+
+
+@pytest.mark.unit
+def test_forged_or_mismatched_authorization_cannot_execute(tmp_path: Path) -> None:
+    registry = build_default_tool_registry()
+    sys_tool = registry.get("system_info")
+    ctx = ToolContext(allowed_roots=(tmp_path,))
+
+    forged = ExecutionAuthorization(
+        tool_name="system_info",
+        category=ToolCategory.SYSTEM,
+        risk_level=RiskLevel.LOW,
+        policy_decision=PolicyDecision.ALLOW,
+        target="system_info",
+        parameters={},
+        allowed_roots=(tmp_path,),
+        dry_run=False,
+        approval_id=None,
+        authorized_at=utc_now(),
+        _seal=object(),
+    )
+    with pytest.raises(PermissionDeniedError):
+        registry.execute_authorized(sys_tool, forged, ctx)
+
+    # Valid authorization for system_info cannot execute resource_monitor
+    perm = PermissionManager()
+    auth_res = perm.authorize_tool_execution(
+        db=None,
+        tool_name="system_info",
+        tool_enabled=True,
+        category=ToolCategory.SYSTEM,
+        default_risk=RiskLevel.LOW,
+        parameters={},
+        target="system_info",
+        allowed_roots=(tmp_path,),
+    )
+    assert auth_res.authorization is not None
+    res_tool = registry.get("resource_monitor")
+    with pytest.raises(PermissionDeniedError):
+        registry.execute_authorized(res_tool, auth_res.authorization, ctx)
+

@@ -52,7 +52,8 @@ class FileReaderTool(ToolInterface):
 
         max_bytes: int = parameters["max_bytes"]
         file_size = target.stat().st_size
-        raw_bytes = target.read_bytes()[:max_bytes]
+        with target.open("rb") as handle:
+            raw_bytes = handle.read(max_bytes)
         try:
             content = raw_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:

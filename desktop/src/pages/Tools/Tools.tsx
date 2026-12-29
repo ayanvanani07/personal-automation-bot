@@ -110,8 +110,7 @@ export function Tools() {
       setExecutionOutput(response);
 
       if (response.status === 'awaiting_approval' && response.approval_id) {
-        const listRes = await apiClient.listApprovals('pending', 50, 0);
-        const created = listRes.items.find((item) => item.id === response.approval_id) ?? null;
+        const created = await apiClient.getApproval(response.approval_id);
         setPendingApproval(created);
         showToast({
           title: 'Approval Required',

@@ -46,4 +46,5 @@ class ApprovalResponse(BaseModel):
     status: ApprovalStatus
     requested_at: datetime
     decided_at: datetime | None
+    consumed_at: datetime | None = None
     rejection_reason: str | None

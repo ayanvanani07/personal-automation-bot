@@ -69,6 +69,7 @@ export interface ApprovalItem {
   status: ApprovalStatus;
   requested_at: string;
   decided_at: string | null;
+  consumed_at: string | null;
   rejection_reason: string | null;
 }
 

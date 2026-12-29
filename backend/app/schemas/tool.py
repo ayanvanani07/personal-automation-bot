@@ -20,10 +20,8 @@ class ToolCreate(BaseModel):
 
 
 class ToolUpdate(BaseModel):
-    """Schema for updating tool enablement or configuration."""
+    """Schema for updating operational tool enablement or configuration."""
 
-    description: str | None = Field(default=None, max_length=2000)
-    category: ToolCategory | None = None
     enabled: bool | None = None
     configuration: dict[str, Any] | None = None
 
