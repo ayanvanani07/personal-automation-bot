@@ -5,6 +5,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect
 from sqlalchemy.engine import make_url
@@ -13,9 +14,22 @@ from sqlalchemy.exc import SQLAlchemyError
 import app.models  # noqa: F401 - ensure Base.metadata includes all ORM models
 from app.core.config import Settings
 from app.core.exceptions import DatabaseInitializationError
+from app.database.backup_manager import (
+    copy_sqlite_file,
+    create_sqlite_backup,
+    find_latest_healthy_backup,
+    get_sqlite_file_from_url,
+    quarantine_corrupted_database,
+    record_recovery_event,
+    verify_sqlite_integrity,
+)
 from app.database.base import Base
-from app.database.session import configure_engine, verify_database_connection
-from app.utils.path_utils import ensure_directory, get_backend_root
+from app.database.session import (
+    configure_engine,
+    dispose_engine,
+    verify_database_connection,
+)
+from app.utils.path_utils import ensure_directory, get_resource_path
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +43,14 @@ def _ensure_sqlite_parent_directory(database_url: str) -> None:
 
 
 def build_alembic_config(database_url: str) -> Config:
-    """Create an Alembic Config bound to the repository migrations and target DB URL."""
-    alembic_ini_path = get_backend_root() / "alembic.ini"
-    migrations_dir = Path(__file__).resolve().parent / "migrations"
+    """Create an Alembic Config bound to the packaged or dev migrations and target DB URL."""
+    alembic_ini_path = get_resource_path("alembic.ini")
+    bundled_migrations = get_resource_path("app/database/migrations")
+    migrations_dir = (
+        bundled_migrations
+        if bundled_migrations.is_dir()
+        else Path(__file__).resolve().parent / "migrations"
+    )
 
     cfg = Config(str(alembic_ini_path))
     cfg.set_main_option("script_location", migrations_dir.as_posix())
@@ -80,20 +99,82 @@ def _prepare_pre_alembic_database(engine: Engine, cfg: Config) -> None:
     command.stamp(cfg, target_stamp)
 
 
+def _has_pending_migrations(engine: Engine, cfg: Config) -> bool:
+    script = ScriptDirectory.from_config(cfg)
+    head_revs = set(script.get_heads())
+    with engine.connect() as conn:
+        context = MigrationContext.configure(conn)
+        current_heads = set(context.get_current_heads())
+    return current_heads != head_revs
+
+
+def _recover_corrupted_sqlite_if_needed(settings: Settings, database_url: str) -> None:
+    """Detect and quarantine corrupted SQLite databases before migration or engine binding."""
+    db_path = get_sqlite_file_from_url(database_url)
+    if db_path is None or not db_path.exists() or db_path.stat().st_size == 0:
+        return
+
+    ok, details = verify_sqlite_integrity(db_path)
+    if ok:
+        return
+
+    dispose_engine()
+    backups_dir = settings.resolved_storage_dir / "backups"
+    quarantined = quarantine_corrupted_database(db_path, backups_dir)
+    healthy = find_latest_healthy_backup(backups_dir)
+    if healthy is not None:
+        copy_sqlite_file(healthy, db_path)
+        logger.warning(
+            "Recovered corrupted SQLite database from backup '%s'.",
+            healthy.name,
+        )
+        record_recovery_event(
+            {
+                "status": "restored_from_backup",
+                "quarantined_file": quarantined.name,
+                "restored_from": healthy.name,
+                "integrity_errors": details[:5],
+            }
+        )
+    else:
+        record_recovery_event(
+            {
+                "status": "reinitialized_after_quarantine",
+                "quarantined_file": quarantined.name,
+                "restored_from": None,
+                "integrity_errors": details[:5],
+            }
+        )
+
+
 def run_migrations(settings: Settings, *, engine: Engine | None = None) -> None:
-    """Upgrade the target database safely to the latest Alembic head revision."""
+    """Create automatic pre-migration backup when upgrading an existing DB and migrate to head."""
     database_url = settings.resolved_database_url
     cfg = build_alembic_config(database_url)
     if engine is not None:
         _prepare_pre_alembic_database(engine, cfg)
+        db_path = get_sqlite_file_from_url(database_url)
+        if db_path is not None and db_path.exists() and db_path.stat().st_size > 0:
+            existing_tables = inspect(engine).get_table_names()
+            if existing_tables and _has_pending_migrations(engine, cfg):
+                backups_dir = settings.resolved_storage_dir / "backups"
+                backup = create_sqlite_backup(
+                    db_path,
+                    backups_dir,
+                    reason="pre_migration",
+                    verify=True,
+                )
+                logger.info("Created automatic pre-migration backup '%s'.", backup.filename)
     command.upgrade(cfg, "head")
 
 
 def initialize_database(settings: Settings) -> Engine:
-    """Initialize SQLAlchemy engine, run migrations if enabled, and verify connectivity."""
+    """Initialize SQLAlchemy engine, recover corruption if needed, migrate, and verify."""
     database_url = settings.resolved_database_url
     try:
+        record_recovery_event(None)
         _ensure_sqlite_parent_directory(database_url)
+        _recover_corrupted_sqlite_if_needed(settings, database_url)
         engine = configure_engine(database_url, echo=settings.debug)
         verify_database_connection(engine)
         if settings.auto_run_migrations:

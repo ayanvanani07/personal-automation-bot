@@ -33,6 +33,8 @@ export const apiBridge: ElectronAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.BACKEND_GET_STATUS),
   checkBackendHealth: (): Promise<BackendStatus> =>
     ipcRenderer.invoke(IPC_CHANNELS.BACKEND_CHECK_HEALTH),
+  restartBackend: (): Promise<BackendStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BACKEND_RESTART),
   getPlatformInfo: (): Promise<PlatformInfo> =>
     ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_PLATFORM),
   showNotification: (payload: DesktopNotificationRequest): Promise<boolean> =>

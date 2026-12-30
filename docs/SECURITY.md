@@ -189,5 +189,19 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
 3. **Approval Dialog Expiry & Double-Submit Protection**:
    - `ApprovalDialog.tsx` disables the `Approve Once` action when an approval is expired (`expires_at <= now` or `status === 'expired'`), non-pending, or already consumed, while `useApprovals.ts` prevents duplicate submissions via `inFlightIdsRef`.
 
+---
+
+## Phase 13 Production & Packaging Security Controls
+
+1. **Packaged Runtime Safeguards**:
+   - Frozen PyInstaller executables (`is_frozen()`) refuse loading development `.env` files, default `app_env="production"` and `debug=False`, and disable `/docs`, `/redoc`, and `/openapi.json` (`404`).
+   - PyInstaller and Electron Builder outputs are verified to exclude `.env`, test SQLite databases, and credential vaults.
+2. **Electron Production Lockdown**:
+   - `desktop/electron/ipc/security.ts` and `desktop/electron/main/window.ts` accept localhost dev origins only when `!app.isPackaged`, enforcing strict `file://` origin restrictions, blocking `will-attach-webview` and unauthorized web permissions, disabling DevTools (`devTools: !app.isPackaged`, shortcuts suppressed), and applying a loopback-only CSP (`object-src 'none'`, `base-uri 'self'`).
+3. **Restart-Safe OAuth & Write Idempotency**:
+   - Single-use OAuth CSRF/PKCE state hashes (`oauth_pending_states`) and bounded write-idempotency hashes (`integration_idempotency_keys`) persist in SQLite (`cf46c05aed63`) and resist server restarts and concurrent replay races.
+4. **Redacted Diagnostics & Verified Backup Restore**:
+   - `DiagnosticsService` sanitizes tokens, keys, secrets, and user home profile paths before JSON export; `backup_manager` verifies `PRAGMA integrity_check`, blocks filename path traversal, and preserves corrupted database files rather than overwriting user data.
+
 
 

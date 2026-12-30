@@ -8,7 +8,12 @@ from app.models.automation_execution import AutomationExecution, AutomationExecu
 from app.models.browser_session import BrowserSessionRecord
 from app.models.conversation import Conversation
 from app.models.execution_log import ExecutionLog
-from app.models.integration import IntegrationConnection, IntegrationSyncState
+from app.models.integration import (
+    IntegrationConnection,
+    IntegrationIdempotencyKey,
+    IntegrationSyncState,
+    OAuthPendingState,
+)
 from app.models.memory import Memory, MemoryAccessLog
 from app.models.message import Message
 from app.models.schedule import Schedule, ScheduleExecution
@@ -35,10 +40,12 @@ __all__ = [
     "Conversation",
     "ExecutionLog",
     "IntegrationConnection",
+    "IntegrationIdempotencyKey",
     "IntegrationSyncState",
     "Memory",
     "MemoryAccessLog",
     "Message",
+    "OAuthPendingState",
     "Schedule",
     "ScheduleExecution",
     "Task",

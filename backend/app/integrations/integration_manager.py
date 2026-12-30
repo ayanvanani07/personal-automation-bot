@@ -1,14 +1,16 @@
 """Centralized IntegrationManager handling transports, ownership, tokens, and safe HTTP retries."""
 
+import hashlib
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 import httpx2
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings
@@ -18,6 +20,7 @@ from app.core.constants import (
     IntegrationProvider,
     IntegrationSyncStatus,
 )
+from app.database.session import get_session_factory
 from app.events.event_manager import EventManager
 from app.integrations.credential_manager import IntegrationCredentialVault
 from app.integrations.exceptions import IntegrationError
@@ -26,7 +29,11 @@ from app.integrations.integration_health import IntegrationHealthService
 from app.integrations.integration_registry import IntegrationRegistry
 from app.integrations.oauth_manager import OAuthManager
 from app.integrations.token_manager import TokenManager
-from app.models.integration import IntegrationConnection, IntegrationSyncState
+from app.models.integration import (
+    IntegrationConnection,
+    IntegrationIdempotencyKey,
+    IntegrationSyncState,
+)
 from app.security.credential_manager import CredentialManager
 from app.utils.datetime_utils import utc_now
 
@@ -52,7 +59,6 @@ class IntegrationManager:
         self._sleep = sleep_fn
         self._transports: dict[str, httpx2.BaseTransport] = {}
         self._idempotency_lock = threading.Lock()
-        self._idempotency_seen: dict[str, datetime] = {}
 
         self._tokens = TokenManager(
             settings=settings,
@@ -204,23 +210,47 @@ class IntegrationManager:
         connection_id: UUID,
         operation: str,
         idempotency_key: str | None,
+        db: Session | None = None,
     ) -> str | None:
-        """Prevent duplicate external writes (email send, calendar event create, GitHub issue create)."""
+        """Prevent duplicate external writes across restarts using persistent SQLite idempotency keys."""
         if not idempotency_key or not idempotency_key.strip():
             return None
         compound = f"{provider.value}:{connection_id}:{operation}:{idempotency_key.strip()}"
+        key_hash = hashlib.sha256(compound.encode("utf-8")).hexdigest()
         now = utc_now()
         with self._idempotency_lock:
-            expired = [k for k, exp in self._idempotency_seen.items() if exp <= now]
-            for k in expired:
-                del self._idempotency_seen[k]
-            if compound in self._idempotency_seen:
-                raise IntegrationError(
-                    IntegrationErrorCode.DUPLICATE_OPERATION_PREVENTED,
-                    f"Duplicate external write prevented for idempotency_key '{idempotency_key}'.",
-                    provider=provider.value,
+            own_session: Session | None = None
+            target_db = db
+            if target_db is None:
+                own_session = get_session_factory()()
+                target_db = own_session
+            try:
+                target_db.execute(
+                    delete(IntegrationIdempotencyKey).where(
+                        IntegrationIdempotencyKey.expires_at <= now
+                    )
                 )
-            self._idempotency_seen[compound] = now + _RECENT_WRITE_TTL
+                target_db.add(
+                    IntegrationIdempotencyKey(
+                        key_hash=key_hash,
+                        provider=provider.value,
+                        connection_id=connection_id,
+                        operation=operation[:120],
+                        expires_at=now + _RECENT_WRITE_TTL,
+                    )
+                )
+                try:
+                    target_db.commit()
+                except IntegrityError as exc:
+                    target_db.rollback()
+                    raise IntegrationError(
+                        IntegrationErrorCode.DUPLICATE_OPERATION_PREVENTED,
+                        f"Duplicate external write prevented for idempotency_key '{idempotency_key}'.",
+                        provider=provider.value,
+                    ) from exc
+            finally:
+                if own_session is not None:
+                    own_session.close()
         return compound
 
     def record_sync_state(

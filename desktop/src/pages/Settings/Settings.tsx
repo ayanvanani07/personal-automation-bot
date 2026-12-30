@@ -11,11 +11,13 @@ import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
 import type {
   CredentialItem,
+  DatabaseBackupItem,
   ExecutionLogItem,
   HealthResponse,
   MemorySettingsResponse,
   SettingItem,
   SettingValueType,
+  SystemDiagnosticsResponse,
   SystemStatusResponse,
 } from '@/types/api';
 
@@ -58,6 +60,9 @@ export function Settings({ diagnostics }: SettingsProps) {
   const [pendingApprovals, setPendingApprovals] = useState<number>(0);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatusResponse | null>(null);
+  const [systemDiagnostics, setSystemDiagnostics] = useState<SystemDiagnosticsResponse | null>(null);
+  const [backups, setBackups] = useState<DatabaseBackupItem[]>([]);
+  const [confirmRestoreFile, setConfirmRestoreFile] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -95,9 +100,11 @@ export function Settings({ diagnostics }: SettingsProps) {
       apiClient.listLogs(10, 0),
       apiClient.getHealth(),
       apiClient.getSystemStatus(),
+      apiClient.getSystemDiagnostics(),
+      apiClient.listSystemBackups(),
     ]);
 
-    const [sRes, cRes, mRes, tRes, aRes, lRes, hRes, sysRes] = results;
+    const [sRes, cRes, mRes, tRes, aRes, lRes, hRes, sysRes, diagRes, bkpRes] = results;
 
     if (sRes.status === 'fulfilled') {
       setSettings(sRes.value.items);
@@ -135,6 +142,8 @@ export function Settings({ diagnostics }: SettingsProps) {
     if (lRes.status === 'fulfilled') setAuditLogs(lRes.value.items);
     if (hRes.status === 'fulfilled') setHealth(hRes.value);
     if (sysRes.status === 'fulfilled') setSystemStatus(sysRes.value);
+    if (diagRes.status === 'fulfilled') setSystemDiagnostics(diagRes.value);
+    if (bkpRes.status === 'fulfilled') setBackups(bkpRes.value);
 
     const anyFulfilled = results.some((item) => item.status === 'fulfilled');
     if (!anyFulfilled) {
@@ -317,6 +326,81 @@ export function Settings({ diagnostics }: SettingsProps) {
     } catch (error) {
       const message = error instanceof ApiError ? error.message : 'Deletion failed.';
       showToast({ title: 'Vault Error', message, variant: 'critical' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleExportDiagnostics = async () => {
+    setIsSaving(true);
+    try {
+      const report = await apiClient.exportSystemDiagnostics();
+      const jsonText = JSON.stringify(report, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      link.href = url;
+      link.download = `pab-diagnostics-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast({
+        title: 'Diagnostics exported',
+        message: 'Redacted diagnostics JSON report downloaded safely.',
+        variant: 'default',
+      });
+    } catch (err) {
+      showToast({
+        title: 'Export failed',
+        message: err instanceof ApiError ? err.message : 'Unable to export diagnostics.',
+        variant: 'critical',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCreateBackup = async () => {
+    setIsSaving(true);
+    try {
+      const created = await apiClient.createSystemBackup();
+      showToast({
+        title: 'Backup created',
+        message: `${created.filename} (${Math.round(created.size_bytes / 1024)} KB, verified).`,
+        variant: 'default',
+      });
+      await loadAll();
+    } catch (err) {
+      showToast({
+        title: 'Backup failed',
+        message: err instanceof ApiError ? err.message : 'Unable to create SQLite backup.',
+        variant: 'critical',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRestoreBackup = async (filename: string) => {
+    setIsSaving(true);
+    try {
+      const res = await apiClient.restoreSystemBackup(filename);
+      setConfirmRestoreFile(null);
+      showToast({
+        title: 'Database restored',
+        message: `Restored from ${res.restored_from}${res.pre_restore_backup ? ` (pre-restore saved: ${res.pre_restore_backup})` : ''}.`,
+        variant: 'default',
+      });
+      await loadAll();
+      await diagnostics.refresh();
+    } catch (err) {
+      showToast({
+        title: 'Restore failed',
+        message: err instanceof ApiError ? err.message : 'Unable to restore backup.',
+        variant: 'critical',
+      });
     } finally {
       setIsSaving(false);
     }
@@ -793,64 +877,159 @@ export function Settings({ diagnostics }: SettingsProps) {
       )}
 
       {section === 'application' && (
-        <section className="settings-page__panel">
-          <div className="settings-page__header">
-            <h2>Application &amp; Runtime Diagnostics</h2>
-            <button
-              type="button"
-              className="settings-page__secondary-btn"
-              disabled={diagnostics.isRefreshing}
-              onClick={() => {
-                void diagnostics.refresh();
-                void loadAll();
-              }}
-            >
-              {diagnostics.isRefreshing ? 'Refreshing...' : 'Refresh Diagnostics'}
-            </button>
-          </div>
+        <>
+          <section className="settings-page__panel">
+            <div className="settings-page__header">
+              <h2>Application &amp; Runtime Diagnostics</h2>
+              <div className="settings-page__actions">
+                <button
+                  type="button"
+                  className="settings-page__secondary-btn"
+                  disabled={isSaving}
+                  onClick={() => void handleExportDiagnostics()}
+                >
+                  Export Diagnostics
+                </button>
+                <button
+                  type="button"
+                  className="settings-page__secondary-btn"
+                  disabled={diagnostics.isRefreshing}
+                  onClick={() => {
+                    void diagnostics.refresh();
+                    void loadAll();
+                  }}
+                >
+                  {diagnostics.isRefreshing ? 'Refreshing...' : 'Refresh Diagnostics'}
+                </button>
+              </div>
+            </div>
 
-          <div className="settings-page__list">
-            <div className="settings-page__row">
-              <span>Application Version</span>
-              <span className="mono">{health?.version ?? systemStatus?.version ?? '0.12.0'}</span>
-              <span className="settings-page__type mono">Phase 12</span>
+            <div className="settings-page__list">
+              <div className="settings-page__row">
+                <span>Application Version</span>
+                <span className="mono">{health?.version ?? systemStatus?.version ?? '0.13.0'}</span>
+                <span className="settings-page__type mono">Phase 13</span>
+              </div>
+              <div className="settings-page__row">
+                <span>Backend Connection</span>
+                <span className="mono">{diagnostics.connectionState.toUpperCase()}</span>
+                <span className="settings-page__type mono">
+                  {health?.status?.toUpperCase() ?? 'UNKNOWN'}
+                </span>
+              </div>
+              <div className="settings-page__row">
+                <span>Host Runtime</span>
+                <span className="mono">
+                  {diagnostics.isElectronRuntime
+                    ? systemDiagnostics?.packaged
+                      ? 'Packaged Electron App'
+                      : 'Electron Desktop Shell'
+                    : 'Web Browser Runtime'}
+                </span>
+                <span className="settings-page__type mono">{systemStatus?.platform ?? 'Windows'}</span>
+              </div>
+              <div className="settings-page__row">
+                <span>Python &amp; Database</span>
+                <span className="mono">
+                  {systemStatus
+                    ? `Python ${systemStatus.python_version} · ${systemStatus.database_dialect}`
+                    : 'Checking...'}
+                </span>
+                <span className="settings-page__type mono">
+                  {systemDiagnostics?.database.integrity_ok
+                    ? 'INTEGRITY OK'
+                    : systemStatus?.database_connected
+                      ? 'CONNECTED'
+                      : 'OFFLINE'}
+                </span>
+              </div>
+              <div className="settings-page__row">
+                <span>Alembic Schema &amp; WAL</span>
+                <span className="mono">
+                  {systemDiagnostics?.database.alembic_current ?? '-'} /{' '}
+                  {systemDiagnostics?.database.alembic_head ?? '-'}
+                </span>
+                <span className="settings-page__type mono">
+                  {String(systemDiagnostics?.database.wal_mode ?? '-').toUpperCase()}
+                </span>
+              </div>
+              <div className="settings-page__row">
+                <span>Backend Uptime</span>
+                <span className="mono">
+                  {systemStatus ? `${systemStatus.uptime_seconds.toFixed(1)}s` : '-'}
+                </span>
+                <span className="settings-page__type mono">
+                  {systemStatus?.environment ?? health?.environment ?? '-'}
+                </span>
+              </div>
             </div>
-            <div className="settings-page__row">
-              <span>Backend Connection</span>
-              <span className="mono">{diagnostics.connectionState.toUpperCase()}</span>
-              <span className="settings-page__type mono">
-                {health?.status?.toUpperCase() ?? 'UNKNOWN'}
-              </span>
+          </section>
+
+          <section className="settings-page__panel">
+            <div className="settings-page__header">
+              <div>
+                <h3>SQLite Backups &amp; Recovery</h3>
+                <p className="settings-page__hint">
+                  Automatic pre-migration backups run before schema upgrades. Stored separately from program binaries.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="settings-page__primary-btn"
+                disabled={isSaving}
+                onClick={() => void handleCreateBackup()}
+              >
+                Create Backup
+              </button>
             </div>
-            <div className="settings-page__row">
-              <span>Host Runtime</span>
-              <span className="mono">
-                {diagnostics.isElectronRuntime ? 'Electron Desktop Shell' : 'Web Browser Runtime'}
-              </span>
-              <span className="settings-page__type mono">{systemStatus?.platform ?? 'Windows'}</span>
-            </div>
-            <div className="settings-page__row">
-              <span>Python &amp; Database</span>
-              <span className="mono">
-                {systemStatus
-                  ? `Python ${systemStatus.python_version} · ${systemStatus.database_dialect}`
-                  : 'Checking...'}
-              </span>
-              <span className="settings-page__type mono">
-                {systemStatus?.database_connected ? 'CONNECTED' : 'OFFLINE'}
-              </span>
-            </div>
-            <div className="settings-page__row">
-              <span>Backend Uptime</span>
-              <span className="mono">
-                {systemStatus ? `${systemStatus.uptime_seconds.toFixed(1)}s` : '-'}
-              </span>
-              <span className="settings-page__type mono">
-                {systemStatus?.environment ?? health?.environment ?? '-'}
-              </span>
-            </div>
-          </div>
-        </section>
+
+            {backups.length === 0 ? (
+              <p className="settings-page__empty">No verified SQLite backups created yet.</p>
+            ) : (
+              <div className="settings-page__list">
+                {backups.map((bkp) => (
+                  <div key={bkp.filename} className="settings-page__row">
+                    <span className="mono">{bkp.filename}</span>
+                    <span className="settings-page__row-val mono">
+                      {bkp.reason} · {Math.max(1, Math.round(bkp.size_bytes / 1024))} KB ·{' '}
+                      {bkp.integrity_ok ? 'verified' : 'corrupt'}
+                    </span>
+                    <div className="settings-page__actions">
+                      {confirmRestoreFile === bkp.filename ? (
+                        <>
+                          <button
+                            type="button"
+                            className="settings-page__danger-btn"
+                            disabled={isSaving}
+                            onClick={() => void handleRestoreBackup(bkp.filename)}
+                          >
+                            Confirm Restore
+                          </button>
+                          <button
+                            type="button"
+                            className="settings-page__secondary-btn"
+                            onClick={() => setConfirmRestoreFile(null)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="settings-page__secondary-btn"
+                          disabled={isSaving || !bkp.integrity_ok}
+                          onClick={() => setConfirmRestoreFile(bkp.filename)}
+                        >
+                          Restore
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

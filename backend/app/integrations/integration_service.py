@@ -201,4 +201,5 @@ class IntegrationService:
             requested_scopes=scopes,
             redirect_uri_override=payload.redirect_uri if payload else None,
             origin=payload.origin if payload else None,
+            db=db,
         )

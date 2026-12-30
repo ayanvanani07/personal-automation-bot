@@ -1,7 +1,10 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, shell } from 'electron';
+import { BrowserWindow, session, shell } from 'electron';
+import { app } from 'electron';
 
 let mainWindow: BrowserWindow | null = null;
+let permissionsHardened = false;
 
 function isSafeExternalUrl(targetUrl: string): boolean {
   try {
@@ -12,13 +15,37 @@ function isSafeExternalUrl(targetUrl: string): boolean {
   }
 }
 
+function resolveWindowIconPath(): string | undefined {
+  const candidates = [
+    path.join(__dirname, '../dist/icon.png'),
+    path.join(__dirname, '../public/icon.png'),
+    path.join(__dirname, '../dist/icon.ico'),
+    path.join(__dirname, '../public/icon.ico'),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
+function hardenDefaultSessionPermissions(): void {
+  if (permissionsHardened) {
+    return;
+  }
+  permissionsHardened = true;
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false);
+  });
+  session.defaultSession.setPermissionCheckHandler(() => false);
+}
+
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow;
 }
 
 export async function createMainWindow(): Promise<BrowserWindow> {
+  hardenDefaultSessionPermissions();
+
   const preloadPath = path.join(__dirname, 'preload.cjs');
-  const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+  const devServerUrl = !app.isPackaged ? process.env.VITE_DEV_SERVER_URL : undefined;
+  const iconPath = resolveWindowIconPath();
 
   const window = new BrowserWindow({
     width: 1280,
@@ -28,12 +55,16 @@ export async function createMainWindow(): Promise<BrowserWindow> {
     show: false,
     title: 'Personal Automation Bot',
     backgroundColor: '#111111',
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      devTools: !app.isPackaged,
     },
   });
 
@@ -54,7 +85,17 @@ export async function createMainWindow(): Promise<BrowserWindow> {
     return { action: 'deny' };
   });
 
+  window.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
+
   window.webContents.on('will-navigate', (event, targetUrl) => {
+    if (app.isPackaged) {
+      if (!targetUrl.startsWith('file://')) {
+        event.preventDefault();
+      }
+      return;
+    }
     const allowedPrefixes = [
       ...(devServerUrl ? [devServerUrl] : []),
       'http://127.0.0.1:5173',
@@ -65,6 +106,17 @@ export async function createMainWindow(): Promise<BrowserWindow> {
       event.preventDefault();
     }
   });
+
+  if (app.isPackaged) {
+    window.webContents.on('before-input-event', (event, input) => {
+      const key = input.key.toLowerCase();
+      const devtoolsShortcut =
+        key === 'f12' || ((input.control || input.meta) && input.shift && key === 'i');
+      if (devtoolsShortcut) {
+        event.preventDefault();
+      }
+    });
+  }
 
   mainWindow = window;
 

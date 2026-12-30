@@ -22,11 +22,15 @@ logger = logging.getLogger(__name__)
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build and configure the FastAPI application instance."""
     resolved_settings = settings or get_settings()
+    expose_docs = not (resolved_settings.app_env == "production" and not resolved_settings.debug)
 
     application = FastAPI(
         title=resolved_settings.app_name,
         version=resolved_settings.app_version,
         debug=resolved_settings.debug,
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
@@ -94,13 +98,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.get("/", tags=["root"])
     def read_root() -> dict[str, str]:
-        return {
+        payload: dict[str, str] = {
             "service": resolved_settings.app_name,
             "version": resolved_settings.app_version,
             "environment": resolved_settings.app_env,
             "health": f"{resolved_settings.api_prefix}/health",
-            "docs": "/docs",
         }
+        if expose_docs:
+            payload["docs"] = "/docs"
+        return payload
 
     return application
 

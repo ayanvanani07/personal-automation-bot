@@ -337,6 +337,7 @@ class GoogleCalendarService:
             connection_id=conn.id,
             operation="create_event",
             idempotency_key=payload.idempotency_key,
+            db=db,
         )
 
         if payload.check_conflicts:

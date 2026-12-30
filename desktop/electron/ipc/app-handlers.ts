@@ -24,4 +24,9 @@ export function registerAppHandlers(backendManager: BackendManager): void {
     assertTrustedIpcSender(event);
     return backendManager.checkHealth();
   });
+
+  ipcMain.handle(IPC_CHANNELS.BACKEND_RESTART, async (event) => {
+    assertTrustedIpcSender(event);
+    return backendManager.restart();
+  });
 }

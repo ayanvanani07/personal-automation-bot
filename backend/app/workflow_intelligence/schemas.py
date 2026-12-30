@@ -181,6 +181,7 @@ class WorkflowRunRequest(BaseModel):
     dry_run: bool = False
     auto_start: bool = True
     approval_ids: dict[str, UUID] | None = None
+    parameter_overrides: dict[str, dict[str, Any]] | None = None
 
 
 class WorkflowRunResponse(BaseModel):

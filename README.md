@@ -108,6 +108,11 @@ To stop background dev processes cleanly:
 - [Memory & Workflow Intelligence Guide](docs/MEMORY_AND_WORKFLOW_INTELLIGENCE_GUIDE.md)
 - [Phase 12 UI Functionality Guide](docs/PHASE12_UI_FUNCTIONALITY_GUIDE.md)
 - [Phase 12.5 UI/UX Refinement Guide](docs/PHASE12_5_UI_UX_REFINEMENT_GUIDE.md)
+- [Phase 13 Production Readiness Guide](docs/PHASE13_PRODUCTION_READINESS_GUIDE.md)
+- [Windows Installation Guide](docs/INSTALLATION_GUIDE.md)
+- [User Guide](docs/USER_GUIDE.md)
+- [Troubleshooting Guide](docs/TROUBLESHOOTING.md)
+- [Release Engineering Guide](docs/RELEASE_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

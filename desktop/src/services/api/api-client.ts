@@ -26,6 +26,8 @@ import type {
   ConversationItem,
   CredentialItem,
   CustomApplicationPayload,
+  DatabaseBackupItem,
+  DatabaseRestoreResponse,
   DesktopSessionStatusItem,
   ExecutionCreatePayload,
   ExecutionLogItem,
@@ -77,6 +79,7 @@ import type {
   ScheduleValidateResponse,
   SettingItem,
   SettingPutPayload,
+  SystemDiagnosticsResponse,
   SystemStatusResponse,
   TaskItem,
   ToolExecuteResponse,
@@ -146,6 +149,25 @@ export const apiClient = {
 
   getSystemStatus: (): Promise<SystemStatusResponse> =>
     requestJson<SystemStatusResponse>(API_CONFIG.endpoints.systemStatus),
+
+  getSystemDiagnostics: (): Promise<SystemDiagnosticsResponse> =>
+    requestJson<SystemDiagnosticsResponse>(API_CONFIG.endpoints.systemDiagnostics),
+
+  exportSystemDiagnostics: (): Promise<SystemDiagnosticsResponse> =>
+    requestJson<SystemDiagnosticsResponse>(API_CONFIG.endpoints.systemDiagnosticsExport),
+
+  listSystemBackups: (): Promise<DatabaseBackupItem[]> =>
+    requestJson<DatabaseBackupItem[]>(API_CONFIG.endpoints.systemBackups),
+
+  createSystemBackup: (): Promise<DatabaseBackupItem> =>
+    requestJson<DatabaseBackupItem>(API_CONFIG.endpoints.systemBackups, { method: 'POST' }),
+
+  restoreSystemBackup: (filename: string): Promise<DatabaseRestoreResponse> =>
+    requestJson<DatabaseRestoreResponse>(
+      `${API_CONFIG.endpoints.systemBackups}/${encodeURIComponent(filename)}/restore`,
+      { method: 'POST' },
+      30000,
+    ),
 
   listSettings: (limit = 50, offset = 0): Promise<PaginatedResponse<SettingItem>> =>
     requestJson<PaginatedResponse<SettingItem>>(
@@ -1211,12 +1233,19 @@ export const apiClient = {
       { method: 'DELETE' },
     ),
 
-  runReusableWorkflow: (workflowId: string): Promise<WorkflowRunResponse> =>
+  runReusableWorkflow: (
+    workflowId: string,
+    parameterOverrides?: Record<string, Record<string, unknown>>,
+  ): Promise<WorkflowRunResponse> =>
     requestJson<WorkflowRunResponse>(
       `${API_CONFIG.endpoints.workflowIntelligence}/workflows/${encodeURIComponent(workflowId)}/run`,
       {
         method: 'POST',
-        body: JSON.stringify({ dry_run: false, auto_start: true }),
+        body: JSON.stringify({
+          dry_run: false,
+          auto_start: true,
+          ...(parameterOverrides ? { parameter_overrides: parameterOverrides } : {}),
+        }),
       },
       125000,
     ),

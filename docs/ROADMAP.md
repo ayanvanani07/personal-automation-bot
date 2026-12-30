@@ -121,6 +121,16 @@
 
 ---
 
-## Future Packaging
+## Phase 13 — Production Readiness, Windows Packaging & Release Engineering *(Current — Complete)*
 
-- **Desktop Installers & Release Packaging**: Production Electron installer distribution (`electron-builder`) and deployment hardening (`docs/DEPLOYMENT.md`)
+- Built standalone PyInstaller FastAPI backend bundle (`backend/run_server.py`, `backend/backend.spec` -> `backend/dist/pab-backend/pab-backend.exe`) with `_MEIPASS` resource/migration resolution and zero bundled secrets or test DBs
+- Built Windows x64 NSIS desktop installer (`desktop/electron-builder.yml` -> `desktop/release/Personal-Automation-Bot-Setup.exe`) with Start Menu/Desktop shortcuts, monochrome multi-size `.ico`, isolated user-data persistence (`%APPDATA%\Personal Automation Bot\storage`), and `deleteAppDataOnUninstall: false`
+- Hardened Electron main/preload/IPC security (`desktop/electron/main/window.ts`, `desktop/electron/ipc/security.ts`, `system-handlers.ts`, `desktop/index.html` CSP) and upgraded `BackendManager` with dynamic port-conflict allocation, backend restart IPC, crash detection, and clean process-tree teardown
+- Migrated OAuth 2.0 CSRF/PKCE state tokens (`oauth_pending_states`) and integration write-idempotency guards (`integration_idempotency_keys`) to SQLite via Alembic migration `cf46c05aed63` so security state survives server restarts
+- Implemented automatic pre-migration SQLite online backups, corruption quarantine recovery, manual backup/restore API endpoints (`/api/v1/system/backups*`), redacted diagnostics bundle export (`/api/v1/system/diagnostics*`), Settings diagnostics/backup UI, parameterized workflow template validation (`WorkflowRunRequest.parameter_overrides`), GitHub Actions CI release workflow (`.github/workflows/windows-release.yml`), and comprehensive Phase 13 unit, recovery, packaging, and native Electron E2E verification, documented in [PHASE13_PRODUCTION_READINESS_GUIDE.md](PHASE13_PRODUCTION_READINESS_GUIDE.md)
+
+---
+
+## Future Maintenance & Signed Distribution
+
+- **Code Signing**: Sign `Personal-Automation-Bot-Setup.exe` and `pab-backend.exe` with an organization Authenticode certificate via Windows CI secrets to eliminate Windows SmartScreen warnings on first run.

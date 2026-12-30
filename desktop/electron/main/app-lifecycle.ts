@@ -28,11 +28,16 @@ export function initializeAppLifecycle(backendManager: BackendManager): boolean 
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
+      backendManager.stop();
       app.quit();
     }
   });
 
   app.on('before-quit', () => {
+    backendManager.stop();
+  });
+
+  app.on('will-quit', () => {
     backendManager.stop();
   });
 

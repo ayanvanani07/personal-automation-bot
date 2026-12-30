@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param()
+param(
+    [switch]$Package
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -19,6 +21,17 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Backend app verification failed."
     }
+    if ($Package) {
+        Write-Host "==> Packaging standalone Python backend with PyInstaller..." -ForegroundColor Cyan
+        & $VenvPython -m PyInstaller --clean --noconfirm backend.spec
+        if ($LASTEXITCODE -ne 0) {
+            throw "PyInstaller backend packaging failed."
+        }
+        $leaked = Get-ChildItem (Join-Path $BackendDir "dist\pab-backend") -Recurse -Include ".env", "*.db", "*.vault"
+        if ($leaked) {
+            throw "Forbidden secret or database artifact detected inside PyInstaller output."
+        }
+    }
 }
 finally {
     Pop-Location
@@ -30,6 +43,13 @@ try {
     npm run build
     if ($LASTEXITCODE -ne 0) {
         throw "Desktop production build failed."
+    }
+    if ($Package) {
+        Write-Host "==> Generating Windows NSIS installer via electron-builder..." -ForegroundColor Cyan
+        npx electron-builder --win nsis --publish never
+        if ($LASTEXITCODE -ne 0) {
+            throw "Electron Builder NSIS packaging failed."
+        }
     }
 }
 finally {

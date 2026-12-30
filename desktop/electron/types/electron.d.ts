@@ -9,6 +9,8 @@ export type BackendConnectionState = 'connected' | 'connecting' | 'disconnected'
 export interface BackendStatus {
   state: BackendConnectionState;
   baseUrl: string;
+  wsBaseUrl: string;
+  port: number;
   managedByElectron: boolean;
   message: string;
   lastCheckedAt: string | null;
@@ -47,6 +49,7 @@ export interface ElectronAPI {
   getAppInfo: () => Promise<AppInfo>;
   getBackendStatus: () => Promise<BackendStatus>;
   checkBackendHealth: () => Promise<BackendStatus>;
+  restartBackend: () => Promise<BackendStatus>;
   getPlatformInfo: () => Promise<PlatformInfo>;
   showNotification: (payload: DesktopNotificationRequest) => Promise<boolean>;
   onMenuCommand: (listener: (command: ElectronMenuCommand) => void) => () => void;

@@ -32,6 +32,13 @@ export const electronService = {
     return window.electronAPI.checkBackendHealth();
   },
 
+  async restartBackend(): Promise<BackendStatus | null> {
+    if (!window.electronAPI) {
+      return null;
+    }
+    return window.electronAPI.restartBackend();
+  },
+
   async getPlatformInfo(): Promise<PlatformInfo | null> {
     if (!window.electronAPI) {
       return null;

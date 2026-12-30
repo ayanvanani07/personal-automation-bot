@@ -5,13 +5,12 @@ import hashlib
 import secrets
 import threading
 import uuid
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import httpx2
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings
@@ -20,6 +19,7 @@ from app.core.constants import (
     IntegrationErrorCode,
     IntegrationProvider,
 )
+from app.database.session import get_session_factory
 from app.events.event_types import EventType
 from app.integrations.credential_manager import (
     IntegrationCredentialVault,
@@ -36,21 +36,15 @@ from app.integrations.integration_config import (
 )
 from app.integrations.integration_events import IntegrationEventPublisher
 from app.integrations.schemas import OAuthStartResponse
-from app.models.integration import IntegrationConnection, IntegrationSyncState
+from app.models.integration import (
+    IntegrationConnection,
+    IntegrationSyncState,
+    OAuthPendingState,
+)
 from app.utils.datetime_utils import utc_now
 
 _STATE_TTL = timedelta(minutes=10)
-_MAX_USED_STATE_CACHE = 1024
-
-
-@dataclass(slots=True)
-class _PendingOAuthState:
-    provider: IntegrationProvider
-    redirect_uri: str
-    origin: str
-    scopes: list[str]
-    code_verifier: str
-    expires_at: datetime
+_CONSUMED_STATE_RETENTION = timedelta(hours=24)
 
 
 class OAuthManager:
@@ -69,8 +63,6 @@ class OAuthManager:
         self._events = events
         self._client_factory = client_factory
         self._lock = threading.Lock()
-        self._pending: dict[str, _PendingOAuthState] = {}
-        self._used_states: list[str] = []
 
     @staticmethod
     def _origin_of(url_or_origin: str) -> str:
@@ -79,10 +71,24 @@ class OAuthManager:
             return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
         return url_or_origin.strip().lower().rstrip("/")
 
-    def _prune_expired_states(self, now: datetime) -> None:
-        expired = [k for k, v in self._pending.items() if v.expires_at <= now]
-        for key in expired:
-            del self._pending[key]
+    @staticmethod
+    def _hash_state(raw_state: str) -> str:
+        return hashlib.sha256(raw_state.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _prune_expired_states(db: Session, now: datetime) -> None:
+        """Delete expired unconsumed states and stale consumed replay markers."""
+        stale_consumed_cutoff = now - _CONSUMED_STATE_RETENTION
+        db.execute(
+            delete(OAuthPendingState).where(
+                or_(
+                    (OAuthPendingState.consumed_at.is_(None))
+                    & (OAuthPendingState.expires_at <= now),
+                    (OAuthPendingState.consumed_at.is_not(None))
+                    & (OAuthPendingState.consumed_at <= stale_consumed_cutoff),
+                )
+            )
+        )
 
     def start_oauth(
         self,
@@ -91,8 +97,9 @@ class OAuthManager:
         requested_scopes: list[str] | None = None,
         redirect_uri_override: str | None = None,
         origin: str | None = None,
+        db: Session | None = None,
     ) -> OAuthStartResponse:
-        """Build OAuth authorization URL with single-use state and PKCE challenge."""
+        """Build OAuth authorization URL with DB-persisted single-use state and PKCE challenge."""
         spec = get_provider_spec(provider)
         client_id, client_secret, default_redirect_uri = resolve_oauth_client_credentials(
             self._settings, provider
@@ -113,6 +120,7 @@ class OAuthManager:
         expected_origin = self._origin_of(origin or effective_redirect)
 
         state = secrets.token_urlsafe(32)
+        state_hash = self._hash_state(state)
         code_verifier = secrets.token_urlsafe(48)
         code_challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode("ascii")).digest())
@@ -123,15 +131,32 @@ class OAuthManager:
         expires_at = now + _STATE_TTL
 
         with self._lock:
-            self._prune_expired_states(now)
-            self._pending[state] = _PendingOAuthState(
-                provider=provider,
-                redirect_uri=effective_redirect,
-                origin=expected_origin,
-                scopes=scopes,
-                code_verifier=code_verifier,
-                expires_at=expires_at,
-            )
+            own_session: Session | None = None
+            target_db = db
+            if target_db is None:
+                own_session = get_session_factory()()
+                target_db = own_session
+            try:
+                self._prune_expired_states(target_db, now)
+                target_db.add(
+                    OAuthPendingState(
+                        state_hash=state_hash,
+                        provider=provider.value,
+                        redirect_uri=effective_redirect,
+                        origin=expected_origin,
+                        scopes=list(scopes),
+                        code_verifier=code_verifier,
+                        expires_at=expires_at,
+                        consumed_at=None,
+                    )
+                )
+                target_db.commit()
+            except Exception:
+                target_db.rollback()
+                raise
+            finally:
+                if own_session is not None:
+                    own_session.close()
 
         if spec.oauth_family == "google":
             params = {
@@ -176,35 +201,67 @@ class OAuthManager:
     ) -> IntegrationConnection:
         """Validate CSRF state atomically, exchange code for tokens, and persist connection metadata."""
         now = utc_now()
+        state_hash = self._hash_state(state.strip())
         with self._lock:
-            self._prune_expired_states(now)
-            if state in self._used_states:
-                raise IntegrationError(
-                    IntegrationErrorCode.OAUTH_STATE_REPLAYED,
-                    "OAuth state token has already been consumed.",
-                    provider=provider.value,
-                )
-            pending = self._pending.pop(state, None)
-            if pending is None:
+            self._prune_expired_states(db, now)
+            pending_row = db.scalar(
+                select(OAuthPendingState).where(OAuthPendingState.state_hash == state_hash)
+            )
+            if pending_row is None:
+                db.commit()
                 raise IntegrationError(
                     IntegrationErrorCode.INVALID_OAUTH_STATE,
                     "Invalid or expired OAuth state token.",
                     provider=provider.value,
                 )
-            self._used_states.append(state)
-            if len(self._used_states) > _MAX_USED_STATE_CACHE:
-                del self._used_states[: len(self._used_states) - _MAX_USED_STATE_CACHE]
+            if pending_row.consumed_at is not None:
+                db.commit()
+                raise IntegrationError(
+                    IntegrationErrorCode.OAUTH_STATE_REPLAYED,
+                    "OAuth state token has already been consumed.",
+                    provider=provider.value,
+                )
+            if pending_row.expires_at <= now:
+                db.delete(pending_row)
+                db.commit()
+                raise IntegrationError(
+                    IntegrationErrorCode.INVALID_OAUTH_STATE,
+                    "Invalid or expired OAuth state token.",
+                    provider=provider.value,
+                )
 
-        if pending.provider != provider:
+            claim_result = db.execute(
+                update(OAuthPendingState)
+                .where(
+                    OAuthPendingState.id == pending_row.id,
+                    OAuthPendingState.consumed_at.is_(None),
+                )
+                .values(consumed_at=now)
+            )
+            db.commit()
+            if claim_result.rowcount != 1:
+                raise IntegrationError(
+                    IntegrationErrorCode.OAUTH_STATE_REPLAYED,
+                    "OAuth state token has already been consumed.",
+                    provider=provider.value,
+                )
+
+            pending_provider = pending_row.provider
+            pending_origin = pending_row.origin
+            pending_redirect_uri = pending_row.redirect_uri
+            pending_code_verifier = pending_row.code_verifier
+            pending_scopes = list(pending_row.scopes or [])
+
+        if pending_provider != provider.value:
             raise IntegrationError(
                 IntegrationErrorCode.INVALID_OAUTH_STATE,
-                f"OAuth state belongs to '{pending.provider.value}', not '{provider.value}'.",
+                f"OAuth state belongs to '{pending_provider}', not '{provider.value}'.",
                 provider=provider.value,
             )
 
         if origin:
             normalized_origin = self._origin_of(origin)
-            if normalized_origin != pending.origin:
+            if normalized_origin != pending_origin:
                 raise IntegrationError(
                     IntegrationErrorCode.OAUTH_ORIGIN_MISMATCH,
                     "OAuth callback origin mismatch rejected.",
@@ -224,11 +281,11 @@ class OAuthManager:
             "client_id": client_id,
             "client_secret": client_secret,
             "code": code.strip(),
-            "redirect_uri": pending.redirect_uri,
+            "redirect_uri": pending_redirect_uri,
         }
         if spec.oauth_family == "google":
             token_payload["grant_type"] = "authorization_code"
-            token_payload["code_verifier"] = pending.code_verifier
+            token_payload["code_verifier"] = pending_code_verifier
 
         parsed_token = urlparse(spec.token_url)
         oauth_client: httpx2.Client = self._client_factory(
@@ -280,7 +337,7 @@ class OAuthManager:
         granted_scopes = (
             [s.strip() for s in raw_scope.replace(",", " ").split() if s.strip()]
             if raw_scope
-            else list(pending.scopes)
+            else list(pending_scopes)
         )
         # Prevent silent scope broadening beyond provider allowlist
         disallowed = [s for s in granted_scopes if s not in spec.allowed_scopes]

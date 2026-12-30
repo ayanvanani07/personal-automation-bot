@@ -1,5 +1,7 @@
 appId: com.personalautomationbot.desktop
 productName: Personal Automation Bot
+copyright: Copyright © 2026 Personal Automation Bot
+electronDist: ./node_modules/electron/dist
 directories:
   output: release
   buildResources: public
@@ -7,10 +9,26 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+extraResources:
+  - from: ../backend/dist/pab-backend
+    to: backend
 win:
   target:
-    - nsis
-  artifactName: ${productName}-${version}-Setup.${ext}
+    - target: nsis
+      arch:
+        - x64
+  icon: public/icon.ico
+  artifactName: Personal-Automation-Bot-Setup.exe
+  signAndEditExecutable: false
 nsis:
   oneClick: false
+  perMachine: false
   allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Personal Automation Bot
+  uninstallDisplayName: Personal Automation Bot
+  deleteAppDataOnUninstall: false
+  installerIcon: public/icon.ico
+  uninstallerIcon: public/icon.ico
+  installerHeaderIcon: public/icon.ico

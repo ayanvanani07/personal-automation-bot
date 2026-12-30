@@ -1,13 +1,40 @@
-"""Cross-platform path resolution helpers for Windows and POSIX."""
+"""Cross-platform path resolution helpers for Windows, POSIX, and frozen bundles."""
 
+import sys
 from pathlib import Path
 
 from app.core.constants import STORAGE_SUBDIRS
 
 
-def get_backend_root() -> Path:
-    """Return the absolute path to the backend root directory."""
+def is_frozen() -> bool:
+    """Return True when running inside a packaged PyInstaller binary."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def get_bundle_root() -> Path:
+    """Return read-only asset bundle directory (sys._MEIPASS when frozen, backend root in dev)."""
+    if is_frozen():
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            return Path(meipass).resolve()
+        return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parents[2]
+
+
+def get_backend_root() -> Path:
+    """Return backend root directory in dev, or executable directory when packaged."""
+    if is_frozen():
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+def get_resource_path(relative_path: str) -> Path:
+    """Resolve a bundled read-only file or directory across dev and packaged builds."""
+    candidate = get_bundle_root() / relative_path
+    if candidate.exists():
+        return candidate
+    fallback = get_backend_root() / relative_path
+    return fallback if fallback.exists() else candidate
 
 
 def get_repo_root() -> Path:

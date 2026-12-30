@@ -5,6 +5,18 @@ import { IPC_CHANNELS } from '../preload/ipc-channels';
 import type { DesktopNotificationRequest, PlatformInfo } from '../types/electron';
 import { assertTrustedIpcSender } from './security';
 
+function sanitizeNotificationText(value: string, maxLength: number): string {
+  return value
+    .split('')
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join('')
+    .trim()
+    .slice(0, maxLength);
+}
+
 export function registerSystemHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.SYSTEM_GET_PLATFORM, (event): PlatformInfo => {
     assertTrustedIpcSender(event);
@@ -26,9 +38,14 @@ export function registerSystemHandlers(): void {
     if (typeof candidate.title !== 'string' || typeof candidate.body !== 'string') {
       throw new Error('Notification payload must include string title and body.');
     }
+    const cleanTitle = sanitizeNotificationText(candidate.title, 200);
+    const cleanBody = sanitizeNotificationText(candidate.body, 1000);
+    if (!cleanTitle) {
+      throw new Error('Notification title must not be empty.');
+    }
     return showDesktopNotification({
-      title: candidate.title,
-      body: candidate.body,
+      title: cleanTitle,
+      body: cleanBody,
     });
   });
 }

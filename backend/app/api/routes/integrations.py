@@ -164,6 +164,7 @@ def get_connection_endpoint(
 )
 def get_oauth_authorization_url_endpoint(
     provider: IntegrationProvider,
+    db: Annotated[Session, Depends(get_db_session)],
     manager: Annotated[IntegrationManager, Depends(get_integration_manager)],
     redirect_uri: Annotated[str | None, Query(max_length=500)] = None,
     origin: Annotated[str | None, Query(max_length=255)] = None,
@@ -173,6 +174,7 @@ def get_oauth_authorization_url_endpoint(
         provider,
         redirect_uri_override=redirect_uri,
         origin=origin,
+        db=db,
     )
 
 
@@ -184,6 +186,7 @@ def get_oauth_authorization_url_endpoint(
 def start_oauth_flow_endpoint(
     provider: IntegrationProvider,
     payload: OAuthStartRequest,
+    db: Annotated[Session, Depends(get_db_session)],
     manager: Annotated[IntegrationManager, Depends(get_integration_manager)],
 ) -> OAuthStartResponse:
     """Start OAuth authorization and issue single-use PKCE + CSRF state metadata."""
@@ -192,6 +195,7 @@ def start_oauth_flow_endpoint(
         requested_scopes=payload.scopes,
         redirect_uri_override=payload.redirect_uri,
         origin=payload.origin,
+        db=db,
     )
 
 

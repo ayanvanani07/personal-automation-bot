@@ -438,6 +438,7 @@ class GmailService:
             connection_id=conn.id,
             operation="send_message",
             idempotency_key=payload.idempotency_key,
+            db=db,
         )
         if payload.thread_id:
             validate_gmail_identifier(payload.thread_id, field_name="thread_id")

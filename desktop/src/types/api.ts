@@ -1506,3 +1506,60 @@ export interface AppNotificationItem {
     | 'history'
     | 'settings';
 }
+
+export interface DatabaseBackupItem {
+  filename: string;
+  reason: string;
+  size_bytes: number;
+  sha256: string;
+  integrity_ok: boolean;
+  created_at: string;
+}
+
+export interface DatabaseRestoreResponse {
+  restored_from: string;
+  pre_restore_backup: string | null;
+  integrity_ok: boolean;
+  restored_at: string;
+}
+
+export interface SystemDiagnosticsResponse {
+  service: string;
+  version: string;
+  environment: string;
+  debug_mode: boolean;
+  packaged: boolean;
+  python_version: string;
+  platform: string;
+  uptime_seconds: number;
+  database: {
+    connected: boolean;
+    dialect: string;
+    integrity_ok: boolean;
+    alembic_current: string | null;
+    alembic_head: string | null;
+    wal_mode: string | null;
+    foreign_keys: number | null;
+    size_bytes: number | null;
+    last_recovery_event: Record<string, unknown> | null;
+  };
+  storage: {
+    storage_dir: string;
+    backups_count: number;
+    latest_backup_at: string | null;
+    log_file_size_bytes: number;
+  };
+  subsystems: {
+    ai_default_provider: string;
+    ai_providers: string[];
+    scheduler_running: boolean;
+    active_schedules_count: number;
+    registered_tools_count: number;
+    enabled_tools_count: number;
+    connected_integrations_count: number;
+    active_memories_count: number;
+  };
+  recent_logs: string[];
+  recent_audit_events: Array<Record<string, unknown>>;
+  generated_at: string;
+}

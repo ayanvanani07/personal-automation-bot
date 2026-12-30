@@ -316,6 +316,7 @@ class GitHubService:
             connection_id=conn.id,
             operation="create_issue",
             idempotency_key=payload.idempotency_key,
+            db=db,
         )
         body: dict[str, Any] = {"title": payload.title.strip()}
         if payload.body is not None:
@@ -380,6 +381,7 @@ class GitHubService:
             connection_id=conn.id,
             operation="add_issue_comment",
             idempotency_key=payload.idempotency_key,
+            db=db,
         )
         created = self._client.add_issue_comment(
             db, conn, token, payload.repository, issue_number, payload.body
@@ -496,6 +498,7 @@ class GitHubService:
             connection_id=conn.id,
             operation=f"merge_pr:{repository}:{pr_number}",
             idempotency_key=idempotency_key,
+            db=db,
         )
         res = self._client.merge_pull_request(
             db,

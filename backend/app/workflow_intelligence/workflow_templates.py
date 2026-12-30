@@ -244,16 +244,33 @@ class WorkflowTemplateService:
                 f"Workflow '{row.name}' contains no executable steps.",
             )
 
-        proposals = [
-            PlanStepProposal(
-                step_id=str(item.get("step_id") or f"step_{idx}"),
-                tool_name=str(item["tool_name"]),
-                description=str(item.get("description") or row.name),
-                parameters=dict(item.get("parameters") or {}),
-                depends_on=list(item.get("depends_on") or []),
-            )
+        overrides = payload.parameter_overrides or {}
+        defined_step_ids = {
+            str(item.get("step_id") or f"step_{idx}")
             for idx, item in enumerate(raw_steps, start=1)
-        ]
+        }
+        unknown_overrides = sorted(set(overrides.keys()) - defined_step_ids)
+        if unknown_overrides:
+            raise WorkflowIntelligenceError(
+                WorkflowIntelligenceErrorCode.WORKFLOW_POLICY_DENIED,
+                f"Parameter overrides reference unknown step IDs: {', '.join(unknown_overrides)}.",
+            )
+
+        proposals = []
+        for idx, item in enumerate(raw_steps, start=1):
+            step_id = str(item.get("step_id") or f"step_{idx}")
+            merged_params = dict(item.get("parameters") or {})
+            if step_id in overrides:
+                merged_params.update(dict(overrides[step_id] or {}))
+            proposals.append(
+                PlanStepProposal(
+                    step_id=step_id,
+                    tool_name=str(item["tool_name"]),
+                    description=str(item.get("description") or row.name),
+                    parameters=merged_params,
+                    depends_on=list(item.get("depends_on") or []),
+                )
+            )
         try:
             outcome = self._validator.validate(
                 db,

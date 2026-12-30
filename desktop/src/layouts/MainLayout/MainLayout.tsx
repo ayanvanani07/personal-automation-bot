@@ -72,13 +72,14 @@ export function MainLayout({
           onRefresh={onRefresh}
         />
 
-        {connectionState === 'disconnected' && (
+        {(connectionState === 'disconnected' || connectionState === 'error') && (
           <div className="main-layout__offline-banner motion-dropdown" role="alert">
             <span>
-              <strong>Backend Offline:</strong> {offlineMessage || 'Local FastAPI server unreachable.'}
+              <strong>{connectionState === 'error' ? 'Backend Issue:' : 'Backend Offline:'}</strong>{' '}
+              {offlineMessage || 'Local FastAPI server unreachable.'}
             </span>
             <button type="button" className="ui-btn" onClick={onRefresh} disabled={isRefreshing}>
-              {isRefreshing ? 'Retrying...' : 'Retry Connection'}
+              {isRefreshing ? 'Retrying...' : isElectronRuntime ? 'Restart Backend' : 'Retry Connection'}
             </button>
           </div>
         )}

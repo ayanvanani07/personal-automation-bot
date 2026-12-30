@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/useToast';
 import { MainLayout } from '@/layouts/MainLayout/MainLayout';
 import { AppRoutes } from '@/routes/AppRoutes';
 import { apiClient } from '@/services/api/api-client';
+import { configureRuntimeBackendBaseUrl } from '@/services/api/api-config';
 import { electronService } from '@/services/electron/electron-service';
 import { websocketClient } from '@/services/websocket/websocket-client';
 
@@ -103,6 +104,29 @@ function WorkspaceShell() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [runtimeSynced, setRuntimeSynced] = useState(() => !electronService.isElectron());
+
+  useEffect(() => {
+    if (runtimeSynced) {
+      return;
+    }
+    let cancelled = false;
+    void electronService
+      .getBackendStatus()
+      .then((status) => {
+        if (status?.baseUrl) {
+          configureRuntimeBackendBaseUrl(status.baseUrl);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRuntimeSynced(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [runtimeSynced]);
 
   const navigateSafely = useCallback((candidate: string) => {
     if (VALID_ROUTE_IDS.has(candidate)) {
@@ -113,6 +137,9 @@ function WorkspaceShell() {
   }, []);
 
   useEffect(() => {
+    if (!runtimeSynced) {
+      return;
+    }
     void apiClient
       .listSettings(50, 0)
       .then((res) => {
@@ -122,9 +149,12 @@ function WorkspaceShell() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [runtimeSynced]);
 
   useEffect(() => {
+    if (!runtimeSynced) {
+      return;
+    }
     websocketClient.connect();
     const unsubscribe = websocketClient.subscribe((event) => {
       if (event.event_type === 'approval.requested') {
@@ -155,7 +185,7 @@ function WorkspaceShell() {
       unsubscribe();
       websocketClient.disconnect();
     };
-  }, [showToast]);
+  }, [showToast, runtimeSynced]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -206,10 +236,17 @@ function WorkspaceShell() {
     setSidebarCollapsed((prev) => !prev);
   }, []);
 
-  const { refresh: refreshBackend } = diagnostics;
+  const { refresh: refreshBackend, restartBackend } = diagnostics;
   const handleRefreshBackend = useCallback(() => {
+    if (
+      diagnostics.isElectronRuntime &&
+      (diagnostics.connectionState === 'disconnected' || diagnostics.connectionState === 'error')
+    ) {
+      void restartBackend();
+      return;
+    }
     void refreshBackend();
-  }, [refreshBackend]);
+  }, [diagnostics.isElectronRuntime, diagnostics.connectionState, restartBackend, refreshBackend]);
 
   const headerMeta = ROUTE_HEADERS[activeRoute] ?? ROUTE_HEADERS.dashboard;
 

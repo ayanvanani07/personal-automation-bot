@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { apiClient } from '@/services/api/api-client';
+import { configureRuntimeBackendBaseUrl } from '@/services/api/api-config';
 import { ApiError } from '@/services/api/api-errors';
 import { electronService } from '@/services/electron/electron-service';
 import type { HealthResponse, SystemStatusResponse } from '@/types/api';
@@ -21,6 +22,7 @@ export interface BackendDiagnostics {
   isRefreshing: boolean;
   lastUpdatedAt: string | null;
   refresh: () => Promise<void>;
+  restartBackend: () => Promise<void>;
 }
 
 const POLL_INTERVAL_MS = 15000;
@@ -50,6 +52,9 @@ export function useBackendStatus(): BackendDiagnostics {
     setAppInfo(ipcApp);
     setPlatformInfo(ipcPlatform);
     setElectronBackendStatus(ipcBackend);
+    if (ipcBackend?.baseUrl) {
+      configureRuntimeBackendBaseUrl(ipcBackend.baseUrl);
+    }
 
     try {
       const [healthPayload, systemPayload] = await Promise.all([
@@ -68,13 +73,40 @@ export function useBackendStatus(): BackendDiagnostics {
       const apiErr = error instanceof ApiError ? error : null;
       setHealth(null);
       setSystemStatus(null);
-      setConnectionState(apiErr?.isNetworkError ? 'disconnected' : 'error');
-      setErrorMessage(apiErr?.message ?? 'Unable to reach FastAPI backend.');
+      if (ipcBackend?.state === 'connecting') {
+        setConnectionState('connecting');
+        setErrorMessage(ipcBackend.message);
+      } else {
+        setConnectionState(ipcBackend?.state === 'error' ? 'error' : apiErr?.isNetworkError ? 'disconnected' : 'error');
+        setErrorMessage(
+          ipcBackend?.state === 'error'
+            ? ipcBackend.message
+            : (apiErr?.message ?? 'Unable to reach FastAPI backend.'),
+        );
+      }
       setLastUpdatedAt(new Date().toLocaleTimeString());
     } finally {
       setIsRefreshing(false);
     }
   }, []);
+
+  const restartBackend = useCallback(async () => {
+    if (!isElectronRuntime) {
+      await refresh();
+      return;
+    }
+    setIsRefreshing(true);
+    setConnectionState('connecting');
+    try {
+      const nextStatus = await electronService.restartBackend();
+      if (nextStatus?.baseUrl) {
+        configureRuntimeBackendBaseUrl(nextStatus.baseUrl);
+      }
+      setElectronBackendStatus(nextStatus);
+    } finally {
+      await refresh();
+    }
+  }, [isElectronRuntime, refresh]);
 
   useEffect(() => {
     void refresh();
@@ -99,5 +131,6 @@ export function useBackendStatus(): BackendDiagnostics {
     isRefreshing,
     lastUpdatedAt,
     refresh,
+    restartBackend,
   };
 }

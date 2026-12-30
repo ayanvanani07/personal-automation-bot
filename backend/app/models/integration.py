@@ -18,6 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import IntegrationConnectionStatus, IntegrationSyncStatus
 from app.database.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyMixin
+from app.utils.datetime_utils import utc_now
 
 
 class IntegrationConnection(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -96,3 +97,46 @@ class IntegrationSyncState(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         "IntegrationConnection",
         back_populates="sync_states",
     )
+
+
+class OAuthPendingState(UUIDPrimaryKeyMixin, Base):
+    """Persistent single-use OAuth 2.0 CSRF & PKCE state surviving backend restarts."""
+
+    __tablename__ = "oauth_pending_states"
+    __table_args__ = (
+        CheckConstraint(
+            "provider IN ('gmail', 'google_calendar', 'github')",
+            name="oauth_state_provider_valid",
+        ),
+        Index("ix_oauth_pending_states_expires_consumed", "expires_at", "consumed_at"),
+    )
+
+    state_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    redirect_uri: Mapped[str] = mapped_column(String(500), nullable=False)
+    origin: Mapped[str] = mapped_column(String(255), nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    code_verifier: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now)
+
+
+class IntegrationIdempotencyKey(UUIDPrimaryKeyMixin, Base):
+    """Persistent bounded write-idempotency guard surviving backend restarts."""
+
+    __tablename__ = "integration_idempotency_keys"
+    __table_args__ = (
+        CheckConstraint(
+            "provider IN ('gmail', 'google_calendar', 'github')",
+            name="idempotency_provider_valid",
+        ),
+        Index("ix_integration_idempotency_expires_at", "expires_at"),
+    )
+
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    connection_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, index=True)
+    operation: Mapped[str] = mapped_column(String(120), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now)

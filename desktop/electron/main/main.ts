@@ -12,6 +12,7 @@ if (initializeAppLifecycle(backendManager)) {
   void app.whenReady().then(async () => {
     registerIpcHandlers(backendManager);
     setupApplicationMenu();
+    await backendManager.prepareEndpoint();
     void backendManager.initialize();
     await createMainWindow();
   });

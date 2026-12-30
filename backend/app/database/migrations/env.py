@@ -16,7 +16,11 @@ from app.utils.path_utils import ensure_directory
 
 config = context.config
 
-if config.config_file_name is not None and not config.attributes.get("skip_logging_config"):
+if (
+    config.config_file_name is not None
+    and Path(config.config_file_name).is_file()
+    and not config.attributes.get("skip_logging_config")
+):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata

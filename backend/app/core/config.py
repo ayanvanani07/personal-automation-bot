@@ -1,11 +1,10 @@
 """Environment-driven application configuration."""
 
 import os
-import sys
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.constants import (
@@ -15,7 +14,7 @@ from app.core.constants import (
     DEFAULT_DATABASE_FILENAME,
     DEFAULT_LOG_FILENAME,
 )
-from app.utils.path_utils import get_backend_root, get_repo_root
+from app.utils.path_utils import get_backend_root, get_repo_root, is_frozen
 
 _VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
@@ -24,16 +23,16 @@ class Settings(BaseSettings):
     """Typed application settings loaded from environment variables and `.env`."""
 
     model_config = SettingsConfigDict(
-        env_file=str(get_backend_root() / ".env"),
+        env_file=None if is_frozen() else str(get_backend_root() / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
     )
 
     app_name: str = APP_NAME
-    app_env: str = "development"
+    app_env: str = "production" if is_frozen() else "development"
     app_version: str = APP_VERSION
-    debug: bool = True
+    debug: bool = not is_frozen()
 
     api_host: str = "127.0.0.1"
     api_port: int = 8000
@@ -210,12 +209,19 @@ class Settings(BaseSettings):
             return [str(item).strip().rstrip("/") for item in value if str(item).strip()]
         return list(value)  # type: ignore[arg-type]
 
+    @model_validator(mode="after")
+    def _enforce_production_defaults(self) -> "Settings":
+        """Ensure production runtime disables debug mode unless explicitly overridden."""
+        if self.app_env == "production" and "debug" not in self.model_fields_set:
+            self.debug = False
+        return self
+
     @property
     def resolved_storage_dir(self) -> Path:
         """Resolve the local storage root directory safely across dev and packaged builds."""
         if self.storage_dir is not None:
             return self.storage_dir.expanduser().resolve()
-        if getattr(sys, "frozen", False):
+        if is_frozen():
             local_app_data = os.environ.get("LOCALAPPDATA")
             if local_app_data:
                 return (Path(local_app_data) / "PersonalAutomationBot" / "storage").resolve()
