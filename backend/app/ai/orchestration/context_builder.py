@@ -1,6 +1,5 @@
 """Bounded conversation context assembly with injection-boundary sanitization."""
 
-import re
 from typing import Any
 from uuid import UUID
 
@@ -9,37 +8,33 @@ from sqlalchemy.orm import Session
 from app.ai.exceptions import sanitize_ai_error_text
 from app.ai.orchestration.conversation_manager import OrchestrationConversationManager
 from app.ai.orchestration.exceptions import AIOrchestrationError
+from app.ai.orchestration.ports import MemoryContextPort, WorkflowContextPort
 from app.ai.orchestration.schemas import ConversationContextSnapshot, ToolSummaryForAI
 from app.ai.orchestration.tool_discovery import ToolDiscoveryService
 from app.ai.provider_manager import AIProviderManager
-from app.core.constants import OrchestrationErrorCode
+from app.core.constants import OrchestrationErrorCode, OrchestrationIntent
 from app.core.exceptions import NotFoundError
-from app.core.security import sanitize_payload_for_audit
+from app.core.security import sanitize_payload_for_audit, strip_prompt_delimiter_tags
 from app.services import task_service
 
 MAX_HISTORY_MESSAGES = 12
 MAX_MESSAGE_CHARS = 2000
 MAX_TOTAL_HISTORY_CHARS = 10000
-
-_DELIMITER_TAG_RE = re.compile(
-    r"</?(?:conversation_history_data|collected_parameters_data|tool_catalog_data|"
-    r"intent_classification_data|user_request_data|available_tools_summary|system|"
-    r"assistant|developer)\b[^>]*>",
-    re.IGNORECASE,
-)
+MAX_MEMORY_CONTEXT_ITEMS = 6
+MAX_WORKFLOW_CONTEXT_ITEMS = 4
 
 
 def neutralize_untrusted_text(raw_text: str, *, max_chars: int = MAX_MESSAGE_CHARS) -> str:
     """Redact credentials, strip fake delimiter tags, and bound untrusted data strings."""
     cleaned = sanitize_ai_error_text(raw_text).strip()
-    cleaned = _DELIMITER_TAG_RE.sub("[escaped-tag]", cleaned)
+    cleaned = strip_prompt_delimiter_tags(cleaned)
     if len(cleaned) > max_chars:
         cleaned = f"{cleaned[: max_chars - 3]}..."
     return cleaned
 
 
 class ContextBuilder:
-    """Build bounded, sanitized prompt contexts from persistent conversations and tools."""
+    """Build bounded, sanitized prompt contexts from conversations, tools, memory, and workflows."""
 
     def __init__(
         self,
@@ -47,10 +42,14 @@ class ContextBuilder:
         conversation_manager: OrchestrationConversationManager,
         tool_discovery: ToolDiscoveryService,
         provider_manager: AIProviderManager,
+        memory_port: MemoryContextPort | None = None,
+        workflow_port: WorkflowContextPort | None = None,
     ) -> None:
         self._conversations = conversation_manager
         self._tools = tool_discovery
         self._providers = provider_manager
+        self._memory_port = memory_port
+        self._workflow_port = workflow_port
 
     def build(
         self,
@@ -61,6 +60,8 @@ class ContextBuilder:
         tools_override: list[ToolSummaryForAI] | None = None,
         provider_id_override: str | None = None,
         model_id_override: str | None = None,
+        query_text: str | None = None,
+        intent_hint: OrchestrationIntent | None = None,
     ) -> ConversationContextSnapshot:
         """Assemble bounded history, collected parameters, optional task info, and tool schemas."""
         recent_messages: list[dict[str, str]] = []
@@ -132,6 +133,43 @@ class ContextBuilder:
             else self._providers.get_selected_model_id(db, active_provider)
         )
 
+        effective_query = (query_text or "").strip()
+        if not effective_query and recent_messages:
+            effective_query = recent_messages[-1].get("content", "")
+
+        memory_context: list[dict[str, Any]] = []
+        if self._memory_port is not None:
+            raw_mem = self._memory_port.get_relevant_memories(
+                db,
+                query=effective_query,
+                intent=intent_hint,
+            )
+            for entry in raw_mem[:MAX_MEMORY_CONTEXT_ITEMS]:
+                memory_context.append(
+                    {
+                        "category": str(entry.get("category") or ""),
+                        "title": neutralize_untrusted_text(str(entry.get("title") or ""), max_chars=160),
+                        "content": neutralize_untrusted_text(str(entry.get("content") or ""), max_chars=500),
+                        "source_type": str(entry.get("source_type") or ""),
+                        "untrusted_source": bool(entry.get("untrusted_source", False)),
+                    }
+                )
+
+        workflow_context: list[dict[str, Any]] = []
+        if self._workflow_port is not None and effective_query:
+            raw_wf = self._workflow_port.get_relevant_workflows(db, query=effective_query)
+            for entry in raw_wf[:MAX_WORKFLOW_CONTEXT_ITEMS]:
+                workflow_context.append(
+                    {
+                        "name": neutralize_untrusted_text(str(entry.get("name") or ""), max_chars=160),
+                        "description": neutralize_untrusted_text(
+                            str(entry.get("description") or ""), max_chars=240
+                        ),
+                        "tools": list(entry.get("tools") or [])[:8],
+                        "success_rate": float(entry.get("success_rate") or 0.0),
+                    }
+                )
+
         return ConversationContextSnapshot(
             conversation_id=conversation_id,
             recent_messages=recent_messages,
@@ -139,6 +177,8 @@ class ContextBuilder:
             pending_clarification_question=pending_question,
             active_task=active_task,
             available_tools=tools,
+            memory_context=memory_context,
+            workflow_context=workflow_context,
             active_provider_id=active_provider,
             active_model_id=active_model,
             history_truncated=history_truncated,

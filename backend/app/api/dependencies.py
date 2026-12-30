@@ -12,12 +12,14 @@ from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.events.event_manager import EventManager
 from app.integrations import IntegrationManager, IntegrationService
+from app.memory import MemoryManager, MemoryService
 from app.scheduling import NaturalLanguageSchedulePlanner, SchedulerManager
 from app.schemas.common import PaginationParams
 from app.security.credential_manager import CredentialManager
 from app.security.permission_manager import PermissionManager
 from app.tools.browser.browser_manager import BrowserManager
 from app.tools.registry import ToolRegistry
+from app.workflow_intelligence import WorkflowAnalyzer
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -97,3 +99,18 @@ def get_integration_service(request: Request) -> IntegrationService:
 def get_permission_manager(request: Request) -> PermissionManager:
     """Return the active PermissionManager attached to application state."""
     return request.app.state.permission_manager
+
+
+def get_memory_manager(request: Request) -> MemoryManager:
+    """Return the active MemoryManager attached to application state."""
+    return request.app.state.memory_manager
+
+
+def get_memory_service(request: Request) -> MemoryService:
+    """Return the active MemoryService attached to application state."""
+    return request.app.state.memory_service
+
+
+def get_workflow_analyzer(request: Request) -> WorkflowAnalyzer:
+    """Return the active WorkflowAnalyzer attached to application state."""
+    return request.app.state.workflow_analyzer

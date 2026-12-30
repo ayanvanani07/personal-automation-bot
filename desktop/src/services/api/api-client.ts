@@ -34,6 +34,16 @@ import type {
   IntegrationOverviewResponse,
   IntegrationProvider,
   IntegrationProviderSummary,
+  MemoryCategoriesResponse,
+  MemoryCategory,
+  MemoryCreatePayload,
+  MemoryDetailItem,
+  MemoryItem,
+  MemorySearchResponse,
+  MemorySettingsResponse,
+  MemorySettingsUpdatePayload,
+  MemoryStatisticsResponse,
+  MemoryUpdatePayload,
   MessageItem,
   NaturalLanguageSchedulePayload,
   OAuthCallbackPayload,
@@ -41,6 +51,7 @@ import type {
   OAuthStartResponse,
   PaginatedResponse,
   PlanValidationResponse,
+  ReusableWorkflowItem,
   ScheduleAIProposalResponse,
   ScheduleConfirmProposalPayload,
   ScheduleCreatePayload,
@@ -63,6 +74,14 @@ import type {
   WindowInfoItem,
   WindowsApplicationItem,
   WindowsCatalogResponse,
+  WorkflowAnalyticsResponse,
+  WorkflowFeedbackItem,
+  WorkflowFeedbackRating,
+  WorkflowIntelligenceOverviewResponse,
+  WorkflowPatternItem,
+  WorkflowRecommendationItem,
+  WorkflowRecommendationStatus,
+  WorkflowRunResponse,
 } from '@/types/api';
 
 import { API_CONFIG } from './api-config';
@@ -811,5 +830,219 @@ export const apiClient = {
     requestJson<IntegrationDisconnectResponse>(
       `${API_CONFIG.endpoints.integrations}/${encodeURIComponent(provider)}/connections/${encodeURIComponent(connectionId)}`,
       { method: 'DELETE' },
+    ),
+
+  listMemories: (params?: {
+    category?: MemoryCategory;
+    approved?: boolean;
+    archived?: boolean;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<PaginatedResponse<MemoryItem>> => {
+    const query = new URLSearchParams({
+      limit: String(params?.limit ?? 50),
+      offset: String(params?.offset ?? 0),
+    });
+    if (params?.category) {
+      query.set('category', params.category);
+    }
+    if (params?.approved !== undefined) {
+      query.set('approved', String(params.approved));
+    }
+    if (params?.archived !== undefined) {
+      query.set('archived', String(params.archived));
+    }
+    if (params?.q && params.q.trim()) {
+      query.set('q', params.q.trim());
+    }
+    return requestJson<PaginatedResponse<MemoryItem>>(
+      `${API_CONFIG.endpoints.memory}?${query.toString()}`,
+    );
+  },
+
+  getMemory: (memoryId: string): Promise<MemoryDetailItem> =>
+    requestJson<MemoryDetailItem>(`${API_CONFIG.endpoints.memory}/${encodeURIComponent(memoryId)}`),
+
+  createMemory: (payload: MemoryCreatePayload): Promise<MemoryItem> =>
+    requestJson<MemoryItem>(API_CONFIG.endpoints.memory, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateMemory: (memoryId: string, payload: MemoryUpdatePayload): Promise<MemoryItem> =>
+    requestJson<MemoryItem>(`${API_CONFIG.endpoints.memory}/${encodeURIComponent(memoryId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteMemory: (memoryId: string): Promise<{ deleted: boolean; memory_id: string }> =>
+    requestJson<{ deleted: boolean; memory_id: string }>(
+      `${API_CONFIG.endpoints.memory}/${encodeURIComponent(memoryId)}`,
+      { method: 'DELETE' },
+    ),
+
+  archiveMemory: (memoryId: string): Promise<MemoryItem> =>
+    requestJson<MemoryItem>(
+      `${API_CONFIG.endpoints.memory}/${encodeURIComponent(memoryId)}/archive`,
+      { method: 'POST' },
+    ),
+
+  restoreMemory: (memoryId: string): Promise<MemoryItem> =>
+    requestJson<MemoryItem>(
+      `${API_CONFIG.endpoints.memory}/${encodeURIComponent(memoryId)}/restore`,
+      { method: 'POST' },
+    ),
+
+  searchMemories: (
+    q: string,
+    category?: MemoryCategory,
+    includeUnapproved = false,
+  ): Promise<MemorySearchResponse> => {
+    const query = new URLSearchParams({
+      q,
+      include_unapproved: String(includeUnapproved),
+    });
+    if (category) {
+      query.set('category', category);
+    }
+    return requestJson<MemorySearchResponse>(
+      `${API_CONFIG.endpoints.memory}/search?${query.toString()}`,
+    );
+  },
+
+  getMemoryCategories: (): Promise<MemoryCategoriesResponse> =>
+    requestJson<MemoryCategoriesResponse>(`${API_CONFIG.endpoints.memory}/categories`),
+
+  getMemoryStatistics: (): Promise<MemoryStatisticsResponse> =>
+    requestJson<MemoryStatisticsResponse>(`${API_CONFIG.endpoints.memory}/statistics`),
+
+  getMemorySettings: (): Promise<MemorySettingsResponse> =>
+    requestJson<MemorySettingsResponse>(`${API_CONFIG.endpoints.memory}/settings`),
+
+  updateMemorySettings: (payload: MemorySettingsUpdatePayload): Promise<MemorySettingsResponse> =>
+    requestJson<MemorySettingsResponse>(`${API_CONFIG.endpoints.memory}/settings`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  clearTemporaryMemories: (): Promise<{ deleted_count: number }> =>
+    requestJson<{ deleted_count: number }>(
+      `${API_CONFIG.endpoints.memory}/temporary?confirm=true`,
+      { method: 'DELETE' },
+    ),
+
+  clearAllMemories: (confirmationPhrase: string): Promise<{ deleted_count: number }> =>
+    requestJson<{ deleted_count: number }>(`${API_CONFIG.endpoints.memory}/clear-all`, {
+      method: 'POST',
+      body: JSON.stringify({
+        confirm: true,
+        confirmation_phrase: confirmationPhrase,
+      }),
+    }),
+
+  getWorkflowIntelligenceOverview: (): Promise<WorkflowIntelligenceOverviewResponse> =>
+    requestJson<WorkflowIntelligenceOverviewResponse>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/overview`,
+    ),
+
+  runWorkflowAnalysis: (): Promise<{ patterns_count: number; recommendations_synced: number }> =>
+    requestJson<{ patterns_count: number; recommendations_synced: number }>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/analyze`,
+      { method: 'POST' },
+    ),
+
+  listWorkflowPatterns: (): Promise<WorkflowPatternItem[]> =>
+    requestJson<WorkflowPatternItem[]>(`${API_CONFIG.endpoints.workflowIntelligence}/patterns`),
+
+  listWorkflowRecommendations: (
+    status?: WorkflowRecommendationStatus,
+  ): Promise<WorkflowRecommendationItem[]> => {
+    const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    return requestJson<WorkflowRecommendationItem[]>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/recommendations${query}`,
+    );
+  },
+
+  acceptWorkflowRecommendation: (
+    recommendationId: string,
+    payload: { workflow_name?: string | null; description?: string | null } = {},
+  ): Promise<WorkflowRecommendationItem> =>
+    requestJson<WorkflowRecommendationItem>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/recommendations/${encodeURIComponent(recommendationId)}/accept`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  dismissWorkflowRecommendation: (
+    recommendationId: string,
+    reason?: string,
+  ): Promise<WorkflowRecommendationItem> =>
+    requestJson<WorkflowRecommendationItem>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/recommendations/${encodeURIComponent(recommendationId)}/dismiss`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason ?? null }),
+      },
+    ),
+
+  submitWorkflowFeedback: (payload: {
+    execution_id: string;
+    user_rating: WorkflowFeedbackRating;
+    feedback_text?: string | null;
+    workflow_pattern_id?: string | null;
+    workflow_id?: string | null;
+  }): Promise<WorkflowFeedbackItem> =>
+    requestJson<WorkflowFeedbackItem>(`${API_CONFIG.endpoints.workflowIntelligence}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getWorkflowAnalytics: (): Promise<WorkflowAnalyticsResponse> =>
+    requestJson<WorkflowAnalyticsResponse>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/analytics`,
+    ),
+
+  saveReusableWorkflow: (payload: {
+    name: string;
+    description?: string | null;
+    pattern_id?: string | null;
+    steps?: Array<Record<string, unknown>> | null;
+  }): Promise<ReusableWorkflowItem> =>
+    requestJson<ReusableWorkflowItem>(`${API_CONFIG.endpoints.workflowIntelligence}/workflows`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateReusableWorkflow: (
+    workflowId: string,
+    payload: { name?: string; description?: string | null; enabled?: boolean },
+  ): Promise<ReusableWorkflowItem> =>
+    requestJson<ReusableWorkflowItem>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/workflows/${encodeURIComponent(workflowId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteReusableWorkflow: (
+    workflowId: string,
+  ): Promise<{ deleted: boolean; workflow_id: string }> =>
+    requestJson<{ deleted: boolean; workflow_id: string }>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/workflows/${encodeURIComponent(workflowId)}`,
+      { method: 'DELETE' },
+    ),
+
+  runReusableWorkflow: (workflowId: string): Promise<WorkflowRunResponse> =>
+    requestJson<WorkflowRunResponse>(
+      `${API_CONFIG.endpoints.workflowIntelligence}/workflows/${encodeURIComponent(workflowId)}/run`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ dry_run: false, auto_start: true }),
+      },
+      125000,
     ),
 };

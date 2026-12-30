@@ -36,6 +36,14 @@ const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> 
     title: 'Connected Integrations',
     subtitle: 'OAuth 2.0 external connections, encrypted credentials, health status, and approval-gated tools',
   },
+  memory: {
+    title: 'Personal & Project Memory',
+    subtitle: 'User-controlled structured memory, expiration TTLs, retrieval settings, and separated system knowledge',
+  },
+  'workflow-intelligence': {
+    title: 'Workflow Intelligence',
+    subtitle: 'Detected execution patterns, grounded workflow suggestions, reusable templates, and feedback',
+  },
   approvals: {
     title: 'Security Approvals',
     subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',

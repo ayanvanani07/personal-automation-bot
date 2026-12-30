@@ -1,5 +1,7 @@
 """Top-level AutomationEngine orchestrating validated plan executions end-to-end."""
 
+import logging
+from collections.abc import Callable
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -70,6 +72,14 @@ class AutomationEngine:
             raw_event_manager=event_manager,
         )
         self._events = ExecutionEventManager(event_manager)
+        self._terminal_hooks: list[Callable[[Session, AutomationExecution], None]] = []
+
+    def register_terminal_hook(
+        self,
+        hook: Callable[[Session, AutomationExecution], None],
+    ) -> None:
+        """Register a non-blocking callback invoked when an execution reaches terminal state."""
+        self._terminal_hooks.append(hook)
 
     @property
     def manager(self) -> ExecutionManager:
@@ -396,6 +406,20 @@ class AutomationEngine:
                 )
                 db.commit()
                 self._events.emit(execution, terminal_event)
+                if final_status in {
+                    ExecutionStatus.COMPLETED,
+                    ExecutionStatus.PARTIALLY_COMPLETED,
+                    ExecutionStatus.FAILED,
+                }:
+                    terminal_exec = self._manager.get_execution(db, execution_id)
+                    for hook in self._terminal_hooks:
+                        try:
+                            hook(db, terminal_exec)
+                        except Exception:
+                            logging.getLogger(__name__).exception(
+                                "Post-execution intelligence hook failed cleanly for execution '%s'",
+                                execution_id,
+                            )
 
             return self._manager.get_execution(db, execution_id)
         finally:

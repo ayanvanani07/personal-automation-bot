@@ -122,6 +122,8 @@ class ConversationContextSnapshot(BaseModel):
     pending_clarification_question: str | None = None
     active_task: dict[str, Any] | None = None
     available_tools: list[ToolSummaryForAI] = Field(default_factory=list)
+    memory_context: list[dict[str, Any]] = Field(default_factory=list)
+    workflow_context: list[dict[str, Any]] = Field(default_factory=list)
     active_provider_id: str
     active_model_id: str | None = None
     history_truncated: bool = False

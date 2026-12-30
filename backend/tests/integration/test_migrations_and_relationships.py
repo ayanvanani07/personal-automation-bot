@@ -41,6 +41,8 @@ EXPECTED_TABLES = {
     "execution_logs",
     "integration_connections",
     "integration_sync_states",
+    "memories",
+    "memory_access_logs",
     "messages",
     "schedule_executions",
     "schedules",
@@ -48,6 +50,9 @@ EXPECTED_TABLES = {
     "tasks",
     "tools",
     "windows_application_definitions",
+    "workflow_feedback",
+    "workflow_patterns",
+    "workflow_recommendations",
     "workflows",
 }
 
@@ -63,6 +68,19 @@ def test_alembic_upgrade_downgrade_roundtrip(tmp_path: Path) -> None:
     try:
         tables_after_upgrade = set(inspect(engine).get_table_names())
         assert EXPECTED_TABLES.issubset(tables_after_upgrade)
+    finally:
+        engine.dispose()
+
+    command.downgrade(cfg, "-1")
+    engine = create_engine(db_url)
+    try:
+        tables_after_step_down = set(inspect(engine).get_table_names())
+        assert "memories" not in tables_after_step_down
+        assert "memory_access_logs" not in tables_after_step_down
+        assert "workflow_patterns" not in tables_after_step_down
+        assert "workflow_recommendations" not in tables_after_step_down
+        assert "workflow_feedback" not in tables_after_step_down
+        assert "integration_connections" in tables_after_step_down
     finally:
         engine.dispose()
 

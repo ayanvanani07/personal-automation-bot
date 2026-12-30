@@ -5,6 +5,8 @@ export type ActiveRouteId =
   | 'browser'
   | 'scheduler'
   | 'integrations'
+  | 'memory'
+  | 'workflow-intelligence'
   | 'approvals'
   | 'tools'
   | 'settings';
@@ -28,6 +30,8 @@ export const NAVIGATION_ITEMS: NavItem[] = [
   { id: 'approvals', label: 'Approvals', active: true },
   { id: 'tools', label: 'Tools', active: true },
   { id: 'integrations', label: 'Integrations', active: true },
+  { id: 'memory', label: 'Memory', active: true },
+  { id: 'workflow-intelligence', label: 'Intelligence', active: true },
   { id: 'history', label: 'History', active: false, phaseBadge: 'Future' },
   { id: 'settings', label: 'Settings', active: true },
 ];

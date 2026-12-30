@@ -100,6 +100,18 @@ class EventType(StrEnum):
     INTEGRATION_SYNC_COMPLETED = "integration.sync_completed"
     INTEGRATION_SYNC_FAILED = "integration.sync_failed"
     INTEGRATION_HEALTH_UPDATED = "integration.health_updated"
+    MEMORY_CREATED = "memory.created"
+    MEMORY_UPDATED = "memory.updated"
+    MEMORY_DELETED = "memory.deleted"
+    MEMORY_ARCHIVED = "memory.archived"
+    MEMORY_EXTRACTED = "memory.extracted"
+    MEMORY_RETRIEVED = "memory.retrieved"
+    WORKFLOW_PATTERN_DETECTED = "workflow.pattern_detected"
+    WORKFLOW_RECOMMENDATION_CREATED = "workflow.recommendation_created"
+    WORKFLOW_RECOMMENDATION_ACCEPTED = "workflow.recommendation_accepted"
+    WORKFLOW_RECOMMENDATION_DISMISSED = "workflow.recommendation_dismissed"
+    WORKFLOW_FEEDBACK_RECEIVED = "workflow.feedback_received"
+    WORKFLOW_ANALYTICS_UPDATED = "workflow.analytics_updated"
 
 
 class RealtimeEvent(BaseModel):

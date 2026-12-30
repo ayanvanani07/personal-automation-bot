@@ -317,5 +317,36 @@ All mutating Gmail, Google Calendar, and GitHub actions enforce centralized `Per
 
 Phase 10 normalized error codes (`ErrorResponse.error`): `INTEGRATION_NOT_FOUND`, `PROVIDER_NOT_SUPPORTED`, `CONNECTION_NOT_FOUND`, `ACCOUNT_OWNERSHIP_MISMATCH`, `OAUTH_NOT_CONFIGURED`, `INVALID_OAUTH_STATE`, `OAUTH_STATE_REPLAYED`, `OAUTH_ORIGIN_MISMATCH`, `OAUTH_EXCHANGE_FAILED`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `INSUFFICIENT_SCOPES`, `RATE_LIMIT_EXCEEDED`, `QUOTA_EXCEEDED`, `PROVIDER_UNAVAILABLE`, `NETWORK_TIMEOUT`, `RESOURCE_NOT_FOUND`, `PERMISSION_DENIED`, `INVALID_REQUEST`, and `DUPLICATE_OPERATION_PREVENTED`.
 
+---
+
+## 15. Memory System (`/api/v1/memory`) & Workflow Intelligence (`/api/v1/workflow-intelligence`)
+
+### Memory Endpoints (`/api/v1/memory`)
+- `GET /api/v1/memory`: Paginated memory listing filterable by `category`, `approved`, `archived`, `important`, `include_expired`, and `q`.
+- `POST /api/v1/memory` (`201 Created`): Creates a validated, secret-scanned, duplicate-checked memory record (`422 SENSITIVE_CONTENT_BLOCKED`, `409 DUPLICATE_MEMORY`).
+- `GET /api/v1/memory/categories`: Returns memory categories, active/pending/archived counts, and strictly isolated `system_knowledge`.
+- `GET /api/v1/memory/search?q=`: Deterministic multi-factor ranked retrieval over non-archived, non-expired, user-approved memories (logging non-content `MemoryAccessLog`).
+- `GET /api/v1/memory/statistics`: Inventory counters across categories, expiration, importance, and approval queues.
+- `GET|PUT /api/v1/memory/settings`: Reads and persists memory configuration (`memory.enabled`, `memory.auto_extract_enabled`, `memory.temporary_ttl_seconds`, `memory.retention_days`, `memory.require_approval_for_persistent`) in `AppSetting`.
+- `POST /api/v1/memory/extract`: Controlled extraction from `conversation_id` or `execution_id` holding persistent facts pending user approval.
+- `POST /api/v1/memory/cleanup`: Purges expired temporary memories immediately.
+- `DELETE /api/v1/memory/temporary?confirm=true`: Clears temporary context memories when explicitly confirmed (`403 MEMORY_APPROVAL_REQUIRED` otherwise).
+- `POST /api/v1/memory/clear-all`: Erases all memories + access logs strictly when `confirm=true` and `confirmation_phrase="CLEAR ALL MEMORIES"`.
+- `GET /api/v1/memory/{memory_id}`, `PATCH /api/v1/memory/{memory_id}`, `DELETE /api/v1/memory/{memory_id}`, `POST /api/v1/memory/{memory_id}/archive`, `POST /api/v1/memory/{memory_id}/restore`: Detail inspection, editing, irreversible deletion, archival, and restoration.
+
+Phase 11 Memory error codes: `MEMORY_NOT_FOUND`, `MEMORY_DISABLED`, `MEMORY_POLICY_DENIED`, `SENSITIVE_CONTENT_BLOCKED`, `DUPLICATE_MEMORY`, `INVALID_MEMORY_CATEGORY`, `MEMORY_APPROVAL_REQUIRED`, and `MEMORY_EXPIRED`.
+
+### Workflow Intelligence Endpoints (`/api/v1/workflow-intelligence`)
+- `GET /api/v1/workflow-intelligence/overview`: Combined analytics, detected patterns, recommendations, reusable workflows, and recent feedback.
+- `POST /api/v1/workflow-intelligence/analyze`: Runs bounded batch pattern detection and grounded recommendation generation over recent executions.
+- `GET /api/v1/workflow-intelligence/patterns`, `GET /api/v1/workflow-intelligence/patterns/{pattern_id}`: Inspects repeated execution patterns and observed metrics.
+- `GET /api/v1/workflow-intelligence/recommendations`: Lists pending/accepted/dismissed grounded recommendations.
+- `POST /api/v1/workflow-intelligence/recommendations/{recommendation_id}/accept`: Confirms a recommendation and creates a reusable `Workflow` without auto-running.
+- `POST /api/v1/workflow-intelligence/recommendations/{recommendation_id}/dismiss`: Permanently dismisses a suggestion so it is not regenerated.
+- `GET /api/v1/workflow-intelligence/feedback`, `POST /api/v1/workflow-intelligence/feedback` (`201 Created`): Collects execution feedback ratings without weakening security policies.
+- `GET /api/v1/workflow-intelligence/analytics`: Execution success rates, tool frequencies, recurring failures, and feedback totals.
+- `GET|POST /api/v1/workflow-intelligence/workflows`, `PATCH|DELETE /api/v1/workflow-intelligence/workflows/{workflow_id}`, `POST /api/v1/workflow-intelligence/workflows/{workflow_id}/run`: Manages saved reusable `Workflow` definitions and executes them strictly through `PlanValidator -> AutomationEngine`.
+
+
 
 

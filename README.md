@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 10 (External Integrations & Connected Services Complete)**
-> Phase 10 integrates **Gmail**, **Google Calendar**, and **GitHub** via official REST APIs and OAuth 2.0 (`backend/app/integrations/`), encrypting all access/refresh tokens in the Windows DPAPI `CredentialManager` vault and tracking non-secret multi-account metadata and sync cursors in `integration_connections` / `integration_sync_states` (Alembic migration `e6d5701ecdb9`). Exposes 31 policy-gated tools in `ToolRegistry` (69 total tools), full AI orchestration support (`EMAIL_TASK`, `CALENDAR_TASK`, `GITHUB_TASK`, `MULTI_STEP_TASK`), `/api/v1/integrations/*` endpoints, 9 `integration.*` WebSocket events, and the monochrome **Integrations** desktop workspace alongside Phases 1–9.
+> **Current Status — Phase 11 (Memory System & Workflow Intelligence Complete)**
+> Phase 11 adds persistent, user-controlled **Memory Management** (`backend/app/memory/`) and grounded **Workflow Intelligence** (`backend/app/workflow_intelligence/`), storing structured preferences, project context, expiring temporary context, non-content access traces, detected execution patterns, workflow suggestions, and user feedback across `memories`, `memory_access_logs`, `workflow_patterns`, `workflow_recommendations`, and `workflow_feedback` (Alembic migration `4f5c5be70e7f`). Enforces zero-secret storage, untrusted external isolation, bounded instruction-prioritized `<memory_context_data>` / `<workflow_context_data>` injection in `AIOrchestrator`, `AutomationEngine`-validated reusable workflow launches, `/api/v1/memory/*` + `/api/v1/workflow-intelligence/*` routes, 12 `memory.*` / `workflow.*` WebSocket events, and monochrome **Memory** and **Intelligence** desktop workspaces alongside Phases 1–10.
 
 ---
 
@@ -85,6 +85,8 @@ To stop background dev processes cleanly:
 - `GET|POST|DELETE /api/v1/browser/sessions*`, `POST|DELETE /api/v1/browser/sessions/{id}/pages*`, `GET /api/v1/browser/sessions/{id}/content`, `GET /api/v1/browser/artifacts*` — Isolated Playwright Chromium session lifecycle, untrusted-marked page inspection, and confined screenshot/download artifacts
 - `GET|POST /api/v1/schedules*`, `POST /api/v1/schedules/validate`, `POST /api/v1/schedules/propose|confirm`, `GET /api/v1/schedules/executions`, `POST /api/v1/schedules/{id}/pause|resume|enable|disable|cancel|trigger`, `GET /api/v1/schedules/{id}/next-run|executions` — Persistent APScheduler recurring/one-time workflows executed strictly via `AutomationEngine`
 - `GET|POST|DELETE /api/v1/integrations*`, `POST|GET /api/v1/integrations/oauth/{provider}/*`, `GET|POST /api/v1/integrations/gmail/*`, `GET|POST|PATCH|DELETE /api/v1/integrations/google_calendar/*`, `GET|POST|PATCH /api/v1/integrations/github/*` — OAuth 2.0 multi-account integrations and approval-gated Gmail, Calendar, and GitHub operations
+- `GET|POST|PATCH|DELETE /api/v1/memory*`, `GET /api/v1/memory/categories|search|statistics`, `GET|PUT /api/v1/memory/settings`, `POST /api/v1/memory/extract|cleanup|clear-all`, `DELETE /api/v1/memory/temporary` — User-controlled persistent & temporary memory with secret rejection, TTL expiration, and isolated system knowledge
+- `GET /api/v1/workflow-intelligence/overview|patterns|recommendations|feedback|analytics`, `POST /api/v1/workflow-intelligence/analyze`, `POST /api/v1/workflow-intelligence/recommendations/{id}/accept|dismiss`, `GET|POST|PATCH|DELETE /api/v1/workflow-intelligence/workflows*`, `POST /api/v1/workflow-intelligence/workflows/{id}/run` — Pattern detection, grounded workflow suggestions, reusable template launches via `AutomationEngine`, and execution feedback
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -103,6 +105,7 @@ To stop background dev processes cleanly:
 - [Browser Automation Guide](docs/BROWSER_AUTOMATION_GUIDE.md)
 - [Scheduler & Recurring Workflows Guide](docs/SCHEDULER_GUIDE.md)
 - [External Integrations Guide](docs/INTEGRATIONS_GUIDE.md)
+- [Memory & Workflow Intelligence Guide](docs/MEMORY_AND_WORKFLOW_INTELLIGENCE_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

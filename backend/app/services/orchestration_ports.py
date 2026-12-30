@@ -5,10 +5,12 @@ from typing import Any
 
 from app.ai.orchestration.ports import SecurityStepEvaluation
 from app.ai.orchestration.schemas import ToolSummaryForAI
-from app.core.constants import RiskLevel, ToolCategory
+from app.core.constants import OrchestrationIntent, RiskLevel, ToolCategory
+from app.memory.memory_manager import MemoryManager
 from app.security.permission_manager import PermissionManager
 from app.tools.base.tool_context import ToolContext
 from app.tools.registry import ToolRegistry
+from app.workflow_intelligence.workflow_analyzer import WorkflowAnalyzer
 
 
 class RegistryToolCatalogAdapter:
@@ -93,3 +95,46 @@ class PermissionSecurityEvaluator:
             requires_approval=result.requires_approval,
             reason=result.evaluation.reason,
         )
+
+
+class MemoryContextPortAdapter:
+    """Read-only adapter retrieving bounded approved memories via MemoryManager."""
+
+    def __init__(self, memory_manager: MemoryManager) -> None:
+        self._memory = memory_manager
+
+    def get_relevant_memories(
+        self,
+        db: Any,
+        *,
+        query: str,
+        intent: OrchestrationIntent | None = None,
+    ) -> list[dict[str, Any]]:
+        package = self._memory.build_orchestration_context(db, query=query, intent=intent)
+        return [
+            {
+                "category": item.category.value,
+                "title": item.title,
+                "content": item.content,
+                "source_type": item.source_type.value,
+                "importance_score": item.importance_score,
+                "untrusted_source": item.source_type.value == "integration",
+            }
+            for item in package.items
+        ]
+
+
+class WorkflowContextPortAdapter:
+    """Read-only adapter retrieving relevant reusable workflows & patterns."""
+
+    def __init__(self, workflow_analyzer: WorkflowAnalyzer) -> None:
+        self._analyzer = workflow_analyzer
+
+    def get_relevant_workflows(
+        self,
+        db: Any,
+        *,
+        query: str,
+    ) -> list[dict[str, Any]]:
+        hints = self._analyzer.build_context_hints(db, query=query, limit=4)
+        return [hint.model_dump(mode="json") for hint in hints]

@@ -35,6 +35,13 @@ schedules     ──< schedule_executions (ondelete: SET NULL — preserves exec
 ai_plans      ──< schedule_executions (ondelete: SET NULL, per-occurrence cloned plan)
 automation_executions ── schedule_executions (1:1 via unique execution_id, ondelete: SET NULL)
 integration_connections ──< integration_sync_states (ondelete: CASCADE, unique(connection_id, resource_type))
+memories                ──< memory_access_logs      (ondelete: CASCADE — irreversible non-content log cleanup)
+workflows               ──< workflow_patterns       (ondelete: SET NULL)
+automation_executions   ──< workflow_patterns       (ondelete: SET NULL, nullable last_execution_id)
+workflow_patterns       ──< workflow_recommendations(ondelete: CASCADE, unique recommendation_key)
+workflows               ──< workflow_recommendations(ondelete: SET NULL)
+workflow_patterns       ──< workflow_feedback       (ondelete: CASCADE)
+automation_executions   ──< workflow_feedback       (ondelete: CASCADE)
 app_settings                        (standalone typed config store)
 tools                               (standalone tool config store; Phase 7 extended category check constraint)
 windows_application_definitions     (user-registered custom Windows executables & launch preferences)
@@ -65,6 +72,11 @@ ai_provider_configs                 (standalone non-secret AI provider state)
 18. **`ScheduleExecution` (`schedule_executions`)**: `id`, `schedule_id` (nullable FK `schedules.id` `ondelete: SET NULL`), `schedule_name` (retained snapshot name), `plan_id` (nullable FK `ai_plans.id`), `execution_id` (unique nullable FK `automation_executions.id` `ondelete: SET NULL`), `claim_key` (unique transactional claim lock), `scheduled_time`, `actual_start_time`, `completion_time`, `execution_status` (`CLAIMED|RUNNING|AWAITING_APPROVAL|COMPLETED|PARTIALLY_COMPLETED|FAILED|SKIPPED|BLOCKED|CANCELLED|RETRYING`), `retry_count`, `error_information`, `result_summary`, `is_misfire`, `recovery_reason`, `created_at`.
 19. **`IntegrationConnection` (`integration_connections`)**: `id`, `provider` (`gmail|google_calendar|github`), `account_identifier` (normalized lowercase), `display_name`, `connection_status` (`disconnected|connecting|connected|expired|revoked|error`), `credential_ref` (vault key reference ONLY — zero plaintext tokens stored), `granted_scopes` (JSON list), `connected_at`, `last_synced_at`, `last_health_check_at`, `last_error`, `metadata_json` (JSON), `created_at`, `updated_at`. Unique `(provider, account_identifier)` enables multi-account connections.
 20. **`IntegrationSyncState` (`integration_sync_states`)**: `id`, `connection_id` (FK `integration_connections.id` `ondelete: CASCADE`), `resource_type`, `sync_cursor`, `last_synced_at`, `sync_status` (`idle|syncing|completed|failed`), `error_information`, `created_at`, `updated_at`. Unique `(connection_id, resource_type)`.
+21. **`Memory` (`memories`)**: `id`, `memory_type`, `category` (`user_preferences|personal_context|project_memory|workflow_memory|temporary_context|system_knowledge`), `title`, `content`, `normalized_content`, `content_hash`, `source_type`, `source_reference`, `confidence_score`, `importance_score`, `relevance_score`, `is_user_approved`, `is_important`, `is_archived`, `metadata_json`, `expires_at`, `last_accessed_at`, `created_at`, `updated_at`. Never persists credentials or plaintext secrets.
+22. **`MemoryAccessLog` (`memory_access_logs`)**: `id`, `memory_id` (FK `memories.id` `ondelete: CASCADE`), `access_type`, `access_source`, `accessed_at`. Records zero memory content so deleted memories never leave content behind.
+23. **`WorkflowPattern` (`workflow_patterns`)**: `id`, `workflow_id` (nullable FK `workflows.id` `ondelete: SET NULL`), `name`, `description`, `pattern_type`, `pattern_signature` (unique), `workflow_definition` (sanitized step blueprint), `execution_count`, `success_count`, `failure_count`, `avg_duration_ms`, `last_execution_id` (nullable FK `automation_executions.id` `ondelete: SET NULL`), `last_executed_at`, `created_at`, `updated_at`.
+24. **`WorkflowRecommendation` (`workflow_recommendations`)**: `id`, `workflow_pattern_id` (nullable FK `workflow_patterns.id` `ondelete: CASCADE`), `workflow_id` (nullable FK `workflows.id` `ondelete: SET NULL`), `recommendation_type`, `recommendation_key` (unique deduplication key), `title`, `reason`, `estimated_benefit`, `suggested_definition`, `status` (`pending|accepted|dismissed`), `decided_at`, `created_at`, `updated_at`.
+25. **`WorkflowFeedback` (`workflow_feedback`)**: `id`, `workflow_pattern_id` (nullable FK `workflow_patterns.id` `ondelete: CASCADE`), `workflow_id` (nullable FK `workflows.id` `ondelete: SET NULL`), `execution_id` (FK `automation_executions.id` `ondelete: CASCADE`), `user_rating` (`successful|partially_successful|failed|not_useful|needs_improvement`), `feedback_text`, `created_at`.
 
 ---
 

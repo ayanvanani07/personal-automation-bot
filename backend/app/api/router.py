@@ -11,12 +11,14 @@ from app.api.routes import (
     health,
     integrations,
     logs,
+    memory,
     scheduler,
     settings,
     system,
     tasks,
     tools,
     windows,
+    workflow_intelligence,
 )
 
 api_router = APIRouter()
@@ -34,3 +36,9 @@ api_router.include_router(windows.router, prefix="/windows", tags=["windows"])
 api_router.include_router(browser.router, prefix="/browser", tags=["browser"])
 api_router.include_router(scheduler.router, prefix="/schedules", tags=["schedules"])
 api_router.include_router(integrations.router, prefix="/integrations", tags=["integrations"])
+api_router.include_router(memory.router, prefix="/memory", tags=["memory"])
+api_router.include_router(
+    workflow_intelligence.router,
+    prefix="/workflow-intelligence",
+    tags=["workflow-intelligence"],
+)

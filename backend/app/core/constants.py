@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 APP_NAME = "Personal Automation Bot"
-APP_VERSION = "0.10.0"
+APP_VERSION = "0.11.0"
 API_V1_PREFIX = "/api/v1"
 
 DEFAULT_DATABASE_FILENAME = "personal_automation_bot.db"
@@ -702,4 +702,113 @@ class IntegrationErrorCode(StrEnum):
     PERMISSION_DENIED = "PERMISSION_DENIED"
     INVALID_REQUEST = "INVALID_REQUEST"
     DUPLICATE_OPERATION_PREVENTED = "DUPLICATE_OPERATION_PREVENTED"
+
+
+class MemoryCategory(StrEnum):
+    """Structured memory categories enforced across Phase 11 memory pipelines."""
+
+    USER_PREFERENCES = "user_preferences"
+    PERSONAL_CONTEXT = "personal_context"
+    PROJECT_MEMORY = "project_memory"
+    WORKFLOW_MEMORY = "workflow_memory"
+    TEMPORARY_CONTEXT = "temporary_context"
+    SYSTEM_KNOWLEDGE = "system_knowledge"
+
+
+class MemoryType(StrEnum):
+    """Origin and structural form of stored memory items."""
+
+    EXPLICIT = "explicit"
+    EXTRACTED = "extracted"
+    PREFERENCE = "preference"
+    PROJECT = "project"
+    WORKFLOW = "workflow"
+    TEMPORARY = "temporary"
+    SYSTEM = "system"
+
+
+class MemorySourceType(StrEnum):
+    """Origin channel for created or extracted memory records."""
+
+    USER_INPUT = "user_input"
+    CONVERSATION = "conversation"
+    EXECUTION = "execution"
+    WORKFLOW = "workflow"
+    SYSTEM = "system"
+    INTEGRATION = "integration"
+
+
+class MemoryAccessType(StrEnum):
+    """Audit event classifications recorded in MemoryAccessLog."""
+
+    READ = "read"
+    RETRIEVE = "retrieve"
+    CREATE = "create"
+    UPDATE = "update"
+    ARCHIVE = "archive"
+    RESTORE = "restore"
+    DELETE = "delete"
+    EXPIRE = "expire"
+    EXTRACT = "extract"
+
+
+class MemoryErrorCode(StrEnum):
+    """Normalized Phase 11 error codes surfaced by the Memory subsystem."""
+
+    MEMORY_NOT_FOUND = "MEMORY_NOT_FOUND"
+    MEMORY_DISABLED = "MEMORY_DISABLED"
+    MEMORY_POLICY_DENIED = "MEMORY_POLICY_DENIED"
+    SENSITIVE_CONTENT_BLOCKED = "SENSITIVE_CONTENT_BLOCKED"
+    DUPLICATE_MEMORY = "DUPLICATE_MEMORY"
+    INVALID_MEMORY_CATEGORY = "INVALID_MEMORY_CATEGORY"
+    MEMORY_APPROVAL_REQUIRED = "MEMORY_APPROVAL_REQUIRED"
+    MEMORY_EXPIRED = "MEMORY_EXPIRED"
+
+
+class WorkflowPatternType(StrEnum):
+    """Detected recurring automation workflow pattern types."""
+
+    REPEATED_SEQUENCE = "repeated_sequence"
+    SCHEDULED_CANDIDATE = "scheduled_candidate"
+    INTEGRATION_ROUTINE = "integration_routine"
+    WORKSPACE_ROUTINE = "workspace_routine"
+    CUSTOM_TEMPLATE = "custom_template"
+
+
+class WorkflowRecommendationType(StrEnum):
+    """Grounded workflow suggestion classifications."""
+
+    REUSABLE_WORKFLOW = "reusable_workflow"
+    SCHEDULED_WORKFLOW = "scheduled_workflow"
+    OPTIMIZATION = "optimization"
+
+
+class WorkflowRecommendationStatus(StrEnum):
+    """User-controlled decision states for workflow recommendations."""
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    DISMISSED = "dismissed"
+
+
+class WorkflowFeedbackRating(StrEnum):
+    """Structured user feedback ratings collected after automation executions."""
+
+    SUCCESSFUL = "successful"
+    PARTIALLY_SUCCESSFUL = "partially_successful"
+    FAILED = "failed"
+    NOT_USEFUL = "not_useful"
+    NEEDS_IMPROVEMENT = "needs_improvement"
+
+
+class WorkflowIntelligenceErrorCode(StrEnum):
+    """Normalized error codes surfaced by Workflow Intelligence & templates."""
+
+    PATTERN_NOT_FOUND = "PATTERN_NOT_FOUND"
+    RECOMMENDATION_NOT_FOUND = "RECOMMENDATION_NOT_FOUND"
+    WORKFLOW_NOT_FOUND = "WORKFLOW_NOT_FOUND"
+    INVALID_RECOMMENDATION_STATE = "INVALID_RECOMMENDATION_STATE"
+    EXECUTION_NOT_ELIGIBLE = "EXECUTION_NOT_ELIGIBLE"
+    WORKFLOW_POLICY_DENIED = "WORKFLOW_POLICY_DENIED"
+    WORKFLOW_CONFLICT = "WORKFLOW_CONFLICT"
 

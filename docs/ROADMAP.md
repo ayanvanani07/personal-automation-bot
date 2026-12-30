@@ -87,12 +87,20 @@
 
 ---
 
-## Phase 10 — External Integrations & Connected Services *(Current — Complete)*
+## Phase 10 — External Integrations & Connected Services *(Complete)*
 
 - Implemented centralized integration subsystem in `backend/app/integrations/` (`integration_manager.py`, `integration_registry.py`, `integration_service.py`, `integration_config.py`, `integration_health.py`, `integration_events.py`, `oauth_manager.py`, `token_manager.py`, `credential_manager.py`, `schemas.py`, `exceptions.py`, plus `base/`, `gmail/`, `google_calendar/`, `github/`)
 - Built official OAuth 2.0 flows (PKCE S256 + single-use CSRF state + callback origin verification + replay blocking + upstream revocation), rotating/encrypted token storage via the centralized Windows DPAPI `CredentialManager`, and automatic token refresh
 - Registered 31 Gmail, Google Calendar, and GitHub tools in `ToolRegistry` (69 tools total) with deterministic risk classifications (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), single-use approval gating, untrusted-content neutralization, conflict detection, rate-limit `Retry-After` handling on reads, and duplicate-write prevention
 - Added `IntegrationConnection` & `IntegrationSyncState` ORM models + Alembic migration `e6d5701ecdb9`, activated `EMAIL_TASK`, `CALENDAR_TASK`, and `GITHUB_TASK` orchestration in `ToolDiscoveryService`/`PromptManager`, mounted `/api/v1/integrations/*` routes and 9 `integration.*` WebSocket events, built monochrome desktop **Integrations** workspace (`desktop/src/pages/Integrations/`), and documented setup in [INTEGRATIONS_GUIDE.md](INTEGRATIONS_GUIDE.md)
+
+---
+
+## Phase 11 — Memory System & Workflow Intelligence *(Current — Complete)*
+
+- Implemented modular memory subsystem in `backend/app/memory/` (`memory_manager.py`, `memory_service.py`, `memory_store.py`, `memory_retriever.py`, `memory_extractor.py`, `memory_ranker.py`, `memory_classifier.py`, `memory_validator.py`, `memory_policy.py`, `memory_events.py`, `memory_context.py`, `memory_decay.py`, `schemas.py`, `exceptions.py`) with SQLite-compatible multi-factor ranking, SHA-256 deduplication, secret/PII blocking, untrusted-source isolation, temporary TTL expiration, irreversible deletion, and separated read-only System Knowledge
+- Implemented grounded workflow intelligence in `backend/app/workflow_intelligence/` (`workflow_analyzer.py`, `workflow_pattern_detector.py`, `workflow_optimizer.py`, `workflow_recommender.py`, `workflow_feedback.py`, `workflow_metrics.py`, `workflow_templates.py`, `schemas.py`, `exceptions.py`) detecting repeated tool sequences solely from real executions, creating non-duplicate recommendations requiring user confirmation, and executing saved reusable `Workflow` records exclusively through `PlanValidator -> AutomationEngine`
+- Added `Memory`, `MemoryAccessLog`, `WorkflowPattern`, `WorkflowRecommendation`, and `WorkflowFeedback` ORM models + Alembic migration `4f5c5be70e7f`, wired bounded `<memory_context_data>` and `<workflow_context_data>` ports into `AIOrchestrator` (`PromptManager v1.1.0`) with strict current-instruction priority, added `/api/v1/memory/*` + `/api/v1/workflow-intelligence/*` routes, emitted 12 `memory.*`/`workflow.*` WebSocket events, built monochrome **Memory** and **Intelligence (`WorkflowIntelligence`)** desktop workspaces, and documented in [MEMORY_AND_WORKFLOW_INTELLIGENCE_GUIDE.md](MEMORY_AND_WORKFLOW_INTELLIGENCE_GUIDE.md)
 
 ---
 

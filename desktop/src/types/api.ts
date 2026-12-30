@@ -172,7 +172,57 @@ export type RealtimeEventType =
   | 'system.metrics_updated'
   | 'process.application_detected'
   | 'process.termination_requested'
-  | 'process.termination_completed';
+  | 'process.termination_completed'
+  | 'browser.session_created'
+  | 'browser.session_closed'
+  | 'browser.session_failed'
+  | 'browser.page_created'
+  | 'browser.page_closed'
+  | 'browser.navigation_started'
+  | 'browser.navigation_completed'
+  | 'browser.navigation_failed'
+  | 'browser.interaction_started'
+  | 'browser.interaction_completed'
+  | 'browser.interaction_failed'
+  | 'browser.download_started'
+  | 'browser.download_completed'
+  | 'browser.download_failed'
+  | 'browser.screenshot_created'
+  | 'browser.session_disconnected'
+  | 'schedule.created'
+  | 'schedule.updated'
+  | 'schedule.paused'
+  | 'schedule.resumed'
+  | 'schedule.disabled'
+  | 'schedule.enabled'
+  | 'schedule.cancelled'
+  | 'schedule.execution_started'
+  | 'schedule.execution_completed'
+  | 'schedule.execution_failed'
+  | 'schedule.execution_skipped'
+  | 'schedule.approval_required'
+  | 'schedule.misfire_detected'
+  | 'integration.connected'
+  | 'integration.disconnected'
+  | 'integration.connection_failed'
+  | 'integration.token_refreshed'
+  | 'integration.token_expired'
+  | 'integration.sync_started'
+  | 'integration.sync_completed'
+  | 'integration.sync_failed'
+  | 'integration.health_updated'
+  | 'memory.created'
+  | 'memory.updated'
+  | 'memory.deleted'
+  | 'memory.archived'
+  | 'memory.extracted'
+  | 'memory.retrieved'
+  | 'workflow.pattern_detected'
+  | 'workflow.recommendation_created'
+  | 'workflow.recommendation_accepted'
+  | 'workflow.recommendation_dismissed'
+  | 'workflow.feedback_received'
+  | 'workflow.analytics_updated';
 
 export interface RealtimeEventMessage {
   event_type: RealtimeEventType;
@@ -1024,4 +1074,291 @@ export interface IntegrationDisconnectResponse {
   connection_id: string;
   provider: IntegrationProvider;
   account_identifier: string;
+}
+
+export type MemoryCategory =
+  | 'user_preferences'
+  | 'personal_context'
+  | 'project_memory'
+  | 'workflow_memory'
+  | 'temporary_context'
+  | 'system_knowledge';
+
+export type MemoryType =
+  | 'explicit'
+  | 'extracted'
+  | 'preference'
+  | 'project'
+  | 'workflow'
+  | 'temporary'
+  | 'system';
+
+export type MemorySourceType =
+  | 'user_input'
+  | 'conversation'
+  | 'execution'
+  | 'workflow'
+  | 'system'
+  | 'integration';
+
+export interface MemoryItem {
+  id: string;
+  memory_type: MemoryType;
+  category: MemoryCategory;
+  title: string;
+  content: string;
+  normalized_content: string;
+  source_type: MemorySourceType;
+  source_reference: string | null;
+  confidence_score: number;
+  importance_score: number;
+  relevance_score: number;
+  is_user_approved: boolean;
+  is_important: boolean;
+  is_archived: boolean;
+  metadata: Record<string, unknown>;
+  expires_at: string | null;
+  last_accessed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryAccessLogItem {
+  id: string;
+  memory_id: string;
+  access_type: string;
+  access_source: string;
+  accessed_at: string;
+}
+
+export interface MemoryDetailItem extends MemoryItem {
+  recent_access_logs: MemoryAccessLogItem[];
+}
+
+export interface MemoryCategoryInfoItem {
+  category: MemoryCategory;
+  label: string;
+  description: string;
+  requires_approval_by_default: boolean;
+  active_count: number;
+  pending_approval_count: number;
+  archived_count: number;
+}
+
+export interface MemoryCategoriesResponse {
+  categories: MemoryCategoryInfoItem[];
+  system_knowledge: {
+    total_registered_tools: number;
+    enabled_tools: number;
+    connected_integrations: Array<{ provider: string; account: string }>;
+    enabled_workflows_count: number;
+    isolated_from_personal_memory: boolean;
+  };
+}
+
+export interface MemorySearchResponse {
+  query: string;
+  category: MemoryCategory | null;
+  total: number;
+  items: Array<{
+    memory: MemoryItem;
+    score: number;
+    matched_terms: string[];
+  }>;
+}
+
+export interface MemoryStatisticsResponse {
+  total_memories: number;
+  active_memories: number;
+  approved_memories: number;
+  pending_approval_memories: number;
+  archived_memories: number;
+  important_memories: number;
+  temporary_memories: number;
+  expiring_soon_memories: number;
+  user_preferences_count: number;
+  personal_context_count: number;
+  project_memories_count: number;
+  workflow_memories_count: number;
+  recent_access_events_count: number;
+}
+
+export interface MemorySettingsResponse {
+  enabled: boolean;
+  auto_extract_enabled: boolean;
+  temporary_ttl_seconds: number;
+  retention_days: number;
+  require_approval_for_persistent: boolean;
+  max_context_items: number;
+  max_context_chars: number;
+}
+
+export interface MemorySettingsUpdatePayload {
+  enabled?: boolean;
+  auto_extract_enabled?: boolean;
+  temporary_ttl_seconds?: number;
+  retention_days?: number;
+  require_approval_for_persistent?: boolean;
+}
+
+export interface MemoryCreatePayload {
+  category: MemoryCategory;
+  title: string;
+  content: string;
+  importance_score?: number;
+  is_important?: boolean;
+  is_user_approved?: boolean;
+  ttl_seconds?: number | null;
+}
+
+export interface MemoryUpdatePayload {
+  title?: string;
+  content?: string;
+  category?: MemoryCategory;
+  importance_score?: number;
+  is_important?: boolean;
+  is_user_approved?: boolean;
+  clear_expiration?: boolean;
+}
+
+export type WorkflowPatternType =
+  | 'repeated_sequence'
+  | 'scheduled_candidate'
+  | 'integration_routine'
+  | 'workspace_routine'
+  | 'custom_template';
+
+export type WorkflowRecommendationType =
+  | 'reusable_workflow'
+  | 'scheduled_workflow'
+  | 'optimization';
+
+export type WorkflowRecommendationStatus = 'pending' | 'accepted' | 'dismissed';
+
+export type WorkflowFeedbackRating =
+  | 'successful'
+  | 'partially_successful'
+  | 'failed'
+  | 'not_useful'
+  | 'needs_improvement';
+
+export interface WorkflowPatternItem {
+  id: string;
+  workflow_id: string | null;
+  name: string;
+  description: string | null;
+  pattern_type: WorkflowPatternType;
+  pattern_signature: string;
+  workflow_definition: {
+    steps?: Array<{
+      step_id: string;
+      tool_name: string;
+      description: string;
+      parameters: Record<string, unknown>;
+      depends_on: string[];
+    }>;
+    tools?: string[];
+    intent?: string;
+  };
+  execution_count: number;
+  success_count: number;
+  failure_count: number;
+  success_rate: number;
+  avg_duration_ms: number | null;
+  last_execution_id: string | null;
+  last_executed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowRecommendationItem {
+  id: string;
+  workflow_pattern_id: string | null;
+  workflow_id: string | null;
+  recommendation_type: WorkflowRecommendationType;
+  recommendation_key: string;
+  title: string;
+  reason: string;
+  estimated_benefit: string | null;
+  suggested_definition: Record<string, unknown>;
+  status: WorkflowRecommendationStatus;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowFeedbackItem {
+  id: string;
+  workflow_pattern_id: string | null;
+  workflow_id: string | null;
+  execution_id: string;
+  user_rating: WorkflowFeedbackRating;
+  feedback_text: string | null;
+  created_at: string;
+}
+
+export interface ToolUsageMetricItem {
+  tool_name: string;
+  total_runs: number;
+  succeeded_runs: number;
+  failed_runs: number;
+  success_rate: number;
+  avg_duration_ms: number | null;
+  latest_error: string | null;
+}
+
+export interface WorkflowAnalyticsResponse {
+  total_executions: number;
+  completed_executions: number;
+  failed_executions: number;
+  partially_completed_executions: number;
+  overall_success_rate: number;
+  avg_execution_duration_ms: number | null;
+  total_patterns_detected: number;
+  total_reusable_workflows: number;
+  enabled_reusable_workflows: number;
+  pending_recommendations_count: number;
+  feedback_count: number;
+  feedback_breakdown: Record<string, number>;
+  top_tools: ToolUsageMetricItem[];
+  recurring_failures: ToolUsageMetricItem[];
+}
+
+export interface ReusableWorkflowItem {
+  id: string;
+  name: string;
+  description: string | null;
+  definition: {
+    steps?: Array<{
+      step_id: string;
+      tool_name: string;
+      description: string;
+      parameters: Record<string, unknown>;
+      depends_on: string[];
+      risk_level?: string;
+      requires_approval?: boolean;
+    }>;
+    tools?: string[];
+  };
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowIntelligenceOverviewResponse {
+  analytics: WorkflowAnalyticsResponse;
+  patterns: WorkflowPatternItem[];
+  recommendations: WorkflowRecommendationItem[];
+  workflows: ReusableWorkflowItem[];
+  recent_feedback: WorkflowFeedbackItem[];
+}
+
+export interface WorkflowRunResponse {
+  workflow_id: string;
+  plan_id: string;
+  execution_id: string;
+  status: ExecutionStatus;
+  total_steps: number;
+  completed_steps: number;
+  requires_approval: boolean;
 }

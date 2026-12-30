@@ -15,6 +15,7 @@ from app.ai import (
 )
 from app.ai.orchestration import AIOrchestrator
 from app.ai.orchestration.model_router import ModelRouter
+from app.ai.orchestration.plan_validator import PlanValidator
 from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -26,6 +27,8 @@ from app.integrations import (
     IntegrationService,
     register_default_integrations,
 )
+from app.memory import MemoryManager, MemoryService
+from app.memory.schemas import MemoryExtractionRequest
 from app.scheduling import NaturalLanguageSchedulePlanner, SchedulerManager
 from app.security.credential_manager import (
     CredentialManager,
@@ -35,13 +38,16 @@ from app.security.credential_manager import (
 from app.security.permission_manager import PermissionManager
 from app.security.policy_engine import PolicyEngine
 from app.services.orchestration_ports import (
+    MemoryContextPortAdapter,
     PermissionSecurityEvaluator,
     RegistryToolCatalogAdapter,
+    WorkflowContextPortAdapter,
 )
 from app.tools.browser.browser_manager import BrowserManager
 from app.tools.registry import build_default_tool_registry
 from app.utils.datetime_utils import utc_now
 from app.utils.path_utils import ensure_storage_structure
+from app.workflow_intelligence import WorkflowAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -123,12 +129,42 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.permission_manager = permission_manager
 
-    ai_orchestrator = getattr(app.state, "ai_orchestrator", None) or AIOrchestrator(
-        provider_manager=ai_manager,
-        tool_catalog=RegistryToolCatalogAdapter(tool_registry),
-        security_evaluator=PermissionSecurityEvaluator(permission_manager),
+    tool_catalog_adapter = RegistryToolCatalogAdapter(tool_registry)
+    security_eval_adapter = PermissionSecurityEvaluator(permission_manager)
+    plan_validator = PlanValidator(
+        tool_catalog=tool_catalog_adapter,
+        security_evaluator=security_eval_adapter,
+        allowed_roots=settings.resolved_allowed_filesystem_roots,
+    )
+
+    memory_manager = getattr(app.state, "memory_manager", None) or MemoryManager(
         settings=settings,
         event_manager=event_manager,
+    )
+    app.state.memory_manager = memory_manager
+    app.state.memory_service = getattr(app.state, "memory_service", None) or MemoryService(
+        memory_manager
+    )
+    with session_scope() as db:
+        purged = memory_manager.cleanup_expired_memories(db)
+        if purged:
+            logger.info("Purged %d expired temporary memory record(s) during startup", purged)
+
+    workflow_analyzer = getattr(app.state, "workflow_analyzer", None) or WorkflowAnalyzer(
+        settings=settings,
+        plan_validator=plan_validator,
+        event_manager=event_manager,
+    )
+    app.state.workflow_analyzer = workflow_analyzer
+
+    ai_orchestrator = getattr(app.state, "ai_orchestrator", None) or AIOrchestrator(
+        provider_manager=ai_manager,
+        tool_catalog=tool_catalog_adapter,
+        security_evaluator=security_eval_adapter,
+        settings=settings,
+        event_manager=event_manager,
+        memory_port=MemoryContextPortAdapter(memory_manager),
+        workflow_port=WorkflowContextPortAdapter(workflow_analyzer),
     )
     app.state.ai_orchestrator = ai_orchestrator
 
@@ -138,6 +174,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings=settings,
         event_manager=event_manager,
     )
+
+    def _on_execution_terminal(db_sess: object, terminal_exec: object) -> None:
+        from sqlalchemy.orm import Session as SASession
+
+        from app.models.automation_execution import AutomationExecution
+
+        if isinstance(db_sess, SASession) and isinstance(terminal_exec, AutomationExecution):
+            workflow_analyzer.analyze_recent_executions(db_sess)
+            if memory_manager.get_effective_settings(db_sess).enabled:
+                memory_manager.extract_candidates(
+                    db_sess,
+                    MemoryExtractionRequest(execution_id=terminal_exec.id),
+                    respect_auto_extract_flag=True,
+                )
+
+    automation_engine.register_terminal_hook(_on_execution_terminal)
+
     with session_scope() as db:
         recovered = automation_engine.recover_interrupted_executions(db)
         if recovered:

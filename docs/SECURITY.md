@@ -158,4 +158,22 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - All inbound emails, calendar descriptions, GitHub issues/PRs/commits pass through `neutralize_untrusted_text()` with explicit `untrusted_source=True` boundaries.
    - MIME builders reject CRLF header injection; write endpoints enforce `idempotency_key` deduplication and never auto-retry failed external mutations.
 
+---
+
+## Phase 11 Security Controls (Memory System & Workflow Intelligence)
+
+1. **Zero-Secret & PII Blocking (`MemoryPolicyEngine`)**:
+   - Rejects secret tokens (`AIza*`, `sk-*`, `ghp_*`, `github_pat_*`, JWTs, Bearer headers, PEM keys, `password=` assignments) and sensitive numeric PII with `422 SENSITIVE_CONTENT_BLOCKED`.
+2. **Untrusted Source Isolation & User Approval Enforcement**:
+   - Automated extraction refuses to create approved persistent memories from `source_type="integration"` (Gmail/Calendar/GitHub) or untrusted payloads (`MEMORY_POLICY_DENIED`).
+   - Extracted persistent facts remain unapproved (`is_user_approved=false`) and invisible to AI retrieval until explicitly confirmed by the user.
+3. **Instruction Priority & Bounded Context Injection**:
+   - `ContextBuilder` & `PromptManager` pass memories/workflows exclusively inside `<memory_context_data>` and `<workflow_context_data>` bounded to `memory_max_context_items=6` and `memory_max_context_chars=2400`, enforcing that `<user_request_data>` always overrides stored memories and memories never constitute tool authorization.
+4. **Irreversible Deletion & Zero Content Leakage**:
+   - `MemoryAccessLog` records IDs/timestamps without storing memory text; `DELETE /api/v1/memory/{id}` cascades log deletion and queries SQLite directly so deleted/expired entries cannot resurface via cache; `memory.*` WebSocket events omit plaintext content.
+5. **Reusable Workflow & Feedback Boundaries**:
+   - Saved reusable workflows never auto-execute when created/accepted and run strictly via `WorkflowTemplateService -> PlanValidator -> AutomationEngine -> PermissionManager -> ToolRegistry.execute_authorized()`.
+   - User `WorkflowFeedback` informs rankings only and never weakens `RiskClassifier` or `PolicyEngine` rules.
+
+
 

@@ -68,6 +68,19 @@ def is_sensitive_key(key: str) -> bool:
     return any(marker in lowered for marker in SENSITIVE_KEY_MARKERS)
 
 
+_PROMPT_DELIMITER_TAG_RE = re.compile(
+    r"</?(?:conversation_history_data|collected_parameters_data|tool_catalog_data|"
+    r"intent_classification_data|user_request_data|available_tools_summary|"
+    r"memory_context_data|workflow_context_data|system|assistant|developer)\b[^>]*>",
+    re.IGNORECASE,
+)
+
+
+def strip_prompt_delimiter_tags(raw_text: str) -> str:
+    """Neutralize fake XML prompt boundary tags inside untrusted text."""
+    return _PROMPT_DELIMITER_TAG_RE.sub("[escaped-tag]", raw_text)
+
+
 def sanitize_payload_for_audit(payload: Any) -> Any:
     """Recursively mask sensitive keys before storing execution audit metadata."""
     if isinstance(payload, dict):

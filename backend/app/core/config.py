@@ -95,6 +95,17 @@ class Settings(BaseSettings):
     integration_request_timeout_seconds: float = 15.0
     integration_max_retries: int = 2
 
+    # Phase 11 Memory & Workflow Intelligence defaults (overridable via typed AppSetting keys)
+    memory_enabled: bool = True
+    memory_auto_extract_enabled: bool = True
+    memory_temporary_ttl_seconds: int = 86400
+    memory_retention_days: int = 90
+    memory_require_approval_for_persistent: bool = True
+    memory_max_context_items: int = 6
+    memory_max_context_chars: int = 2400
+    workflow_intelligence_enabled: bool = True
+    workflow_min_pattern_occurrences: int = 2
+
     @field_validator("allowed_filesystem_roots", mode="before")
     @classmethod
     def _parse_allowed_roots(cls, value: object) -> list[Path]:

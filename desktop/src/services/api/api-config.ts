@@ -20,5 +20,7 @@ export const API_CONFIG = {
     browser: '/browser',
     schedules: '/schedules',
     integrations: '/integrations',
+    memory: '/memory',
+    workflowIntelligence: '/workflow-intelligence',
   },
 } as const;

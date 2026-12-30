@@ -6,9 +6,11 @@ import { Automations } from '@/pages/Automations/Automations';
 import { Browser } from '@/pages/Browser/Browser';
 import { Dashboard } from '@/pages/Dashboard/Dashboard';
 import { Integrations } from '@/pages/Integrations/Integrations';
+import { Memory } from '@/pages/Memory/Memory';
 import { Scheduler } from '@/pages/Scheduler/Scheduler';
 import { Settings } from '@/pages/Settings/Settings';
 import { Tools } from '@/pages/Tools/Tools';
+import { WorkflowIntelligence } from '@/pages/WorkflowIntelligence/WorkflowIntelligence';
 
 interface AppRoutesProps {
   activeRoute: ActiveRouteId;
@@ -27,6 +29,10 @@ export function AppRoutes({ activeRoute, diagnostics }: AppRoutesProps) {
       return <Scheduler />;
     case 'integrations':
       return <Integrations />;
+    case 'memory':
+      return <Memory />;
+    case 'workflow-intelligence':
+      return <WorkflowIntelligence />;
     case 'approvals':
       return <Approvals />;
     case 'tools':

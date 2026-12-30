@@ -11,7 +11,12 @@ from app.ai.orchestration.intent_classifier import IntentClassifier
 from app.ai.orchestration.model_router import ModelRouter
 from app.ai.orchestration.plan_validator import PlanValidator
 from app.ai.orchestration.planner import StructuredPlanner
-from app.ai.orchestration.ports import SecurityEvaluationPort, ToolCatalogPort
+from app.ai.orchestration.ports import (
+    MemoryContextPort,
+    SecurityEvaluationPort,
+    ToolCatalogPort,
+    WorkflowContextPort,
+)
 from app.ai.orchestration.prompt_manager import PromptManager
 from app.ai.orchestration.response_generator import ResponseGenerator
 from app.ai.orchestration.schemas import (
@@ -59,6 +64,8 @@ class AIOrchestrator:
         security_evaluator: SecurityEvaluationPort,
         settings: Settings,
         event_manager: EventManager | None = None,
+        memory_port: MemoryContextPort | None = None,
+        workflow_port: WorkflowContextPort | None = None,
     ) -> None:
         self._event_manager = event_manager
         self._prompt_manager = PromptManager()
@@ -69,6 +76,8 @@ class AIOrchestrator:
             conversation_manager=self._conversation_manager,
             tool_discovery=self._tool_discovery,
             provider_manager=provider_manager,
+            memory_port=memory_port,
+            workflow_port=workflow_port,
         )
         self._classifier = IntentClassifier(
             model_router=self._model_router,
@@ -120,6 +129,7 @@ class AIOrchestrator:
             conversation_id=payload.conversation_id,
             provider_id_override=payload.provider_id,
             model_id_override=payload.model_id,
+            query_text=payload.message,
         )
 
         try:
@@ -195,6 +205,7 @@ class AIOrchestrator:
             task_id=task_id,
             provider_id_override=provider_id,
             model_id_override=model_id,
+            query_text=user_message,
         )
 
         classification, active_provider, active_model = await self._classifier.classify(
@@ -313,6 +324,8 @@ class AIOrchestrator:
             tools_override=relevant_tools,
             provider_id_override=active_provider,
             model_id_override=active_model,
+            query_text=user_message,
+            intent_hint=classification.intent,
         )
 
         proposal, collected_params, used_provider, used_model = (

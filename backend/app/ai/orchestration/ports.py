@@ -5,7 +5,12 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from app.ai.orchestration.schemas import ToolSummaryForAI
-from app.core.constants import PolicyDecision, RiskLevel, ToolCategory
+from app.core.constants import (
+    OrchestrationIntent,
+    PolicyDecision,
+    RiskLevel,
+    ToolCategory,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,3 +52,26 @@ class SecurityEvaluationPort(Protocol):
         target: str,
         allowed_roots: tuple[Path, ...],
     ) -> SecurityStepEvaluation: ...
+
+
+class MemoryContextPort(Protocol):
+    """Read-only port retrieving bounded, approved, sanitized memories for AI context."""
+
+    def get_relevant_memories(
+        self,
+        db: Any,
+        *,
+        query: str,
+        intent: OrchestrationIntent | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+
+class WorkflowContextPort(Protocol):
+    """Read-only port retrieving relevant reusable workflows and detected patterns."""
+
+    def get_relevant_workflows(
+        self,
+        db: Any,
+        *,
+        query: str,
+    ) -> list[dict[str, Any]]: ...
