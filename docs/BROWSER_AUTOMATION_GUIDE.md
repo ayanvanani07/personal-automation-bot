@@ -31,10 +31,9 @@ All browser sessions and page interactions run on a dedicated asyncio reactor th
 ## 2. Security & Privacy Controls
 
 1. **SSRF, Private Network & Redirect Firewall**:
-   - Permits `http://` and `https://` only; blocks `file://`, `javascript:`, `data:`, `chrome://`, `edge://`, `devtools://`, embedded URL credentials, `localhost`, `.local`, `.internal`, loopback (`127.0.0.0/8`, `::1`), RFC 1918 private networks, CGNAT (`100.64.0.0/10`), and link-local/cloud metadata (`169.254.169.254`, `metadata.google.internal`, `fd00:ec2::254`, `100.100.100.200`).
-   - Resolves DNS before connection to stop DNS-rebinding attacks against private ranges.
-   - Intercepts HTTP `3xx` redirects via `route.fetch(max_redirects=0)` inside `IsolatedBrowserContext` so Chromium never connects to a restricted `Location:` target.
-   - Optional local dev exceptions require explicit configuration via `BROWSER_ALLOWED_LOCAL_HOSTS` in settings (cloud metadata hosts remain unconditionally blocked).
+   - Permits `http://` and `https://` only; blocks `file://`, `javascript:`, `data:`, `chrome://`, `edge://`, `devtools://`, embedded URL credentials, alternative/obfuscated IP representations (integer, hex, octal, short IPv4, unwrapped IPv4-mapped IPv6), `localhost`, `.local`, `.internal`, loopback (`127.0.0.0/8`, `::1`), RFC 1918 private networks, CGNAT (`100.64.0.0/10`), and link-local/cloud metadata (`169.254.169.254`, `metadata.google.internal`, `fd00:ec2::254`, `100.100.100.200`).
+   - Resolves DNS before connection and intercepts HTTP `3xx` redirects via `route.fetch(max_redirects=0)` inside `IsolatedBrowserContext` across top-level documents, iframes, XHR, fetch, and popup pages so Chromium never connects to a restricted `Location:` target. Note that Playwright Python delegates final TCP socket connection to Chromium without a raw socket `connect()` callback, so ultra-short-TTL DNS rebinding after pre-flight DNS lookup remains a documented OS/browser resolver limitation.
+   - Optional local dev exceptions require explicit configuration via `BROWSER_ALLOWED_LOCAL_HOSTS` using canonical hostnames/loopback IPs (cloud metadata hosts remain unconditionally blocked).
 2. **Isolated Non-Persistent Contexts & Headless Default**:
    - Launches isolated fresh contexts (`browser.new_context(...)`) — never attaches to or reads the user's personal Chromium profile, cookies, or saved credentials.
    - `BROWSER_DEFAULT_HEADLESS=true` and `BROWSER_ALLOW_VISIBLE_MODE=false` by default (`PolicyEngine` rejects visible-mode session creation unless explicitly enabled).

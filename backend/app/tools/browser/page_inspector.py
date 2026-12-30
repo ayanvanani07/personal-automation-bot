@@ -37,6 +37,21 @@ class PageInspectorService:
         managed = session.get_page(page_id)
         url = str(managed.page.url or managed.url)
         title = _clean_text(await managed.page.title(), max_chars=300)
+        meta_description = ""
+        language = ""
+        try:
+            html_loc = managed.page.locator("html").first
+            if await html_loc.count() > 0:
+                language = _clean_text(await html_loc.get_attribute("lang") or "", max_chars=32)
+            desc_loc = managed.page.locator("meta[name='description']").first
+            if await desc_loc.count() > 0:
+                meta_description = _clean_text(
+                    await desc_loc.get_attribute("content") or "",
+                    max_chars=400,
+                )
+        except Exception as exc:  # noqa: BLE001 - optional metadata extraction
+            logger.debug("Skipping optional page metadata lookup: %s", type(exc).__name__)
+
         managed.url = url
         managed.title = title or sanitize_url_for_display(url)
         session.touch()
@@ -45,6 +60,8 @@ class PageInspectorService:
             "page_id": managed.page_id,
             "url": sanitize_url_for_display(url),
             "title": managed.title,
+            "language": language or None,
+            "meta_description": meta_description or None,
             "is_loading": managed.is_loading,
             "untrusted_source": True,
             "prompt_injection_boundary": "untrusted_web_content",

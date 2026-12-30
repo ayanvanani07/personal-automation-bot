@@ -51,6 +51,13 @@ def test_browser_security_url_and_ssrf_controls() -> None:
         ("http://169.254.169.254/latest/meta-data/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
         ("http://metadata.google.internal/computeMetadata/v1/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
         ("http://[fd00:ec2::254]/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://2130706433/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://0x7f000001/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://0177.0.0.1/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://127.1/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://[::ffff:127.0.0.1]/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://[::ffff:169.254.169.254]/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
+        ("http://[::ffff:10.0.0.1]/", BrowserErrorCode.PRIVATE_NETWORK_BLOCKED),
     ]
     for url, expected_code in blocked_cases:
         with pytest.raises(BrowserAutomationError) as exc_info:
@@ -71,10 +78,15 @@ def test_browser_security_url_and_ssrf_controls() -> None:
     # Explicit local opt-in still protects cloud metadata & non-opted private IPs
     local_svc = BrowserSecurityService(allowed_local_hosts=["127.0.0.1"], dns_resolver=_public_dns)
     assert local_svc.validate_navigation_url("http://127.0.0.1:9000/") == "http://127.0.0.1:9000/"
-    with pytest.raises(BrowserAutomationError):
-        local_svc.validate_navigation_url("http://169.254.169.254/")
-    with pytest.raises(BrowserAutomationError):
-        local_svc.validate_navigation_url("http://192.168.1.50/")
+    for disallowed_with_local_opt_in in (
+        "http://169.254.169.254/",
+        "http://192.168.1.50/",
+        "http://0x7f000001:9000/",
+        "http://2130706433:9000/",
+        "http://[::ffff:127.0.0.1]:9000/",
+    ):
+        with pytest.raises(BrowserAutomationError):
+            local_svc.validate_navigation_url(disallowed_with_local_opt_in)
 
 
 @pytest.mark.unit

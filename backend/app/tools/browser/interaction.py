@@ -62,6 +62,8 @@ class BrowserInteractionService:
         dry_run: bool = False,
     ) -> dict[str, Any]:
         managed = session.get_page(page_id)
+        if managed.url and managed.url != "about:blank":
+            self._security.validate_navigation_url(managed.url)
         session.isolated_context.clear_last_route_error()
         self._events.emit(
             EventType.BROWSER_INTERACTION_STARTED,
@@ -202,6 +204,10 @@ class BrowserInteractionService:
             return {"action": "select_option", "dry_run": True, "value": value}
         selected = await target.select_option(value, timeout=self._timeout_ms)
         session.touch()
+        self._events.emit(
+            EventType.BROWSER_INTERACTION_COMPLETED,
+            {"session_id": str(session.session_id), "action": "select_option", "target": locator.value},
+        )
         return {"action": "select_option", "selected": selected}
 
     async def set_checked(
@@ -228,6 +234,10 @@ class BrowserInteractionService:
         else:
             await target.uncheck(timeout=self._timeout_ms)
         session.touch()
+        self._events.emit(
+            EventType.BROWSER_INTERACTION_COMPLETED,
+            {"session_id": str(session.session_id), "action": act, "target": locator.value},
+        )
         return {"action": act, "checked": checked}
 
     async def press_key(
@@ -246,12 +256,20 @@ class BrowserInteractionService:
                 BrowserErrorCode.INTERACTION_FAILED,
                 f"Key '{key}' is not in permitted browser keys {sorted(ALLOWED_BROWSER_KEYS)}.",
             )
-        if key == "Enter" and submit and not has_approval:
+        if not has_approval and (
+            submit
+            or (
+                locator is not None
+                and is_sensitive_action_target(locator.value, locator.name, explicit_submit=submit)
+            )
+        ):
             raise BrowserAutomationError(
                 BrowserErrorCode.APPROVAL_REQUIRED,
-                "Pressing Enter with form submission intent requires user approval.",
+                "Pressing keys with form submission or sensitive action intent requires user approval.",
             )
         managed = session.get_page(page_id)
+        if managed.url and managed.url != "about:blank":
+            self._security.validate_navigation_url(managed.url)
         if locator is not None:
             target = await self._locator.resolve_single_element(
                 managed.page,
@@ -264,6 +282,11 @@ class BrowserInteractionService:
         elif not dry_run:
             await managed.page.keyboard.press(key)
         session.touch()
+        if not dry_run:
+            self._events.emit(
+                EventType.BROWSER_INTERACTION_COMPLETED,
+                {"session_id": str(session.session_id), "action": "press_key", "key": key},
+            )
         return {"action": "press_key", "key": key, "dry_run": dry_run}
 
     async def scroll(
@@ -287,5 +310,9 @@ class BrowserInteractionService:
 
         if not dry_run:
             await managed.page.mouse.wheel(dx, dy)
+            self._events.emit(
+                EventType.BROWSER_INTERACTION_COMPLETED,
+                {"session_id": str(session.session_id), "action": "scroll", "direction": direction},
+            )
         session.touch()
         return {"action": "scroll", "direction": direction, "pixels": bounded, "dry_run": dry_run}

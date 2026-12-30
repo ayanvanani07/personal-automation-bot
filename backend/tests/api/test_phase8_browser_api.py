@@ -27,7 +27,8 @@ def local_test_web_server() -> Iterator[str]:
             parsed = urlsplit(self.path)
             if parsed.path == "/":
                 body = (
-                    b"<!doctype html><html><head><title>Test Portal</title></head><body>"
+                    b"<!doctype html><html lang='en'><head><title>Test Portal</title>"
+                    b"<meta name='description' content='Portal overview notes'></head><body>"
                     b"<h1>Research Portal</h1>"
                     b"<h2>Project Updates</h2>"
                     b"<p>Welcome to the test browser automation workspace.</p>"
@@ -104,6 +105,20 @@ def local_test_web_server() -> Iterator[str]:
                 self.send_header("Location", "http://169.254.169.254/latest/meta-data/")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+                return
+
+            if parsed.path == "/iframe-ssrf":
+                body = (
+                    b"<!doctype html><html><head><title>Iframe Host</title></head><body>"
+                    b"<h1>Container</h1>"
+                    b"<iframe src='http://169.254.169.254/latest/meta-data/'></iframe>"
+                    b"</body></html>"
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
                 return
 
             self.send_response(404)
@@ -604,9 +619,103 @@ def test_real_chromium_navigation_inspection_forms_artifacts_and_ai_execution(
                     ).status_code
                     == 200
                 )
+                info_resp = client.post(
+                    "/api/v1/tools/browser_get_page_info/execute",
+                    json={"parameters": {"session_id": ws_sid}},
+                )
+                assert info_resp.status_code == 200
+                info_data = info_resp.json()["result"]["data"]
+                assert info_data["language"] == "en"
+                assert info_data["meta_description"] == "Portal overview notes"
+                assert (
+                    client.post(
+                        "/api/v1/tools/browser_get_links/execute",
+                        json={"parameters": {"session_id": ws_sid}},
+                    ).status_code
+                    == 200
+                )
+                assert (
+                    client.post(
+                        "/api/v1/tools/browser_get_buttons/execute",
+                        json={"parameters": {"session_id": ws_sid}},
+                    ).status_code
+                    == 200
+                )
+                assert (
+                    client.post(
+                        "/api/v1/tools/browser_get_forms/execute",
+                        json={"parameters": {"session_id": ws_sid}},
+                    ).status_code
+                    == 200
+                )
+                # Keyboard Tab runs without approval; submit=True requires explicit approval
+                assert (
+                    client.post(
+                        "/api/v1/tools/browser_press_key/execute",
+                        json={"parameters": {"session_id": ws_sid, "key": "Tab"}},
+                    ).status_code
+                    == 200
+                )
+                key_gate = client.post(
+                    "/api/v1/tools/browser_press_key/execute",
+                    json={"parameters": {"session_id": ws_sid, "key": "Enter", "submit": True}},
+                )
+                assert key_gate.status_code == 200
+                assert key_gate.json()["status"] == "awaiting_approval"
+
+                # Subresource/iframe SSRF targeting cloud metadata is intercepted by context route firewall
+                iframe_resp = client.post(
+                    "/api/v1/tools/browser_navigate/execute",
+                    json={
+                        "parameters": {
+                            "session_id": ws_sid,
+                            "url": f"{local_test_web_server}/iframe-ssrf",
+                        }
+                    },
+                )
+                assert iframe_resp.status_code == 403
+                assert iframe_resp.json()["error"] == "PRIVATE_NETWORK_BLOCKED"
+
                 assert (
                     client.get("/api/v1/browser/artifacts/screenshots/..secret.png").status_code
                     == 403
                 )
             finally:
                 assert client.delete(f"/api/v1/browser/sessions/{ws_sid}").status_code == 200
+
+
+@pytest.mark.api
+def test_oversized_download_rejected_and_cleaned_up(
+    isolated_settings: Settings,
+    local_test_web_server: str,
+) -> None:
+    tiny_settings = isolated_settings.model_copy(
+        update={
+            "browser_allowed_local_hosts": ["127.0.0.1"],
+            "browser_max_download_bytes": 10,
+        }
+    )
+    app = create_app(settings=tiny_settings)
+    with TestClient(app) as client:
+        sess = client.post("/api/v1/browser/sessions", json={"session_name": "Tiny Quota"}).json()
+        sid = sess["session_id"]
+        try:
+            dl_url = f"{local_test_web_server}/files/notes.txt"
+            gate = client.post(
+                "/api/v1/tools/browser_download/execute",
+                json={"parameters": {"session_id": sid, "url": dl_url}},
+            )
+            assert gate.status_code == 200
+            app_id = gate.json()["approval_id"]
+            assert client.post(f"/api/v1/approvals/{app_id}/approve", json={}).status_code == 200
+
+            oversize = client.post(
+                "/api/v1/tools/browser_download/execute",
+                json={"parameters": {"session_id": sid, "url": dl_url}, "approval_id": app_id},
+            )
+            assert oversize.status_code == 413
+            assert oversize.json()["error"] == "DOWNLOAD_TOO_LARGE"
+            dl_dir = Path(tiny_settings.resolved_storage_dir) / "browser" / "downloads"
+            assert list(dl_dir.glob("*")) == []
+        finally:
+            client.delete(f"/api/v1/browser/sessions/{sid}")

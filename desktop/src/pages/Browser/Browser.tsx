@@ -50,6 +50,7 @@ export function Browser() {
   const [locatorValue, setLocatorValue] = useState('button');
   const [locatorName, setLocatorName] = useState('');
   const [fillValue, setFillValue] = useState('');
+  const [selectedKey, setSelectedKey] = useState('Enter');
   const [markAsSubmit, setMarkAsSubmit] = useState(false);
   const [downloadUrlInput, setDownloadUrlInput] = useState('');
 
@@ -502,6 +503,16 @@ export function Browser() {
             </form>
 
             {contentSnapshot && (
+              <div className="browser-page__meta-strip">
+                <div className="browser-page__col">
+                  <strong>{contentSnapshot.title || '(Untitled Page)'}</strong>
+                  <span className="browser-page__mono-small mono">{contentSnapshot.url}</span>
+                </div>
+                <span className="browser-page__pill mono">UNTRUSTED DATA</span>
+              </div>
+            )}
+
+            {contentSnapshot && (
               <div className="browser-page__untrusted-banner" role="note">
                 <strong className="mono">UNTRUSTED WEBPAGE CONTENT</strong> — Extracted text, headings,
                 links, and forms are treated strictly as external data. Passwords and hidden fields are
@@ -757,6 +768,138 @@ export function Browser() {
                   }
                 >
                   Click Element
+                </button>
+              </div>
+
+              <div className="browser-page__interaction-actions">
+                <button
+                  type="button"
+                  className="browser-page__btn"
+                  disabled={isBusy || !locatorValue.trim() || !fillValue.trim()}
+                  onClick={() =>
+                    void runBrowserTool(
+                      'browser_select_option',
+                      {
+                        session_id: selectedSession.session_id,
+                        page_id: selectedSession.active_page_id ?? undefined,
+                        locator: buildLocatorSpec(),
+                        value: fillValue.trim(),
+                      },
+                      'Selected Option',
+                    )
+                  }
+                >
+                  Select Option
+                </button>
+                <button
+                  type="button"
+                  className="browser-page__btn"
+                  disabled={isBusy || !locatorValue.trim()}
+                  onClick={() =>
+                    void runBrowserTool(
+                      'browser_check',
+                      {
+                        session_id: selectedSession.session_id,
+                        page_id: selectedSession.active_page_id ?? undefined,
+                        locator: buildLocatorSpec(),
+                      },
+                      'Checked Control',
+                    )
+                  }
+                >
+                  Check
+                </button>
+                <button
+                  type="button"
+                  className="browser-page__btn"
+                  disabled={isBusy || !locatorValue.trim()}
+                  onClick={() =>
+                    void runBrowserTool(
+                      'browser_uncheck',
+                      {
+                        session_id: selectedSession.session_id,
+                        page_id: selectedSession.active_page_id ?? undefined,
+                        locator: buildLocatorSpec(),
+                      },
+                      'Unchecked Control',
+                    )
+                  }
+                >
+                  Uncheck
+                </button>
+                <select
+                  className="browser-page__input"
+                  value={selectedKey}
+                  onChange={(e) => setSelectedKey(e.target.value)}
+                  aria-label="Keyboard key"
+                >
+                  {['Enter', 'Tab', 'Escape', 'Space', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].map(
+                    (k) => (
+                      <option key={k} value={k}>
+                        Key: {k}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <button
+                  type="button"
+                  className="browser-page__btn"
+                  disabled={isBusy}
+                  onClick={() =>
+                    void runBrowserTool(
+                      'browser_press_key',
+                      {
+                        session_id: selectedSession.session_id,
+                        page_id: selectedSession.active_page_id ?? undefined,
+                        key: selectedKey,
+                        ...(locatorValue.trim() ? { locator: buildLocatorSpec() } : {}),
+                        submit: markAsSubmit,
+                      },
+                      `Pressed ${selectedKey}`,
+                    )
+                  }
+                >
+                  Press Key
+                </button>
+                <button
+                  type="button"
+                  className="browser-page__btn"
+                  disabled={isBusy}
+                  onClick={() =>
+                    void runBrowserTool(
+                      'browser_scroll',
+                      {
+                        session_id: selectedSession.session_id,
+                        page_id: selectedSession.active_page_id ?? undefined,
+                        direction: 'down',
+                        amount: 450,
+                      },
+                      'Scrolled Down',
+                      false,
+                    )
+                  }
+                >
+                  Scroll Down
+                </button>
+                <button
+                  type="button"
+                  className="browser-page__btn"
+                  disabled={isBusy}
+                  onClick={() =>
+                    void runBrowserTool(
+                      'browser_scroll',
+                      {
+                        session_id: selectedSession.session_id,
+                        page_id: selectedSession.active_page_id ?? undefined,
+                        direction: 'up',
+                        amount: 450,
+                      },
+                      'Scrolled Up',
+                      false,
+                    )
+                  }
+                >
+                  Scroll Up
                 </button>
               </div>
 

@@ -114,8 +114,9 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
 ## 6. Phase 8 Playwright Browser Automation Security (`backend/app/tools/browser/`)
 
 1. **Protocol, SSRF, DNS-Rebinding & HTTP Redirect Firewall**:
-   - `BrowserSecurityService` allows `http://` and `https://` only, denies embedded credentials, resolves DNS prior to navigation to catch DNS rebinding, and blocks loopback (`localhost`, `127.0.0.0/8`, `::1`), RFC 1918 private subnets, CGNAT (`100.64.0.0/10`), and cloud metadata endpoints unless explicitly permitted via `BROWSER_ALLOWED_LOCAL_HOSTS` (cloud metadata remains unconditionally blocked).
-   - `IsolatedBrowserContext` intercepts `route("**/*", ...)` with `route.fetch(max_redirects=0)` to validate HTTP `3xx` `Location` headers before Chromium sends any packet to a redirect destination.
+   - `BrowserSecurityService` allows `http://` and `https://` only, denies embedded credentials, detects alternative IP notations (decimal integer, hex `0x7f000001`, octal `0177.0.0.1`, short IPv4 `127.1`, and unwrapped IPv4-mapped IPv6 `::ffff:127.0.0.1`), resolves DNS prior to navigation, and blocks loopback (`localhost`, `127.0.0.0/8`, `::1`), RFC 1918 private subnets, CGNAT (`100.64.0.0/10`), `.local`/`.internal`, and cloud metadata endpoints unless canonical loopback host is explicitly permitted via `BROWSER_ALLOWED_LOCAL_HOSTS` (cloud metadata remains unconditionally blocked).
+   - `IsolatedBrowserContext` intercepts `route("**/*", ...)` with `route.fetch(max_redirects=0)` across top-level documents, iframes, popups, XHR, and fetch requests to validate HTTP `3xx` `Location` headers before Chromium sends any packet to a redirect destination.
+   - **DNS TOCTOU Note**: Python pre-flight DNS checks run before Playwright delegates TCP socket dialing to Chromium's internal resolver; because Playwright Python does not expose raw socket `connect()` callbacks, ultra-short-TTL DNS rebinding between pre-flight check and Chromium socket open remains a documented resolver limitation.
 2. **Non-Persistent Isolation & No Personal Profile Reuse**:
    - Managed sessions start in fresh isolated contexts (`browser.new_context(...)`) in headless mode by default (`BROWSER_ALLOW_VISIBLE_MODE=false`), never loading existing personal Chromium profiles or leaking cookies/tokens to persistence or AI outputs.
 3. **Untrusted Data & Anti-Injection Boundary**:

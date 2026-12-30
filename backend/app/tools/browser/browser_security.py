@@ -79,6 +79,9 @@ def _is_non_public_ip(raw_ip: str) -> tuple[bool, str | None]:
     except ValueError:
         return True, "Unparseable IP target."
 
+    while getattr(ip_obj, "ipv4_mapped", None) is not None:
+        ip_obj = ip_obj.ipv4_mapped  # type: ignore[assignment]
+
     if ip_obj.is_loopback:
         return True, f"Loopback address '{ip_obj}' is blocked by default."
     if ip_obj.is_private:
@@ -94,6 +97,22 @@ def _is_non_public_ip(raw_ip: str) -> tuple[bool, str | None]:
     if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
         return True, f"Carrier-grade NAT address '{ip_obj}' is blocked."
     return False, None
+
+
+def _try_parse_literal_ip(hostname: str) -> str | None:
+    """Detect standard IPv4/IPv6, IPv4-mapped IPv6, integer, hex, octal, and short IPv4 forms."""
+    try:
+        ip_obj = ipaddress.ip_address(hostname)
+        while getattr(ip_obj, "ipv4_mapped", None) is not None:
+            ip_obj = ip_obj.ipv4_mapped  # type: ignore[assignment]
+        return str(ip_obj)
+    except ValueError:
+        pass
+    try:
+        packed = socket.inet_aton(hostname)
+        return str(ipaddress.IPv4Address(packed))
+    except OSError:
+        return None
 
 
 def sanitize_url_for_display(raw_url: str) -> str:
@@ -217,23 +236,22 @@ class BrowserSecurityService:
                 url=stripped,
             )
 
-        # Literal IP check first
-        try:
-            ipaddress.ip_address(hostname)
-            literal_ips = [hostname]
-        except ValueError:
-            literal_ips = []
-
-        if literal_ips:
-            for ip_val in literal_ips:
-                blocked, reason = _is_non_public_ip(ip_val)
-                if blocked and not (is_explicit_local and ipaddress.ip_address(ip_val).is_loopback):
-                    code = (
-                        BrowserErrorCode.REDIRECT_BLOCKED
-                        if is_redirect
-                        else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
-                    )
-                    self._raise_blocked(code, reason or "Non-public IP blocked.", url=stripped)
+        # Literal IP & alternative IP representation (hex, octal, integer, IPv4-mapped IPv6) check
+        canonical_literal = _try_parse_literal_ip(hostname)
+        if canonical_literal is not None:
+            blocked, reason = _is_non_public_ip(canonical_literal)
+            canonical_opt_in = (
+                is_explicit_local
+                and canonical_literal == hostname
+                and ipaddress.ip_address(canonical_literal).is_loopback
+            )
+            if blocked and not canonical_opt_in:
+                code = (
+                    BrowserErrorCode.REDIRECT_BLOCKED
+                    if is_redirect
+                    else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
+                )
+                self._raise_blocked(code, reason or "Non-public IP blocked.", url=stripped)
             return stripped
 
         if is_explicit_local or not resolve_dns:

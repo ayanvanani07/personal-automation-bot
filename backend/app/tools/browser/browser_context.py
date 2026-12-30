@@ -1,5 +1,6 @@
 """Isolated Playwright BrowserContext management with SSRF/redirect route firewall."""
 
+import asyncio
 import logging
 from typing import Any
 from urllib.parse import urljoin
@@ -84,7 +85,9 @@ class IsolatedBrowserContext:
                 await route.abort("accessdenied")
                 return
 
-            if url.startswith(("http://", "https://")) and is_nav:
+            if url.startswith(("http://", "https://")) and (
+                is_nav or getattr(req, "resource_type", "") in {"document", "iframe", "xhr", "fetch"}
+            ):
                 try:
                     resp = await route.fetch(max_redirects=0)
                 except Exception as exc:  # noqa: BLE001 - map Playwright fetch error cleanly
@@ -115,6 +118,27 @@ class IsolatedBrowserContext:
             await route.continue_()
 
         await self._context.route("**/*", _handle_route)
+        if hasattr(self._context, "on"):
+            self._context.on("page", self._attach_popup_guard)
+
+    def _attach_popup_guard(self, page: Any) -> None:
+        async def _guard() -> None:
+            try:
+                cur_url = str(page.url or "")
+                if cur_url and cur_url != "about:blank":
+                    self._security.validate_navigation_url(cur_url, is_redirect=True)
+            except BrowserAutomationError as exc:
+                self._last_route_error = exc
+                try:
+                    await page.close()
+                except Exception as close_exc:  # noqa: BLE001 - best-effort popup teardown
+                    logger.debug("Popup close warning: %s", type(close_exc).__name__)
+
+        if hasattr(page, "on"):
+            page.on(
+                "framenavigated",
+                lambda *_a: asyncio.create_task(_guard()),
+            )
 
     async def new_page(self) -> Any:
         return await self._context.new_page()
