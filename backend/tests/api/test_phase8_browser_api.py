@@ -12,7 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.core.constants import BrowserErrorCode
 from app.main import create_app
+from app.tools.browser.browser_manager import BrowserManager
+from app.tools.browser.browser_security import BrowserSecurityService
+from app.tools.browser.exceptions import BrowserAutomationError
 
 
 @pytest.fixture()
@@ -103,6 +107,34 @@ def local_test_web_server() -> Iterator[str]:
             if parsed.path == "/redirect-ssrf":
                 self.send_response(302)
                 self.send_header("Location", "http://169.254.169.254/latest/meta-data/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if parsed.path == "/multi-hop-ssrf":
+                self.send_response(302)
+                self.send_header("Location", "/multi-hop-mid")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if parsed.path == "/multi-hop-mid":
+                self.send_response(302)
+                self.send_header("Location", "http://169.254.169.254/latest/meta-data/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if parsed.path == "/multi-hop-ok":
+                self.send_response(302)
+                self.send_header("Location", "/multi-hop-ok-mid")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if parsed.path == "/multi-hop-ok-mid":
+                self.send_response(302)
+                self.send_header("Location", "/about")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
@@ -380,18 +412,33 @@ def test_real_chromium_navigation_inspection_forms_artifacts_and_ai_execution(
         assert "attachment;" in dl_file.headers["content-disposition"]
         assert b"Safe phase 8 notes content" in dl_file.content
 
-        # HTTP 302 SSRF redirect to 169.254.169.254 blocked mid-flight by Playwright route firewall
-        redir_resp = client.post(
+        # HTTP 302 single-hop AND multi-hop SSRF redirects to 169.254.169.254 blocked at connection/firewall layer
+        for redir_path in ("/redirect-ssrf", "/multi-hop-ssrf"):
+            redir_resp = client.post(
+                "/api/v1/tools/browser_navigate/execute",
+                json={
+                    "parameters": {
+                        "session_id": session_id,
+                        "url": f"{local_test_web_server}{redir_path}",
+                    }
+                },
+            )
+            assert redir_resp.status_code == 403
+            assert redir_resp.json()["error"] == "REDIRECT_BLOCKED"
+
+        # Multi-hop safe redirects follow cleanly to /about and update page URL
+        hop_ok = client.post(
             "/api/v1/tools/browser_navigate/execute",
             json={
                 "parameters": {
                     "session_id": session_id,
-                    "url": f"{local_test_web_server}/redirect-ssrf",
+                    "url": f"{local_test_web_server}/multi-hop-ok",
                 }
             },
         )
-        assert redir_resp.status_code == 403
-        assert redir_resp.json()["error"] == "REDIRECT_BLOCKED"
+        assert hop_ok.status_code == 200
+        assert hop_ok.json()["result"]["data"]["title"] == "About Notes"
+        assert hop_ok.json()["result"]["data"]["url"].endswith("/about")
 
         # Clean up first Chromium session
         assert client.delete(f"/api/v1/browser/sessions/{session_id}").status_code == 200
@@ -719,3 +766,30 @@ def test_oversized_download_rejected_and_cleaned_up(
             assert list(dl_dir.glob("*")) == []
         finally:
             client.delete(f"/api/v1/browser/sessions/{sid}")
+
+
+@pytest.mark.api
+def test_dns_rebinding_blocked_at_tcp_connect_time(
+    isolated_settings: Settings,
+    local_test_web_server: str,
+) -> None:
+    """Verify TTL=0 DNS flip between route check and TCP connect is blocked by SOCKS5 firewall."""
+    # Pre-flight route check receives a public IP, then SOCKS5 connect resolution flips to 127.0.0.1
+    port = int(urlsplit(local_test_web_server).port or 80)
+    calls = {"count": 0}
+
+    def _rebinding_dns(_host: str, _port: int) -> list[str]:
+        calls["count"] += 1
+        if calls["count"] <= 2:
+            return ["93.184.216.34"]
+        return ["127.0.0.1"]
+
+    security = BrowserSecurityService(allowed_local_hosts=(), dns_resolver=_rebinding_dns)
+    manager = BrowserManager(settings=isolated_settings, security=security)
+    try:
+        sess = manager.create_session(session_name="DNS Rebind Guard")
+        with pytest.raises(BrowserAutomationError) as exc_info:
+            manager.navigate(sess.session_id, url=f"http://rebind.evil.test:{port}/")
+        assert exc_info.value.browser_error_code == BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
+    finally:
+        manager.shutdown_all()

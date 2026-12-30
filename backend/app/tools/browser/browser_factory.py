@@ -142,6 +142,8 @@ class BrowserFactory:
             "--disable-extensions",
             "--no-first-run",
             "--no-default-browser-check",
+            "--proxy-bypass-list=<-loopback>",
+            "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
         ]
         try:
             return await pw.chromium.launch(

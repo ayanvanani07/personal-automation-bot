@@ -216,7 +216,46 @@ class BrowserSecurityService:
             )
 
         port = parsed.port or (443 if scheme == "https" else 80)
+        self._validate_host_and_resolve(
+            hostname,
+            port,
+            display_url=stripped,
+            is_redirect=is_redirect,
+            resolve_dns=resolve_dns,
+        )
+        return stripped
 
+    def resolve_and_validate_connect_target(
+        self,
+        host: str,
+        port: int,
+        *,
+        is_redirect: bool = False,
+    ) -> str:
+        """Resolve a host ONCE at TCP connect() time and return a safe pinned IP literal."""
+        clean_host = (host or "").strip().strip("[]").lower().rstrip(".")
+        if not clean_host or port < 1 or port > 65535:
+            raise BrowserAutomationError(
+                BrowserErrorCode.INVALID_URL,
+                "Invalid TCP target host or port.",
+            )
+        return self._validate_host_and_resolve(
+            clean_host,
+            port,
+            display_url=f"tcp://{clean_host}:{port}",
+            is_redirect=is_redirect,
+            resolve_dns=True,
+        )
+
+    def _validate_host_and_resolve(
+        self,
+        hostname: str,
+        port: int,
+        *,
+        display_url: str,
+        is_redirect: bool,
+        resolve_dns: bool,
+    ) -> str:
         # Explicitly permitted user-configured local dev host (never allows cloud metadata IP)
         is_explicit_local = hostname in self._allowed_local_hosts and hostname not in {
             "169.254.169.254",
@@ -233,7 +272,7 @@ class BrowserSecurityService:
             self._raise_blocked(
                 code,
                 f"Access to internal or metadata host '{hostname}' is blocked.",
-                url=stripped,
+                url=display_url,
             )
 
         # Literal IP & alternative IP representation (hex, octal, integer, IPv4-mapped IPv6) check
@@ -251,11 +290,23 @@ class BrowserSecurityService:
                     if is_redirect
                     else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
                 )
-                self._raise_blocked(code, reason or "Non-public IP blocked.", url=stripped)
-            return stripped
+                self._raise_blocked(code, reason or "Non-public IP blocked.", url=display_url)
+            return canonical_literal
 
-        if is_explicit_local or not resolve_dns:
-            return stripped
+        if not resolve_dns:
+            return hostname
+
+        if is_explicit_local:
+            resolved_ips = self._dns_resolver(hostname, port)
+            for ip_val in resolved_ips:
+                blocked, _r = _is_non_public_ip(ip_val)
+                if not blocked or ipaddress.ip_address(ip_val).is_loopback:
+                    return ip_val
+            self._raise_blocked(
+                BrowserErrorCode.REDIRECT_BLOCKED if is_redirect else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED,
+                f"Configured local host '{hostname}' resolved only to restricted non-loopback address.",
+                url=display_url,
+            )
 
         # Resolve DNS to defeat DNS rebinding against internal/loopback/metadata ranges
         try:
@@ -285,7 +336,7 @@ class BrowserSecurityService:
                 self._raise_blocked(
                     code,
                     f"Host '{hostname}' resolved to restricted address ({reason}).",
-                    url=stripped,
+                    url=display_url,
                 )
 
-        return stripped
+        return resolved_ips[0]

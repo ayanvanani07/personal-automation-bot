@@ -11,8 +11,9 @@ All browser sessions and page interactions run on a dedicated asyncio reactor th
 | Module | Responsibility |
 |---|---|
 | `browser_manager.py` | Coordinates isolated sessions, navigation, inspection, interaction, screenshots, downloads, and shutdown cleanup |
-| `browser_factory.py` | `PlaywrightActorRuntime` reactor thread and hardened non-privileged Chromium launcher |
-| `browser_context.py` | `IsolatedBrowserContext` creating non-persistent contexts and installing `route("**/*", ...)` redirect/SSRF interception |
+| `browser_factory.py` | `PlaywrightActorRuntime` reactor thread and hardened non-privileged Chromium launcher with resolver/proxy lockdown |
+| `browser_context.py` | `IsolatedBrowserContext` creating non-persistent contexts with multi-hop redirect & popup interception |
+| `browser_firewall.py` | `ConnectionFirewallProxy` (in-process asyncio SOCKS5 firewall pinning single-resolution IPs at TCP `connect()` time) |
 | `browser_security.py` | `BrowserSecurityService` enforcing protocol allowlists, literal & resolved IP firewalls, redirect checks, sensitive field/action classifiers |
 | `browser_session.py` | `BrowserSession` and `ManagedPage` metadata/tab lifecycle tracking |
 | `browser_registry.py` | Session capacity limits (`browser_max_sessions`), idle detection, disconnected checks, and SQLite `BrowserSessionRecord` persistence |
@@ -32,7 +33,8 @@ All browser sessions and page interactions run on a dedicated asyncio reactor th
 
 1. **SSRF, Private Network & Redirect Firewall**:
    - Permits `http://` and `https://` only; blocks `file://`, `javascript:`, `data:`, `chrome://`, `edge://`, `devtools://`, embedded URL credentials, alternative/obfuscated IP representations (integer, hex, octal, short IPv4, unwrapped IPv4-mapped IPv6), `localhost`, `.local`, `.internal`, loopback (`127.0.0.0/8`, `::1`), RFC 1918 private networks, CGNAT (`100.64.0.0/10`), and link-local/cloud metadata (`169.254.169.254`, `metadata.google.internal`, `fd00:ec2::254`, `100.100.100.200`).
-   - Resolves DNS before connection and intercepts HTTP `3xx` redirects via `route.fetch(max_redirects=0)` inside `IsolatedBrowserContext` across top-level documents, iframes, XHR, fetch, and popup pages so Chromium never connects to a restricted `Location:` target. Note that Playwright Python delegates final TCP socket connection to Chromium without a raw socket `connect()` callback, so ultra-short-TTL DNS rebinding after pre-flight DNS lookup remains a documented OS/browser resolver limitation.
+   - Enforces **connection-time DNS-to-IP pinning** via `ConnectionFirewallProxy` (`socks5://127.0.0.1:<ephemeral>`) combined with `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1` and `--proxy-bypass-list=<-loopback>`: Chromium delegates all hostname resolution and TCP dialing across pages, iframes, popups, XHR, fetch, and multi-hop redirects directly to Python's single-lookup validator before `asyncio.open_connection(validated_ip, port)`.
+   - Tracks HTTP `3xx` `Location` headers across multi-hop redirect chains (`MAX_REDIRECT_HOPS=8`) via `IsolatedBrowserContext` and blocks redirect loops or restricted targets (`REDIRECT_BLOCKED`).
    - Optional local dev exceptions require explicit configuration via `BROWSER_ALLOWED_LOCAL_HOSTS` using canonical hostnames/loopback IPs (cloud metadata hosts remain unconditionally blocked).
 2. **Isolated Non-Persistent Contexts & Headless Default**:
    - Launches isolated fresh contexts (`browser.new_context(...)`) — never attaches to or reads the user's personal Chromium profile, cookies, or saved credentials.
