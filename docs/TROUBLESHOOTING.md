@@ -39,3 +39,4 @@
 
 - Go to **Settings -> Application** and click **Export Diagnostics** (`pab-diagnostics-*.json`).
 - Verify (optional) that the exported JSON contains database state, Alembic version, redacted log tail, and subsystem counts with zero plaintext tokens or passwords.
+- For startup failure error strings (`PAB_STARTUP_ERROR`), failed migration recovery, and corrupted DB restoration steps, see [Production Recovery Guide](PRODUCTION_RECOVERY_GUIDE.md).

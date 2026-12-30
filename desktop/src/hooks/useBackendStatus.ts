@@ -26,6 +26,7 @@ export interface BackendDiagnostics {
 }
 
 const POLL_INTERVAL_MS = 15000;
+const CONNECTING_POLL_INTERVAL_MS = 1000;
 
 export function useBackendStatus(): BackendDiagnostics {
   const isElectronRuntime = electronService.isElectron();
@@ -110,14 +111,19 @@ export function useBackendStatus(): BackendDiagnostics {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    const interval =
+      connectionState === 'connecting' ? CONNECTING_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     const timer = window.setInterval(() => {
       void refresh();
-    }, POLL_INTERVAL_MS);
+    }, interval);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, connectionState]);
 
   return {
     connectionState,

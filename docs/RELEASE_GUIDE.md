@@ -1,6 +1,6 @@
 # Release Engineering Guide — Personal Automation Bot
 
-This guide documents building, verifying, and releasing Personal Automation Bot for Windows 11 (`v0.13.0`).
+This guide documents building, verifying, and releasing Personal Automation Bot for Windows 11 (`0.14.0-rc.1`).
 
 ---
 

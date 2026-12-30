@@ -32,6 +32,7 @@ After installing and launching Personal Automation Bot on Windows:
 
 - Create a verified snapshot anytime in **Settings -> Application -> Create Backup**.
 - Download a redacted JSON health report via **Settings -> Application -> Export Diagnostics** before filing an issue; API keys, tokens, passwords, and Windows user profile directory names are automatically stripped.
+- Exported JSON reports normalize local Windows profile paths (`~`) and mask secrets automatically. For incident and database recovery procedures, see [Production Recovery Guide](PRODUCTION_RECOVERY_GUIDE.md).
 - Global keyboard shortcuts:
   - `Ctrl+K`: Open Command Palette
   - `Ctrl+Shift+N`: Open Notification Center

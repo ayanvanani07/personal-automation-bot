@@ -76,7 +76,7 @@ export const Sidebar = memo(function Sidebar({
 
       <div className="sidebar__footer">
         <span className="sidebar__footer-label">Local Automation</span>
-        <span className="sidebar__footer-meta mono">v0.13.0</span>
+        <span className="sidebar__footer-meta mono">v0.14.0-rc.1</span>
       </div>
     </aside>
   );

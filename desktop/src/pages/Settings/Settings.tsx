@@ -907,8 +907,8 @@ export function Settings({ diagnostics }: SettingsProps) {
             <div className="settings-page__list">
               <div className="settings-page__row">
                 <span>Application Version</span>
-                <span className="mono">{health?.version ?? systemStatus?.version ?? '0.13.0'}</span>
-                <span className="settings-page__type mono">Phase 13</span>
+                <span className="mono">{health?.version ?? systemStatus?.version ?? '0.14.0-rc.1'}</span>
+                <span className="settings-page__type mono">Phase 14 RC</span>
               </div>
               <div className="settings-page__row">
                 <span>Backend Connection</span>

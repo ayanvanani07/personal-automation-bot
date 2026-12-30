@@ -202,6 +202,8 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - Single-use OAuth CSRF/PKCE state hashes (`oauth_pending_states`) and bounded write-idempotency hashes (`integration_idempotency_keys`) persist in SQLite (`cf46c05aed63`) and resist server restarts and concurrent replay races.
 4. **Redacted Diagnostics & Verified Backup Restore**:
    - `DiagnosticsService` sanitizes tokens, keys, secrets, and user home profile paths before JSON export; `backup_manager` verifies `PRAGMA integrity_check`, blocks filename path traversal, and preserves corrupted database files rather than overwriting user data.
+5. **Phase 14 Release Candidate Security Verification**:
+   - Confirmed Playwright Chromium SSRF blocking against loopback/metadata targets (`403` / `BrowserAutomationError`), verified Windows DPAPI vault ciphertext opacity at rest, verified single-use `ApprovalManager` rejection/consumption guarantees on filesystem batch organization, and verified startup error sanitization (`PAB_STARTUP_ERROR`).
 
 
 

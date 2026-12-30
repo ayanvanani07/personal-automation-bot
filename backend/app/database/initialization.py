@@ -7,6 +7,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from alembic.util import CommandError
 from sqlalchemy import Engine, inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
@@ -151,6 +152,7 @@ def run_migrations(settings: Settings, *, engine: Engine | None = None) -> None:
     """Create automatic pre-migration backup when upgrading an existing DB and migrate to head."""
     database_url = settings.resolved_database_url
     cfg = build_alembic_config(database_url)
+    created_backup_name: str | None = None
     if engine is not None:
         _prepare_pre_alembic_database(engine, cfg)
         db_path = get_sqlite_file_from_url(database_url)
@@ -164,8 +166,23 @@ def run_migrations(settings: Settings, *, engine: Engine | None = None) -> None:
                     reason="pre_migration",
                     verify=True,
                 )
-                logger.info("Created automatic pre-migration backup '%s'.", backup.filename)
-    command.upgrade(cfg, "head")
+                created_backup_name = backup.filename
+                logger.info("Created automatic pre-migration backup '%s'.", created_backup_name)
+    try:
+        command.upgrade(cfg, "head")
+    except (CommandError, SQLAlchemyError, OSError) as exc:
+        logger.critical(
+            "Database migration failed (%s). Pre-migration backup: %s",
+            exc.__class__.__name__,
+            created_backup_name or "none",
+        )
+        raise DatabaseInitializationError(
+            "Database migration failed. Restore from pre-migration backup or inspect logs/app.log.",
+            details={
+                "reason": exc.__class__.__name__,
+                "pre_migration_backup": created_backup_name,
+            },
+        ) from exc
 
 
 def initialize_database(settings: Settings) -> Engine:

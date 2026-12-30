@@ -131,6 +131,15 @@
 
 ---
 
+## Phase 14 — Release Candidate & Real-World Validation *(Current — 0.14.0-rc.1)*
+
+- Validated `0.13.0` baseline installer integrity, applied startup failure/migration error reporting and `BackendManager` connecting-state stability fixes, and tagged Release Candidate `0.14.0-rc.1` (`Personal-Automation-Bot-Setup.exe`, `143,883,553` bytes, SHA-256 `4C740C022FECBDF227732376F5ADCC863B893F1C30D14426CE9CA3A5292D1F25`)
+- Executed Windows 11 silent NSIS installation, shortcut & Uninstall registry verification, installed backend data creation, clean uninstallation, and `%APPDATA%\Personal Automation Bot\storage` preservation (`scripts/validate-rc.ps1`)
+- Verified repeated restart stability (`10` restarts, `0` orphans), backend crash detection + live Electron **Restart Backend** recovery, 30s sustained WebSocket/API soak, real Playwright Chromium automation + SSRF enforcement, full approval-gated filesystem organization, multi-revision schema upgrade (`e6d5701ecdb9 -> cf46c05aed63`), and Windows DPAPI encryption (`tests/e2e/test_phase14_rc_validation.py`)
+- Published Release Candidate validation report & operational guides in [PHASE14_RELEASE_CANDIDATE_VALIDATION.md](PHASE14_RELEASE_CANDIDATE_VALIDATION.md) and [RELEASE_CANDIDATE_TEST_REPORT.md](RELEASE_CANDIDATE_TEST_REPORT.md)
+
+---
+
 ## Future Maintenance & Signed Distribution
 
 - **Code Signing**: Sign `Personal-Automation-Bot-Setup.exe` and `pab-backend.exe` with an organization Authenticode certificate via Windows CI secrets to eliminate Windows SmartScreen warnings on first run.

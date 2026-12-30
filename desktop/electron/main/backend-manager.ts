@@ -243,15 +243,27 @@ export class BackendManager {
         lastCheckedAt: checkedAt,
       };
     } catch {
-      this.status = {
-        state: 'disconnected',
-        baseUrl: this.baseUrl,
-        wsBaseUrl: this.wsBaseUrl,
-        port: this.port,
-        managedByElectron: this.process !== null,
-        message: 'Local FastAPI backend is not reachable.',
-        lastCheckedAt: checkedAt,
-      };
+      if (this.initPromise !== null && this.process !== null && !this.isStopping) {
+        this.status = {
+          state: 'connecting',
+          baseUrl: this.baseUrl,
+          wsBaseUrl: this.wsBaseUrl,
+          port: this.port,
+          managedByElectron: true,
+          message: this.status.message || `Starting FastAPI backend on ${this.baseUrl}...`,
+          lastCheckedAt: checkedAt,
+        };
+      } else {
+        this.status = {
+          state: 'disconnected',
+          baseUrl: this.baseUrl,
+          wsBaseUrl: this.wsBaseUrl,
+          port: this.port,
+          managedByElectron: this.process !== null,
+          message: 'Local FastAPI backend is not reachable.',
+          lastCheckedAt: checkedAt,
+        };
+      }
     }
     return this.getStatus();
   }
@@ -368,11 +380,18 @@ export class BackendManager {
     child.once('exit', (code) => {
       this.process = null;
       if (!this.isStopping) {
-        const tailHint =
-          this.recentOutput.length > 0
-            ? ` (${this.recentOutput[this.recentOutput.length - 1]})`
-            : '';
-        exitObservedMessage = `Managed backend exited with code ${code ?? 'unknown'}${tailHint}`;
+        const structuredLine = [...this.recentOutput]
+          .reverse()
+          .find((line) => line.includes('PAB_STARTUP_ERROR:'));
+        if (structuredLine) {
+          exitObservedMessage = structuredLine.split('PAB_STARTUP_ERROR:')[1]?.trim() || structuredLine;
+        } else {
+          const usefulLine = [...this.recentOutput]
+            .reverse()
+            .find((line) => !line.includes('Application startup failed. Exiting.'));
+          const tailHint = usefulLine ? ` (${usefulLine})` : '';
+          exitObservedMessage = `Managed backend exited with code ${code ?? 'unknown'}${tailHint}`;
+        }
         this.writeElectronShellLog(storageDir, exitObservedMessage);
         this.status = {
           state: 'error',

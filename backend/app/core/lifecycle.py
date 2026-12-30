@@ -18,6 +18,7 @@ from app.ai.orchestration.model_router import ModelRouter
 from app.ai.orchestration.plan_validator import PlanValidator
 from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
+from app.core.exceptions import DatabaseInitializationError
 from app.core.logging import configure_logging
 from app.database.initialization import initialize_database
 from app.database.session import dispose_engine, session_scope
@@ -59,14 +60,29 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.settings = settings
     app.state.started_at = utc_now()
 
-    ensure_storage_structure(settings.resolved_storage_dir)
+    try:
+        ensure_storage_structure(settings.resolved_storage_dir)
+    except OSError as exc:
+        msg = (
+            "PAB_STARTUP_ERROR: Local storage directory is inaccessible "
+            f"({exc.__class__.__name__}). Verify folder permissions or STORAGE_DIR."
+        )
+        print(msg, file=sys.stderr, flush=True)
+        raise
+
     configure_logging(
         log_level=settings.log_level,
         log_file=settings.resolved_log_file,
         max_bytes=settings.log_max_bytes,
         backup_count=settings.log_backup_count,
     )
-    initialize_database(settings)
+    try:
+        initialize_database(settings)
+    except DatabaseInitializationError as exc:
+        msg = f"PAB_STARTUP_ERROR: {exc.message}"
+        logger.critical(msg)
+        print(msg, file=sys.stderr, flush=True)
+        raise
 
     event_manager: EventManager = getattr(app.state, "event_manager", None) or EventManager()
     event_manager.set_event_loop(asyncio.get_running_loop())

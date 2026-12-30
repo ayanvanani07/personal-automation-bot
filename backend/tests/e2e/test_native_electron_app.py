@@ -174,7 +174,7 @@ def test_native_packaged_electron_end_to_end_with_port_conflict_and_restart(
             assert security_flags["hasProcess"] is False
             assert security_flags["hasElectronApi"] is True
             assert security_flags["appInfo"]["isPackaged"] is True
-            assert security_flags["appInfo"]["version"] == "0.13.0"
+            assert security_flags["appInfo"]["version"] == "0.14.0-rc.1"
             assert security_flags["bodyBg"] == "rgb(17, 17, 17)"
 
             # Wait until Electron's BackendManager brings packaged pab-backend.exe healthy on dynamic port
@@ -226,6 +226,21 @@ def test_native_packaged_electron_end_to_end_with_port_conflict_and_restart(
             assert diag_check["body"]["packaged"] is True
             assert diag_check["body"]["environment"] == "production"
             assert diag_check["body"]["database"]["integrity_ok"] is True
+
+            # Simulate unexpected backend termination mid-session -> verify UI error banner + Restart Backend recovery
+            for bpid in backend_pids_seen:
+                try:
+                    psutil.Process(bpid).kill()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+
+            page.get_by_role("button", name="Restart Backend").wait_for(timeout=18000)
+            page.get_by_role("button", name="Restart Backend").click()
+            page.locator("header").get_by_text("Connected").wait_for(timeout=30000)
+
+            recovered_procs = _find_pab_backend_children(proc.pid)
+            backend_pids_seen = [bp.pid for bp in recovered_procs]
+            assert len(backend_pids_seen) == 1
 
             # Close Electron app cleanly and verify backend child exits with zero orphans
             browser.close()
