@@ -24,6 +24,10 @@ const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> 
     title: 'Windows & Files Workspace',
     subtitle: 'Manage registered applications, desktop windows, hardware metrics, and file organization',
   },
+  browser: {
+    title: 'Managed Browser Automation',
+    subtitle: 'Isolated Playwright Chromium sessions, SSRF-guarded navigation, inspection, and captures',
+  },
   approvals: {
     title: 'Security Approvals',
     subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',

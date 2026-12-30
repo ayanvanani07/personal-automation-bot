@@ -6,6 +6,10 @@ from typing import Any
 
 from app.core.constants import RiskLevel, ToolCategory
 from app.core.security import is_protected_path, resolve_candidate_path
+from app.tools.browser.browser_security import (
+    is_sensitive_action_target,
+    is_sensitive_form_field,
+)
 
 _FILESYSTEM_PATH_FIELDS: tuple[str, ...] = ("path", "source", "destination", "directory")
 
@@ -148,6 +152,58 @@ class RiskClassifier:
             return RiskAssessment(
                 level=RiskLevel.LOW,
                 reasons=["Read-only process listing or inspection."],
+            )
+
+        if tool_name == "browser_download":
+            return RiskAssessment(
+                level=RiskLevel.HIGH,
+                reasons=["Downloading external files via Playwright requires explicit user approval."],
+            )
+
+        if tool_name == "browser_click":
+            loc = parameters.get("locator")
+            loc_value = str(loc.get("value") or "") if isinstance(loc, dict) else ""
+            loc_name = str(loc.get("name") or "") if isinstance(loc, dict) else ""
+            explicit_submit = bool(parameters.get("submit", False))
+            if is_sensitive_action_target(loc_value, loc_name, explicit_submit=explicit_submit):
+                return RiskAssessment(
+                    level=RiskLevel.HIGH,
+                    reasons=["Form submission or state-changing web click requires explicit approval."],
+                )
+            return RiskAssessment(
+                level=RiskLevel.MEDIUM,
+                reasons=["Controlled click interaction on an active webpage."],
+            )
+
+        if tool_name == "browser_press_key":
+            loc = parameters.get("locator")
+            loc_value = str(loc.get("value") or "") if isinstance(loc, dict) else ""
+            loc_name = str(loc.get("name") or "") if isinstance(loc, dict) else ""
+            explicit_submit = bool(parameters.get("submit", False))
+            if explicit_submit or (
+                isinstance(loc, dict) and is_sensitive_action_target(loc_value, loc_name)
+            ):
+                return RiskAssessment(
+                    level=RiskLevel.HIGH,
+                    reasons=["Submitting or triggering a sensitive key action requires explicit approval."],
+                )
+            return RiskAssessment(
+                level=RiskLevel.MEDIUM,
+                reasons=["Controlled key press on an active webpage."],
+            )
+
+        if tool_name == "browser_fill":
+            loc = parameters.get("locator")
+            loc_value = str(loc.get("value") or "") if isinstance(loc, dict) else ""
+            loc_name = str(loc.get("name") or "") if isinstance(loc, dict) else ""
+            if is_sensitive_form_field(loc_value, loc_name):
+                return RiskAssessment(
+                    level=RiskLevel.CRITICAL,
+                    reasons=["Targeting password, OTP, or payment credential inputs is restricted."],
+                )
+            return RiskAssessment(
+                level=RiskLevel.MEDIUM,
+                reasons=["Controlled non-sensitive form field fill."],
             )
 
         reasons.append(f"Default risk classification for '{tool_name}'.")

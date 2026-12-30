@@ -24,6 +24,8 @@ from app.models.tool import Tool
 MAX_PLAN_STEPS = 12
 MAX_PLAN_JSON_BYTES = 32_768
 _STEP_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
+_OUTPUT_REF_RE = re.compile(r"^\{\{\s*([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_.]+)\s*\}\}$")
+_PLACEHOLDER_UUID = "00000000-0000-4000-8000-000000000000"
 
 
 @dataclass(frozen=True)
@@ -218,10 +220,32 @@ class PlanValidator:
                     },
                 )
 
+            step_dep_set = set(deps_by_step[raw_step.step_id.strip()])
+            validation_params = dict(params)
+            preserved_session_ref: str | None = None
+            raw_session_id = validation_params.get("session_id")
+            if isinstance(raw_session_id, str) and "{{" in raw_session_id:
+                match = _OUTPUT_REF_RE.fullmatch(raw_session_id.strip())
+                if match is None:
+                    raise AIOrchestrationError(
+                        OrchestrationErrorCode.INVALID_TOOL_PARAMETERS,
+                        f"Step '{raw_step.step_id}' has unsupported session_id reference syntax.",
+                        details={"step_id": raw_step.step_id, "tool_name": tool.name},
+                    )
+                ref_step_id, attr_path = match.group(1), match.group(2)
+                if any(part.startswith("_") for part in attr_path.split(".")) or ref_step_id not in step_dep_set:
+                    raise AIOrchestrationError(
+                        OrchestrationErrorCode.INVALID_PLAN_DEPENDENCY,
+                        f"Step '{raw_step.step_id}' session_id reference '{raw_session_id}' must refer to a declared dependency.",
+                        details={"step_id": raw_step.step_id, "tool_name": tool.name},
+                    )
+                preserved_session_ref = raw_session_id.strip()
+                validation_params["session_id"] = _PLACEHOLDER_UUID
+
             try:
                 normalized_params, target = self._catalog.validate_parameters_and_target(
                     tool.name,
-                    params,
+                    validation_params,
                     self._allowed_roots,
                 )
             except DomainValidationError as exc:
@@ -230,6 +254,9 @@ class PlanValidator:
                     f"Invalid parameters on step '{raw_step.step_id}' ({tool.name}): {exc.message}",
                     details={"step_id": raw_step.step_id, "tool_name": tool.name},
                 ) from exc
+
+            if preserved_session_ref is not None:
+                normalized_params["session_id"] = preserved_session_ref
 
             eval_result = self._security.evaluate_step_policy(
                 tool_name=tool.name,

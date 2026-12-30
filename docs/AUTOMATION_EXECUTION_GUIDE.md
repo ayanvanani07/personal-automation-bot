@@ -53,7 +53,7 @@ Unstarted steps whose prerequisite dependencies failed, blocked, skipped, or can
 
 ## 5. Desktop Execution Workspace & Endpoints
 
-- Destructive/high-risk steps (`file_writer:overwrite`, `file_manager:copy|move|delete`, `directory_manager:delete`, `process_manager:terminate`, **`windows_windows:close`**, **`windows_input:*`**, and **`filesystem_organizer:*`**) pause in `AWAITING_APPROVAL` and cannot bypass single-use approvals or silent retry restrictions.
-- Desktop UI (`Assistant` + `PlanPreview` & `Desktop & Files`): Shows **Start Execution** only when backend confirmation (`is_validated && status in ('validated', 'awaiting_approval')`) passes, renders monochrome step status, progress bar, step timing/output inspection, inline `ApprovalDialog` review + resume, safe retry, cancellation confirmation, audit logs, and conversation execution history.
-- See [WINDOWS_AUTOMATION_GUIDE.md](WINDOWS_AUTOMATION_GUIDE.md) for Phase 7 Windows desktop and filesystem tool specifics.
+- Destructive/high-risk steps (`file_writer:overwrite`, `file_manager:copy|move|delete`, `directory_manager:delete`, `process_manager:terminate`, `windows_windows:close`, `windows_input:*`, `filesystem_organizer:*`, **`browser_download`**, and submission-intent **`browser_click` / `browser_press_key`**) pause in `AWAITING_APPROVAL` and cannot bypass single-use approvals or silent retry restrictions.
+- Desktop UI (`Assistant` + `PlanPreview`, `Desktop & Files`, & `Browser`): Shows **Start Execution** only when backend confirmation (`is_validated && status in ('validated', 'awaiting_approval')`) passes, renders monochrome step status, progress bar, step timing/output inspection, inline `ApprovalDialog` review + resume, safe retry, cancellation confirmation, audit logs, and conversation execution history.
+- See [WINDOWS_AUTOMATION_GUIDE.md](WINDOWS_AUTOMATION_GUIDE.md) and [BROWSER_AUTOMATION_GUIDE.md](BROWSER_AUTOMATION_GUIDE.md) for Phase 7 & Phase 8 tool specifics.
 - REST endpoints (`/api/v1/executions`): `POST ""`, `GET ""`, `GET /{id}`, `GET /{id}/steps`, `POST /{id}/resume`, `POST /{id}/cancel`, `GET /{id}/logs`, `POST /{id}/retry`.

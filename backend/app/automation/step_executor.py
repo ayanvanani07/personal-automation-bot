@@ -506,10 +506,24 @@ class StepExecutor:
                 "PROTECTED_PROCESS",
                 "FILESYSTEM_ACCESS_DENIED",
                 "APPLICATION_NOT_REGISTERED",
+                "NAVIGATION_BLOCKED",
+                "PRIVATE_NETWORK_BLOCKED",
+                "REDIRECT_BLOCKED",
+                "DOWNLOAD_BLOCKED",
+                "UNSUPPORTED_FILE_TYPE",
             }:
                 step_status = ExecutionStepStatus.BLOCKED
                 mapped_code = ExecutionErrorCode.POLICY_BLOCKED
-            elif err_code_str in {"INPUT_VALIDATION_FAILED", "INVALID_SCREEN_COORDINATES"}:
+            elif err_code_str == "APPROVAL_REQUIRED":
+                step_status = ExecutionStepStatus.BLOCKED
+                mapped_code = ExecutionErrorCode.APPROVAL_REQUIRED
+            elif err_code_str == "NAVIGATION_TIMEOUT":
+                mapped_code = ExecutionErrorCode.EXECUTION_TIMEOUT
+            elif err_code_str in {
+                "INPUT_VALIDATION_FAILED",
+                "INVALID_SCREEN_COORDINATES",
+                "INVALID_URL",
+            }:
                 mapped_code = ExecutionErrorCode.PARAMETER_VALIDATION_FAILED
             return self._record_step_failure(
                 db,

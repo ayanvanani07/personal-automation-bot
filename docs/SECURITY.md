@@ -108,3 +108,19 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - `process_manager:terminate` rejects system PIDs `<= 4`, current/parent desktop shell PIDs, and `PROTECTED_PROCESS_NAMES`, revalidating `expected_name` before termination.
 4. **Collision-Safe Confined Filesystem Organization**:
    - `filesystem_inspector` and `filesystem_organizer` share `resolve_confined_path()`, enforce protected-path denial across every batch `operations` entry in `PolicyEngine`, and prevent silent overwrites (`collision_policy` in `{"rename", "skip", "fail"}`).
+
+---
+
+## 6. Phase 8 Playwright Browser Automation Security (`backend/app/tools/browser/`)
+
+1. **Protocol, SSRF, DNS-Rebinding & HTTP Redirect Firewall**:
+   - `BrowserSecurityService` allows `http://` and `https://` only, denies embedded credentials, resolves DNS prior to navigation to catch DNS rebinding, and blocks loopback (`localhost`, `127.0.0.0/8`, `::1`), RFC 1918 private subnets, CGNAT (`100.64.0.0/10`), and cloud metadata endpoints unless explicitly permitted via `BROWSER_ALLOWED_LOCAL_HOSTS` (cloud metadata remains unconditionally blocked).
+   - `IsolatedBrowserContext` intercepts `route("**/*", ...)` with `route.fetch(max_redirects=0)` to validate HTTP `3xx` `Location` headers before Chromium sends any packet to a redirect destination.
+2. **Non-Persistent Isolation & No Personal Profile Reuse**:
+   - Managed sessions start in fresh isolated contexts (`browser.new_context(...)`) in headless mode by default (`BROWSER_ALLOW_VISIBLE_MODE=false`), never loading existing personal Chromium profiles or leaking cookies/tokens to persistence or AI outputs.
+3. **Untrusted Data & Anti-Injection Boundary**:
+   - `PageInspectorService` neutralizes prompt delimiter tags via `neutralize_untrusted_text()`, labels responses `untrusted_source=True` / `prompt_injection_boundary="untrusted_web_content"`, omits `<input type="hidden">` and password values, and prohibits arbitrary JS `page.evaluate()`.
+4. **Password Prevention, Submit Approvals & Download Filtering**:
+   - `browser_fill` denies password/OTP/payment fields (`PolicyEngine` + runtime attribute inspection).
+   - `browser_click` (`submit=True` or state-changing button clues), `browser_press_key` (`submit=True`), and `browser_download` enforce `HIGH`-risk `Approval` gating.
+   - `BrowserStorageService` rejects dangerous executables/scripts (`.exe`, `.bat`, `.ps1`, `.vbs`, `.js`, `.msi`, `.lnk`, etc.), enforces `BROWSER_MAX_DOWNLOAD_BYTES`, and isolates screenshots/downloads under `storage/browser/`.

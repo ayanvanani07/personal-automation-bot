@@ -14,6 +14,10 @@ import type {
   ApprovalStatus,
   AutomationExecutionDetailItem,
   AutomationExecutionItem,
+  BrowserArtifactListResponse,
+  BrowserPageContentItem,
+  BrowserPageInfoItem,
+  BrowserSessionItem,
   ChatOrchestrationResponse,
   ConversationItem,
   CredentialItem,
@@ -513,4 +517,71 @@ export const apiClient = {
     requestJson<FilesystemSummaryItem>(
       `${API_CONFIG.endpoints.windows}/filesystem/summary?path=${encodeURIComponent(path)}`,
     ),
+
+  listBrowserSessions: (): Promise<BrowserSessionItem[]> =>
+    requestJson<BrowserSessionItem[]>(`${API_CONFIG.endpoints.browser}/sessions`),
+
+  createBrowserSession: (payload: {
+    session_name?: string;
+    headless?: boolean | null;
+  }): Promise<BrowserSessionItem> =>
+    requestJson<BrowserSessionItem>(
+      `${API_CONFIG.endpoints.browser}/sessions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      25000,
+    ),
+
+  getBrowserSession: (sessionId: string): Promise<BrowserSessionItem> =>
+    requestJson<BrowserSessionItem>(
+      `${API_CONFIG.endpoints.browser}/sessions/${encodeURIComponent(sessionId)}`,
+    ),
+
+  closeBrowserSession: (sessionId: string): Promise<BrowserSessionItem> =>
+    requestJson<BrowserSessionItem>(
+      `${API_CONFIG.endpoints.browser}/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
+    ),
+
+  createBrowserPage: (sessionId: string, url?: string): Promise<BrowserPageInfoItem> =>
+    requestJson<BrowserPageInfoItem>(
+      `${API_CONFIG.endpoints.browser}/sessions/${encodeURIComponent(sessionId)}/pages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ url: url ?? null }),
+      },
+      25000,
+    ),
+
+  activateBrowserPage: (sessionId: string, pageId: string): Promise<BrowserSessionItem> =>
+    requestJson<BrowserSessionItem>(
+      `${API_CONFIG.endpoints.browser}/sessions/${encodeURIComponent(sessionId)}/pages/${encodeURIComponent(pageId)}/activate`,
+      { method: 'POST' },
+    ),
+
+  closeBrowserPage: (sessionId: string, pageId: string): Promise<BrowserSessionItem> =>
+    requestJson<BrowserSessionItem>(
+      `${API_CONFIG.endpoints.browser}/sessions/${encodeURIComponent(sessionId)}/pages/${encodeURIComponent(pageId)}`,
+      { method: 'DELETE' },
+    ),
+
+  inspectBrowserPageContent: (
+    sessionId: string,
+    pageId?: string,
+  ): Promise<BrowserPageContentItem> => {
+    const query = pageId ? `?page_id=${encodeURIComponent(pageId)}` : '';
+    return requestJson<BrowserPageContentItem>(
+      `${API_CONFIG.endpoints.browser}/sessions/${encodeURIComponent(sessionId)}/content${query}`,
+      undefined,
+      20000,
+    );
+  },
+
+  listBrowserArtifacts: (): Promise<BrowserArtifactListResponse> =>
+    requestJson<BrowserArtifactListResponse>(`${API_CONFIG.endpoints.browser}/artifacts`),
+
+  resolveBrowserArtifactUrl: (artifactUrl: string): string =>
+    new URL(artifactUrl, API_CONFIG.baseUrl).toString(),
 };

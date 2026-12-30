@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     ai,
     approvals,
+    browser,
     conversations,
     executions,
     health,
@@ -28,3 +29,4 @@ api_router.include_router(logs.router, prefix="/logs", tags=["logs"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 api_router.include_router(executions.router, prefix="/executions", tags=["executions"])
 api_router.include_router(windows.router, prefix="/windows", tags=["windows"])
+api_router.include_router(browser.router, prefix="/browser", tags=["browser"])

@@ -82,6 +82,7 @@ To stop background dev processes cleanly:
 - `POST /api/v1/ai/understand`, `POST /api/v1/ai/plan`, `POST /api/v1/ai/chat`, `POST /api/v1/ai/conversations/{id}/continue`, `GET /api/v1/ai/plans`, `GET /api/v1/ai/plans/{id}`, `POST /api/v1/ai/plans/{id}/validate|cancel` — AI orchestration, clarification, and validated plan previews (no direct tool execution)
 - `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, and audit logs
 - `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
+- `GET|POST|DELETE /api/v1/browser/sessions*`, `POST|DELETE /api/v1/browser/sessions/{id}/pages*`, `GET /api/v1/browser/sessions/{id}/content`, `GET /api/v1/browser/artifacts*` — Isolated Playwright Chromium session lifecycle, untrusted-marked page inspection, and confined screenshot/download artifacts
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -97,6 +98,7 @@ To stop background dev processes cleanly:
 - [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
 - [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)
+- [Browser Automation Guide](docs/BROWSER_AUTOMATION_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

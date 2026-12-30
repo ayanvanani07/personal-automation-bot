@@ -5,6 +5,7 @@ from app.models.ai_provider import AIProviderConfig
 from app.models.app_setting import AppSetting
 from app.models.approval import Approval
 from app.models.automation_execution import AutomationExecution, AutomationExecutionStep
+from app.models.browser_session import BrowserSessionRecord
 from app.models.conversation import Conversation
 from app.models.execution_log import ExecutionLog
 from app.models.message import Message
@@ -23,6 +24,7 @@ __all__ = [
     "Approval",
     "AutomationExecution",
     "AutomationExecutionStep",
+    "BrowserSessionRecord",
     "Conversation",
     "ExecutionLog",
     "Message",

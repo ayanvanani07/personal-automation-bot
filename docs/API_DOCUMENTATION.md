@@ -257,3 +257,22 @@ All Windows launches, window close actions, and file moves still execute strictl
 
 Phase 7 normalized error codes (`ErrorResponse.error`): `UNSUPPORTED_PLATFORM`, `APPLICATION_NOT_FOUND`, `APPLICATION_NOT_REGISTERED`, `EXECUTABLE_NOT_FOUND`, `APPLICATION_LAUNCH_FAILED`, `WINDOW_NOT_FOUND`, `WINDOW_IDENTITY_CHANGED`, `WINDOW_OPERATION_FAILED`, `DESKTOP_SESSION_UNAVAILABLE`, `INPUT_VALIDATION_FAILED`, `INVALID_SCREEN_COORDINATES`, `PROTECTED_PROCESS`, `PROCESS_NOT_FOUND`, `PROCESS_ACCESS_DENIED`, `FILESYSTEM_ACCESS_DENIED`, `DIRECTORY_NOT_FOUND`, `FILE_OPERATION_CONFLICT`, and `OPERATION_CANCELLED`.
 
+---
+
+## 12. Managed Playwright Browser Inspection, Sessions & Artifacts (`/api/v1/browser`)
+
+All browser navigation, page inspections, form fills, submission clicks, screenshots, and downloads executed through tools go strictly through `PermissionManager` -> `ToolRegistry.execute_authorized()` via `/api/v1/tools/{name}/execute` or `/api/v1/executions`. `/api/v1/browser` provides isolated Chromium session lifecycle management, untrusted-marked inspection snapshots, and confined artifacts:
+
+- `GET /api/v1/browser/sessions`: Lists managed Chromium sessions and open tab metadata without exposing cookies or tokens.
+- `POST /api/v1/browser/sessions` (`201 Created`): Launches an isolated non-persistent Chromium session (`headless=false` rejected unless `BROWSER_ALLOW_VISIBLE_MODE=true`).
+- `GET /api/v1/browser/sessions/{session_id}`: Inspects metadata and active pages for one managed browser session.
+- `DELETE /api/v1/browser/sessions/{session_id}`: Closes all tabs, browser context, and Chromium process for the session.
+- `POST /api/v1/browser/sessions/{session_id}/pages` (`201 Created`): Opens a new tab within the session (validating any initial `url` against `BrowserSecurityService`).
+- `POST /api/v1/browser/sessions/{session_id}/pages/{page_id}/activate`: Switches the active tab inside the session.
+- `DELETE /api/v1/browser/sessions/{session_id}/pages/{page_id}`: Closes the specified tab inside the session.
+- `GET /api/v1/browser/sessions/{session_id}/content?page_id=`: Extracts bounded visible text, headings, links, buttons, and form structure marked with `untrusted_source: true` and password/hidden field exclusions.
+- `GET /api/v1/browser/artifacts`: Lists saved screenshots and approved downloads in `storage/browser/`.
+- `GET /api/v1/browser/artifacts/{kind}/{filename}`: Streams confined raster screenshots inline or serves approved download artifacts with `Content-Disposition: attachment` (blocking path traversal).
+
+Phase 8 normalized error codes (`ErrorResponse.error`): `BROWSER_UNAVAILABLE`, `PLAYWRIGHT_NOT_INSTALLED`, `BROWSER_BINARY_NOT_FOUND`, `SESSION_NOT_FOUND`, `SESSION_LIMIT_REACHED`, `SESSION_DISCONNECTED`, `PAGE_NOT_FOUND`, `NAVIGATION_BLOCKED`, `INVALID_URL`, `PRIVATE_NETWORK_BLOCKED`, `REDIRECT_BLOCKED`, `NAVIGATION_TIMEOUT`, `ELEMENT_NOT_FOUND`, `ELEMENT_AMBIGUOUS`, `ELEMENT_NOT_VISIBLE`, `ELEMENT_DISABLED`, `INTERACTION_FAILED`, `APPROVAL_REQUIRED`, `DOWNLOAD_BLOCKED`, `DOWNLOAD_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`, `SCREENSHOT_FAILED`, and `BROWSER_OPERATION_CANCELLED`.
+

@@ -637,3 +637,82 @@ export interface FilesystemSummaryItem {
     size_bytes: number;
   }>;
 }
+
+export type BrowserLocatorStrategy = 'role' | 'label' | 'placeholder' | 'text' | 'testid' | 'css';
+
+export interface BrowserLocatorSpecPayload {
+  strategy: BrowserLocatorStrategy;
+  value: string;
+  name?: string;
+  exact?: boolean;
+}
+
+export interface BrowserPageInfoItem {
+  page_id: string;
+  url: string;
+  title: string;
+  is_active: boolean;
+  is_loading: boolean;
+  created_at: string;
+}
+
+export interface BrowserSessionItem {
+  session_id: string;
+  session_name: string;
+  browser_type: 'chromium';
+  headless: boolean;
+  status: 'creating' | 'active' | 'disconnected' | 'closed' | 'failed';
+  active_page_id: string | null;
+  page_count: number;
+  pages: BrowserPageInfoItem[];
+  created_at: string;
+  last_activity_at: string;
+  closed_at: string | null;
+}
+
+export interface BrowserPageContentItem {
+  session_id: string;
+  page_id: string;
+  url: string;
+  title: string;
+  is_loading: boolean;
+  untrusted_source: true;
+  prompt_injection_boundary: string;
+  visible_text: string;
+  headings: Array<{ level: string; text: string }>;
+  links: Array<{ text: string; href: string }>;
+  buttons: Array<{
+    label: string;
+    type: string;
+    disabled: boolean;
+    requires_approval_to_click: boolean;
+  }>;
+  forms: Array<{
+    form_id: string;
+    method: string;
+    action: string;
+    requires_approval_to_submit: boolean;
+    fields: Array<{
+      name: string | null;
+      type: string;
+      placeholder: string | null;
+      label: string | null;
+      sensitive_blocked: boolean;
+    }>;
+  }>;
+  truncated: boolean;
+}
+
+export interface BrowserArtifactItem {
+  kind: 'screenshots' | 'downloads';
+  filename: string;
+  extension: string;
+  size_bytes: number;
+  created_at: string;
+  artifact_url: string;
+}
+
+export interface BrowserArtifactListResponse {
+  screenshots: BrowserArtifactItem[];
+  downloads: BrowserArtifactItem[];
+}

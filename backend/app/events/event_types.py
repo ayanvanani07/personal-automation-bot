@@ -62,6 +62,22 @@ class EventType(StrEnum):
     PROCESS_APPLICATION_DETECTED = "process.application_detected"
     PROCESS_TERMINATION_REQUESTED = "process.termination_requested"
     PROCESS_TERMINATION_COMPLETED = "process.termination_completed"
+    BROWSER_SESSION_CREATED = "browser.session_created"
+    BROWSER_SESSION_CLOSED = "browser.session_closed"
+    BROWSER_SESSION_FAILED = "browser.session_failed"
+    BROWSER_PAGE_CREATED = "browser.page_created"
+    BROWSER_PAGE_CLOSED = "browser.page_closed"
+    BROWSER_NAVIGATION_STARTED = "browser.navigation_started"
+    BROWSER_NAVIGATION_COMPLETED = "browser.navigation_completed"
+    BROWSER_NAVIGATION_FAILED = "browser.navigation_failed"
+    BROWSER_INTERACTION_STARTED = "browser.interaction_started"
+    BROWSER_INTERACTION_COMPLETED = "browser.interaction_completed"
+    BROWSER_INTERACTION_FAILED = "browser.interaction_failed"
+    BROWSER_DOWNLOAD_STARTED = "browser.download_started"
+    BROWSER_DOWNLOAD_COMPLETED = "browser.download_completed"
+    BROWSER_DOWNLOAD_FAILED = "browser.download_failed"
+    BROWSER_SCREENSHOT_CREATED = "browser.screenshot_created"
+    BROWSER_SESSION_DISCONNECTED = "browser.session_disconnected"
 
 
 class RealtimeEvent(BaseModel):

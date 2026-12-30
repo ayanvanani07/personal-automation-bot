@@ -3,6 +3,7 @@ import type { BackendDiagnostics } from '@/hooks/useBackendStatus';
 import { Approvals } from '@/pages/Approvals/Approvals';
 import { Assistant } from '@/pages/Assistant/Assistant';
 import { Automations } from '@/pages/Automations/Automations';
+import { Browser } from '@/pages/Browser/Browser';
 import { Dashboard } from '@/pages/Dashboard/Dashboard';
 import { Settings } from '@/pages/Settings/Settings';
 import { Tools } from '@/pages/Tools/Tools';
@@ -18,6 +19,8 @@ export function AppRoutes({ activeRoute, diagnostics }: AppRoutesProps) {
       return <Assistant />;
     case 'automations':
       return <Automations />;
+    case 'browser':
+      return <Browser />;
     case 'approvals':
       return <Approvals />;
     case 'tools':

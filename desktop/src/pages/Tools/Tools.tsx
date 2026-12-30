@@ -24,6 +24,11 @@ const DEFAULT_SAMPLE_PARAMS: Record<string, Record<string, unknown>> = {
   windows_apps: { action: 'list' },
   windows_windows: { action: 'list' },
   windows_input: { action: 'press_key', hwnd: 1, key: 'enter' },
+  browser_list_sessions: {},
+  browser_create_session: { session_name: 'Managed Research Session' },
+  browser_navigate: { session_id: '00000000-0000-0000-0000-000000000000', url: 'https://example.com' },
+  browser_get_page_info: { session_id: '00000000-0000-0000-0000-000000000000' },
+  browser_screenshot: { session_id: '00000000-0000-0000-0000-000000000000', full_page: false },
 };
 
 export function Tools() {

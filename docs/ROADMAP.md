@@ -61,7 +61,7 @@
 
 ---
 
-## Phase 7 — Advanced Filesystem & Windows Desktop Automation *(Current — Complete)*
+## Phase 7 — Advanced Filesystem & Windows Desktop Automation *(Complete)*
 
 - Implemented `backend/app/tools/windows/` (`application_catalog.py`, `application_launcher.py`, `explorer_manager.py`, `window_inspector.py`, `window_manager.py`, `keyboard_controller.py`, `mouse_controller.py`, `desktop_session.py`, `process_inspector.py`, `system_controller.py`, `_lnk_parser.py`, `windows_tools.py`, `schemas.py`, `exceptions.py`) with platform-safe guards
 - Added `filesystem_inspector`, disabled-by-default high-risk `filesystem_organizer`, `windows_apps`, `windows_windows`, and disabled-by-default high-risk `windows_input` to `ToolRegistry`, and expanded `system_info`, `resource_monitor`, and `process_manager`
@@ -69,8 +69,15 @@
 
 ---
 
-## Future Phases — Browser Automation, Scheduling & External Integrations
+## Phase 8 — Advanced Browser Automation with Playwright *(Current — Complete)*
 
-- **Phase 8**: Playwright browser tools (`tools/browser/`) and browser task orchestration
+- Implemented `backend/app/tools/browser/` (`browser_manager.py`, `browser_factory.py`, `browser_context.py`, `browser_security.py`, `browser_session.py`, `browser_registry.py`, `navigation.py`, `page_inspector.py`, `element_locator.py`, `interaction.py`, `screenshot_manager.py`, `download_manager.py`, `browser_storage.py`, `browser_events.py`, `browser_tools.py`, `schemas.py`, `exceptions.py`) backed by thread-safe `PlaywrightActorRuntime` and isolated non-persistent Chromium contexts
+- Registered 25 Playwright tools across session lifecycle, SSRF-guarded navigation, prompt-injection-neutralized inspection, approval-gated form/click interaction, confined screenshots, and approved downloads (`ToolRegistry` total: 38 tools)
+- Added `BrowserSessionRecord` (`browser_sessions`) + Alembic migration `24add0eb33ca`, activated `OrchestrationIntent.BROWSER_TASK` in `ToolDiscoveryService` and multi-step `session_id` dependency planning in `PlanValidator`, exposed `/api/v1/browser/*` + 16 `browser.*` WebSocket events, built monochrome **Browser** workspace UI, and documented in [BROWSER_AUTOMATION_GUIDE.md](BROWSER_AUTOMATION_GUIDE.md)
+
+---
+
+## Future Phases — Scheduling & External Integrations
+
 - **Phase 9**: APScheduler recurring workflows (`scheduler/`) and desktop `History` automation timeline
 - **Phase 10**: External integrations (`integrations/gmail/`, `google_calendar/`, `github/`), long-term memory (`memory/`), and Electron installer packaging (`docs/DEPLOYMENT.md`)

@@ -31,6 +31,7 @@ from app.services.orchestration_ports import (
     PermissionSecurityEvaluator,
     RegistryToolCatalogAdapter,
 )
+from app.tools.browser.browser_manager import BrowserManager
 from app.tools.registry import build_default_tool_registry
 from app.utils.datetime_utils import utc_now
 from app.utils.path_utils import ensure_storage_structure
@@ -58,7 +59,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     event_manager.set_event_loop(asyncio.get_running_loop())
     app.state.event_manager = event_manager
 
-    tool_registry = getattr(app.state, "tool_registry", None) or build_default_tool_registry()
+    browser_manager: BrowserManager = getattr(app.state, "browser_manager", None) or BrowserManager(
+        settings=settings,
+        event_manager=event_manager,
+    )
+    app.state.browser_manager = browser_manager
+
+    tool_registry = getattr(app.state, "tool_registry", None) or build_default_tool_registry(
+        browser_manager=browser_manager
+    )
     with session_scope() as db:
         tool_registry.sync_to_database(db)
     app.state.tool_registry = tool_registry
@@ -86,7 +95,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     permission_manager = getattr(app.state, "permission_manager", None) or PermissionManager(
         policy_engine=PolicyEngine(
-            require_approval_for_high_risk=settings.require_approval_for_high_risk
+            require_approval_for_high_risk=settings.require_approval_for_high_risk,
+            allowed_local_hosts=settings.browser_allowed_local_hosts,
+            allow_visible_browser_mode=settings.browser_allow_visible_mode,
         )
     )
     app.state.permission_manager = permission_manager
@@ -124,6 +135,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        browser_manager.shutdown_all()
         event_manager.set_event_loop(None)
         dispose_engine()
         logger.info("%s shut down cleanly", settings.app_name)

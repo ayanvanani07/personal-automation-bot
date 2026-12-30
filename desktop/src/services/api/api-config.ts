@@ -17,5 +17,6 @@ export const API_CONFIG = {
     ai: '/ai',
     executions: '/executions',
     windows: '/windows',
+    browser: '/browser',
   },
 } as const;

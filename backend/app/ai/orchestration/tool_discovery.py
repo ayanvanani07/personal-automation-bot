@@ -39,11 +39,37 @@ _INTENT_TOOL_MAP: dict[OrchestrationIntent, tuple[str, ...]] = {
         "process_manager",
         "windows_windows",
     ),
+    OrchestrationIntent.BROWSER_TASK: (
+        "browser_create_session",
+        "browser_list_sessions",
+        "browser_create_page",
+        "browser_switch_page",
+        "browser_close_page",
+        "browser_close_session",
+        "browser_navigate",
+        "browser_go_back",
+        "browser_go_forward",
+        "browser_reload",
+        "browser_get_page_info",
+        "browser_get_visible_text",
+        "browser_get_links",
+        "browser_get_headings",
+        "browser_get_buttons",
+        "browser_get_forms",
+        "browser_click",
+        "browser_fill",
+        "browser_select_option",
+        "browser_check",
+        "browser_uncheck",
+        "browser_press_key",
+        "browser_scroll",
+        "browser_screenshot",
+        "browser_download",
+    ),
 }
 
 _FUTURE_PHASE_INTENTS: frozenset[OrchestrationIntent] = frozenset(
     {
-        OrchestrationIntent.BROWSER_TASK,
         OrchestrationIntent.EMAIL_TASK,
         OrchestrationIntent.CALENDAR_TASK,
         OrchestrationIntent.REMINDER_TASK,
@@ -106,5 +132,5 @@ class ToolDiscoveryService:
         return [tool for tool in all_tools if tool.name in preferred_set]
 
     def is_future_phase_intent(self, intent: OrchestrationIntent) -> bool:
-        """Return True when the intent targets browser/desktop/integrations reserved for later phases."""
+        """Return True when the intent targets external integrations reserved for later phases."""
         return intent in _FUTURE_PHASE_INTENTS

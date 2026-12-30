@@ -147,7 +147,9 @@ def execute_tool(
 
     permission_manager = PermissionManager(
         policy_engine=PolicyEngine(
-            require_approval_for_high_risk=settings.require_approval_for_high_risk
+            require_approval_for_high_risk=settings.require_approval_for_high_risk,
+            allowed_local_hosts=settings.browser_allowed_local_hosts,
+            allow_visible_browser_mode=settings.browser_allow_visible_mode,
         )
     )
     check = permission_manager.authorize_tool_execution(

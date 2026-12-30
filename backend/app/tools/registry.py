@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.models.tool import Tool
 from app.schemas.tool import ToolUpdate
@@ -13,6 +14,8 @@ from app.security.permission_manager import (
 from app.tools.base.tool_context import ToolContext
 from app.tools.base.tool_interface import ToolInterface
 from app.tools.base.tool_result import ToolResult
+from app.tools.browser.browser_manager import BrowserManager
+from app.tools.browser.browser_tools import build_browser_tools
 from app.tools.filesystem.directory_manager import DirectoryManagerTool
 from app.tools.filesystem.file_manager import FileManagerTool
 from app.tools.filesystem.file_reader import FileReaderTool
@@ -128,10 +131,11 @@ class ToolRegistry:
         return tool.execute(authorization.parameters, context)
 
 
-def build_default_tool_registry() -> ToolRegistry:
-    """Create the default registry with Phase 3 and Phase 7 filesystem, system, and Windows tools."""
+def build_default_tool_registry(browser_manager: BrowserManager | None = None) -> ToolRegistry:
+    """Create the default registry with Phase 3, Phase 7, and Phase 8 tools."""
     registry = ToolRegistry()
-    for tool in (
+    active_browser_manager = browser_manager or BrowserManager(settings=get_settings())
+    tools = [
         FileReaderTool(),
         FileWriterTool(),
         FileSearchTool(),
@@ -145,6 +149,8 @@ def build_default_tool_registry() -> ToolRegistry:
         WindowsApplicationsTool(),
         WindowsWindowManagerTool(),
         WindowsInputControllerTool(),
-    ):
+        *build_browser_tools(active_browser_manager),
+    ]
+    for tool in tools:
         registry.register(tool)
     return registry

@@ -13,6 +13,7 @@ from app.database.session import get_db
 from app.events.event_manager import EventManager
 from app.schemas.common import PaginationParams
 from app.security.credential_manager import CredentialManager
+from app.tools.browser.browser_manager import BrowserManager
 from app.tools.registry import ToolRegistry
 
 
@@ -63,3 +64,8 @@ def get_ai_orchestrator(request: Request) -> AIOrchestrator:
 def get_automation_engine(request: Request) -> AutomationEngine:
     """Return the active AutomationEngine attached to application state."""
     return request.app.state.automation_engine
+
+
+def get_browser_manager(request: Request) -> BrowserManager:
+    """Return the active BrowserManager attached to application state."""
+    return request.app.state.browser_manager

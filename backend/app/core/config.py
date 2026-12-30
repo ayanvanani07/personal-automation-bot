@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     ai_request_timeout_seconds: float = 60.0
     ai_allow_cloud_providers: bool = True
     execution_step_timeout_seconds: float = 30.0
+    browser_default_headless: bool = True
+    browser_allow_visible_mode: bool = False
+    browser_max_sessions: int = 3
+    browser_max_pages_per_session: int = 6
+    browser_idle_timeout_seconds: float = 900.0
+    browser_operation_timeout_seconds: float = 15.0
+    browser_max_download_bytes: int = 25 * 1024 * 1024
+    browser_allowed_local_hosts: list[str] = Field(default_factory=list)
 
     @field_validator("allowed_filesystem_roots", mode="before")
     @classmethod
@@ -73,6 +81,19 @@ class Settings(BaseSettings):
         if isinstance(value, list):
             return [Path(str(item).strip()) for item in value if str(item).strip()]
         return list(value)  # type: ignore[arg-type]
+
+    @field_validator("browser_allowed_local_hosts", mode="before")
+    @classmethod
+    def _parse_browser_local_hosts(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if not stripped.startswith("["):
+                return [item.strip().lower() for item in stripped.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [str(item).strip().lower() for item in value if str(item).strip()]
+        return [str(item).strip().lower() for item in list(value) if str(item).strip()]  # type: ignore[arg-type]
 
     @field_validator("app_env")
     @classmethod

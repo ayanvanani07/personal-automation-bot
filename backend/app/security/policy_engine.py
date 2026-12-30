@@ -14,6 +14,12 @@ from app.core.security import (
     resolve_candidate_path,
 )
 from app.security.risk_classifier import RiskAssessment
+from app.tools.browser.browser_security import (
+    BrowserSecurityService,
+    is_sensitive_form_field,
+)
+from app.tools.browser.browser_storage import DANGEROUS_DOWNLOAD_EXTENSIONS
+from app.tools.browser.exceptions import BrowserAutomationError
 from app.tools.windows.process_inspector import is_protected_process
 
 _FILESYSTEM_PATH_FIELDS: tuple[str, ...] = ("path", "source", "destination", "directory")
@@ -42,10 +48,19 @@ def _is_mutating_field(tool_name: str, action: str, field: str) -> bool:
 
 
 class PolicyEngine:
-    """Evaluate tool enablement, filesystem confinement, and approval policies."""
+    """Evaluate tool enablement, filesystem confinement, browser SSRF, and approval policies."""
 
-    def __init__(self, *, require_approval_for_high_risk: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        require_approval_for_high_risk: bool = True,
+        allowed_local_hosts: tuple[str, ...] | list[str] = (),
+        allow_visible_browser_mode: bool = False,
+    ) -> None:
         self._require_approval_for_high_risk = require_approval_for_high_risk
+        self._allowed_local_hosts = tuple(allowed_local_hosts)
+        self._allow_visible_browser_mode = allow_visible_browser_mode
+        self._browser_security = BrowserSecurityService(allowed_local_hosts=self._allowed_local_hosts)
 
     def _validate_path_value(
         self,
@@ -143,6 +158,51 @@ class PolicyEngine:
                     risk=risk,
                     reason="Only valid http:// or https:// URLs may be launched.",
                 )
+
+        if category == ToolCategory.BROWSER:
+            if (
+                tool_name == "browser_create_session"
+                and parameters.get("headless") is False
+                and not self._allow_visible_browser_mode
+            ):
+                return PolicyEvaluation(
+                    decision=PolicyDecision.DENY,
+                    risk=risk,
+                    reason="Visible browser mode is disabled by application security settings.",
+                )
+
+            if tool_name == "browser_fill":
+                loc = parameters.get("locator")
+                if isinstance(loc, dict) and is_sensitive_form_field(
+                    str(loc.get("value") or ""),
+                    str(loc.get("name") or ""),
+                ):
+                    return PolicyEvaluation(
+                        decision=PolicyDecision.DENY,
+                        risk=risk,
+                        reason="Automatically entering passwords, OTPs, or payment details is denied.",
+                    )
+
+            if tool_name in {"browser_navigate", "browser_create_page", "browser_download"}:
+                raw_url = parameters.get("url")
+                if isinstance(raw_url, str) and raw_url.strip():
+                    try:
+                        self._browser_security.validate_navigation_url(raw_url, resolve_dns=False)
+                    except BrowserAutomationError as exc:
+                        return PolicyEvaluation(
+                            decision=PolicyDecision.DENY,
+                            risk=risk,
+                            reason=exc.message,
+                        )
+                    if tool_name == "browser_download":
+                        parsed_dl = urlparse(raw_url.strip())
+                        suffix = Path(parsed_dl.path).suffix.lower()
+                        if suffix in DANGEROUS_DOWNLOAD_EXTENSIONS:
+                            return PolicyEvaluation(
+                                decision=PolicyDecision.DENY,
+                                risk=risk,
+                                reason=f"Downloading executable or script extension '{suffix}' is blocked.",
+                            )
 
         if tool_name == "process_manager" and action == "terminate":
             raw_pid = parameters.get("pid")

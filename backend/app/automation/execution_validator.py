@@ -39,7 +39,9 @@ def is_step_destructive(
     """Return True when a step mutates/deletes existing data or is HIGH/CRITICAL risk."""
     if risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
         return True
-    if tool_name in {"filesystem_organizer", "windows_input"}:
+    if tool_name in {"filesystem_organizer", "windows_input", "browser_download"}:
+        return True
+    if tool_name in {"browser_click", "browser_press_key"} and bool(parameters.get("submit", False)):
         return True
     action = str(parameters.get("action") or parameters.get("mode") or "").strip().lower()
     if tool_name in _DESTRUCTIVE_ACTIONS and action in _DESTRUCTIVE_ACTIONS[tool_name]:
