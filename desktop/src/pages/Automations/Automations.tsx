@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { ApprovalDialog } from '@/components/ApprovalDialog/ApprovalDialog';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -284,7 +284,7 @@ export function Automations() {
   };
 
   if (isInitialLoading) {
-    return <LoadingScreen message="Loading Windows & Filesystem workspace..." />;
+    return <PageSkeleton />;
   }
 
   return (

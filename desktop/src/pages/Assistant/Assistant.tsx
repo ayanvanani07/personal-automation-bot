@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/UI/EmptyState';
 import { ErrorState } from '@/components/UI/ErrorState';
 import { MarkdownContent } from '@/components/UI/MarkdownContent';
 import { SearchBar } from '@/components/UI/SearchBar';
+import { ConversationSkeleton } from '@/components/UI/Skeleton';
 import { PlanPreview } from '@/features/assistant/PlanPreview';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
@@ -50,11 +51,13 @@ export function Assistant() {
 
   const [promptInput, setPromptInput] = useState('');
   const [isLoadingInitial, setIsLoadingInitial] = useState(true);
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [stageMessage, setStageMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
   const [isPlanBusy, setIsPlanBusy] = useState(false);
   const [isExecutionBusy, setIsExecutionBusy] = useState(false);
@@ -66,8 +69,28 @@ export function Assistant() {
   const [isApprovalSubmitting, setIsApprovalSubmitting] = useState(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef<boolean>(true);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const container = messagesScrollRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior });
+    isNearBottomRef.current = true;
+    setShowJumpToLatest(false);
+  }, []);
+
+  const handleMessagesScroll = () => {
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 80;
+    isNearBottomRef.current = nearBottom;
+    if (nearBottom) {
+      setShowJumpToLatest(false);
+    }
+  };
 
   const loadSidebarAndAI = useCallback(async () => {
     setIsLoadingInitial(true);
@@ -112,12 +135,13 @@ export function Assistant() {
       setExecution(detail);
       setAuditLogs(logsRes.items);
     } catch {
-      // Non-blocking secondary refresh
+      // Secondary refresh
     }
   }, []);
 
   const loadConversationContext = useCallback(
     async (conversationId: string) => {
+      setIsLoadingMessages(true);
       try {
         const [msgRes, plansRes] = await Promise.all([
           apiClient.listConversationMessages(conversationId, 100, 0),
@@ -138,6 +162,8 @@ export function Assistant() {
         const msg =
           error instanceof ApiError ? error.message : 'Unable to load conversation messages.';
         setErrorBanner(msg);
+      } finally {
+        setIsLoadingMessages(false);
       }
     },
     [loadExecutionForPlan],
@@ -149,6 +175,7 @@ export function Assistant() {
 
   useEffect(() => {
     if (activeConversationId) {
+      isNearBottomRef.current = true;
       void loadConversationContext(activeConversationId);
     } else {
       setMessages([]);
@@ -161,18 +188,23 @@ export function Assistant() {
   }, [activeConversationId, loadConversationContext]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (messages.length === 0) return;
+    if (isNearBottomRef.current) {
+      scrollToBottom('auto');
+    } else {
+      setShowJumpToLatest(true);
+    }
+  }, [messages, scrollToBottom]);
 
   useEffect(() => {
     return websocketClient.subscribe((event) => {
       if (event.event_type === 'ai.provider_request_started') {
-        setStageMessage('Classifying intent and requesting structured plan...');
+        setStageMessage('Classifying intent and generating plan...');
       } else if (event.event_type === 'ai.intent_detected') {
         const intent = String(event.payload.intent ?? '');
         setStageMessage(`Detected intent: ${intent}`);
       } else if (event.event_type === 'ai.plan_validation_completed') {
-        setStageMessage('Validated plan against security policies');
+        setStageMessage('Validated against policy engine');
       } else if (event.event_type === 'ai.provider_status_changed') {
         void apiClient.getAIConfiguration().then(setAiConfig).catch(() => {});
         void apiClient.listAIProviders().then(setProviders).catch(() => {});
@@ -229,9 +261,10 @@ export function Assistant() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    isNearBottomRef.current = true;
     setIsSending(true);
     setErrorBanner(null);
-    setStageMessage('Sending instruction to AI orchestrator...');
+    setStageMessage('Sending instruction to orchestrator...');
 
     try {
       const response = activeConversationId
@@ -248,7 +281,7 @@ export function Assistant() {
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        setStageMessage('Generation cancelled by user.');
+        setStageMessage('Generation stopped.');
         showToast({
           title: 'Generation Stopped',
           message: 'Aborted pending AI response request.',
@@ -495,7 +528,7 @@ export function Assistant() {
       const cancelled = await apiClient.cancelAIPlan(planId);
       setActivePlan(cancelled);
       showToast({
-        title: 'Plan Rejected / Cancelled',
+        title: 'Plan Cancelled',
         message: 'Structured plan cancelled before execution.',
         variant: 'default',
       });
@@ -521,16 +554,14 @@ export function Assistant() {
   return (
     <div className="assistant-page">
       <aside className="assistant-page__sidebar" aria-label="Conversations">
-        <div className="assistant-page__sidebar-actions">
-          <button
-            type="button"
-            className="assistant-page__new-btn"
-            disabled={isPlanBusy || isSending}
-            onClick={() => void handleNewConversation()}
-          >
-            + New Chat
-          </button>
-        </div>
+        <button
+          type="button"
+          className="assistant-page__new-btn"
+          disabled={isPlanBusy || isSending}
+          onClick={() => void handleNewConversation()}
+        >
+          + New Chat
+        </button>
 
         <SearchBar
           value={conversationSearch}
@@ -542,24 +573,23 @@ export function Assistant() {
         <div className="assistant-page__conv-list">
           {filteredConversations.length === 0 ? (
             <p className="assistant-page__conv-time">
-              {isLoadingInitial ? 'Loading chats...' : 'No matching conversations.'}
+              {isLoadingInitial ? 'Loading threads...' : 'No matching conversations.'}
             </p>
           ) : (
             filteredConversations.map((conv) => (
-              <div key={conv.id} className="assistant-page__conv-row">
-                <button
-                  type="button"
-                  className={`assistant-page__conv-item ${
-                    conv.id === activeConversationId ? 'assistant-page__conv-item--active' : ''
-                  }`}
-                  onClick={() => setActiveConversationId(conv.id)}
-                >
-                  <span className="assistant-page__conv-title">{conv.title}</span>
-                  <span className="assistant-page__conv-time mono">
-                    {new Date(conv.updated_at).toLocaleDateString()}
-                  </span>
-                </button>
-              </div>
+              <button
+                key={conv.id}
+                type="button"
+                className={`assistant-page__conv-item ${
+                  conv.id === activeConversationId ? 'assistant-page__conv-item--active' : ''
+                }`}
+                onClick={() => setActiveConversationId(conv.id)}
+              >
+                <span className="assistant-page__conv-title">{conv.title}</span>
+                <span className="assistant-page__conv-time mono">
+                  {new Date(conv.updated_at).toLocaleDateString()}
+                </span>
+              </button>
             ))
           )}
         </div>
@@ -579,17 +609,16 @@ export function Assistant() {
             </span>
             {ollamaProvider && aiConfig?.selected_provider_id !== 'ollama' && (
               <span className="assistant-page__provider-badge mono">
-                Local Ollama: {ollamaProvider.connection_status}
+                Ollama: {ollamaProvider.connection_status}
               </span>
             )}
-            {stageMessage && <span className="assistant-page__stage mono">{stageMessage}</span>}
           </div>
 
           <div className="assistant-page__header-right">
             {plans.length > 1 && (
               <select
                 aria-label="Select plan version"
-                className="assistant-page__action-btn mono"
+                className="ui-btn mono"
                 value={activePlan?.id ?? ''}
                 onChange={(e) => {
                   const found = plans.find((item) => item.id === e.target.value) ?? null;
@@ -610,7 +639,7 @@ export function Assistant() {
             {lastUserPrompt && (
               <button
                 type="button"
-                className="assistant-page__action-btn"
+                className="ui-btn"
                 disabled={isSending}
                 onClick={() => void sendPrompt(lastUserPrompt)}
               >
@@ -621,7 +650,7 @@ export function Assistant() {
             {activeConversationId && (
               <button
                 type="button"
-                className="assistant-page__action-btn"
+                className="ui-btn"
                 disabled={isSending || isPlanBusy || messages.length === 0}
                 onClick={() => setPendingClearConfirm(true)}
               >
@@ -632,7 +661,7 @@ export function Assistant() {
             {activeConversation && (
               <button
                 type="button"
-                className="assistant-page__action-btn assistant-page__action-btn--danger"
+                className="ui-btn ui-btn--danger"
                 disabled={isSending || isPlanBusy}
                 onClick={() => setPendingDeleteConfirm(activeConversation)}
               >
@@ -644,7 +673,7 @@ export function Assistant() {
 
         {providerHasError && activeProvider?.connection_message && (
           <div className="assistant-page__error" role="status">
-            <strong>Provider Status ({activeProvider.connection_status}):</strong>{' '}
+            <strong>Provider ({activeProvider.connection_status}):</strong>{' '}
             {activeProvider.connection_message}
           </div>
         )}
@@ -655,14 +684,16 @@ export function Assistant() {
           </div>
         )}
 
-        <div className="assistant-page__messages">
-          {messages.length === 0 ? (
+        <div
+          ref={messagesScrollRef}
+          className="assistant-page__messages"
+          onScroll={handleMessagesScroll}
+        >
+          {isLoadingMessages && messages.length === 0 ? (
+            <ConversationSkeleton />
+          ) : messages.length === 0 ? (
             <div className="assistant-page__empty">
-              <h3>Ready for Instruction</h3>
-              <p>
-                Describe what you want automated. Plans are validated against security policies and
-                sensitive actions require your explicit approval.
-              </p>
+              <h3>New Session</h3>
               <div className="assistant-page__chips">
                 {SAMPLE_PROMPTS.map((sample) => (
                   <button
@@ -690,22 +721,40 @@ export function Assistant() {
                   <span>
                     {msg.role.toUpperCase()} · {new Date(msg.created_at).toLocaleTimeString()}
                   </span>
-                  <div className="assistant-page__bubble-actions">
-                    <button
-                      type="button"
-                      className="assistant-page__action-btn"
-                      onClick={() => handleCopyMessage(msg)}
-                    >
-                      {copiedMessageId === msg.id ? 'Copied' : 'Copy Response'}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost"
+                    onClick={() => handleCopyMessage(msg)}
+                  >
+                    {copiedMessageId === msg.id ? 'Copied' : 'Copy Response'}
+                  </button>
                 </div>
                 <MarkdownContent content={msg.content} />
               </article>
             ))
           )}
-          <div ref={messagesEndRef} />
+
+          {showJumpToLatest && (
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary assistant-page__jump-btn"
+              onClick={() => scrollToBottom('smooth')}
+            >
+              Jump to latest
+            </button>
+          )}
         </div>
+
+        {(isSending || stageMessage) && (
+          <div className="assistant-page__thinking mono" role="status" aria-live="polite">
+            <span className="assistant-page__dots" aria-hidden="true">
+              <span className="assistant-page__dot" />
+              <span className="assistant-page__dot" />
+              <span className="assistant-page__dot" />
+            </span>
+            <span>{stageMessage ?? 'Processing instruction...'}</span>
+          </div>
+        )}
 
         <form
           className="assistant-page__composer"
@@ -718,7 +767,7 @@ export function Assistant() {
             ref={composerRef}
             className="assistant-page__input"
             aria-label="Message input"
-            placeholder="Describe a task, ask a question, or revise the active automation plan..."
+            placeholder="Describe a task, ask a question, or revise the plan..."
             value={promptInput}
             onChange={(e) => setPromptInput(e.target.value)}
             onKeyDown={(e) => {
@@ -769,9 +818,7 @@ export function Assistant() {
           onSelectHistoryExecution={(id) => void handleSelectHistoryExecution(id)}
           onReviewApproval={(id) => void handleReviewApproval(id)}
           onRequestClarification={(question) => {
-            setPromptInput(
-              question ? `Clarification: ` : 'Revise plan: ',
-            );
+            setPromptInput(question ? 'Clarification: ' : 'Revise plan: ');
             composerRef.current?.focus();
           }}
         />
@@ -779,8 +826,8 @@ export function Assistant() {
         <aside className="assistant-page__chat" aria-label="Structured plan inspector">
           <div className="assistant-page__messages">
             <EmptyState
-              title="No Active Automation Plan"
-              description="Send a natural-language task instruction to generate a validated, policy-checked step plan here."
+              title="Plan Preview"
+              description="Submit an instruction to inspect validated steps, risk tiers, and policy approvals."
             />
           </div>
         </aside>

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { SearchIcon } from '@/components/UI/Icons';
 import { NAVIGATION_ITEMS, type ActiveRouteId } from '@/constants/app';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { apiClient } from '@/services/api/api-client';
 
 import './CommandPalette.css';
@@ -22,6 +24,8 @@ interface CommandPaletteProps {
 
 export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(open, panelRef, onClose);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [remoteEntries, setRemoteEntries] = useState<CommandEntry[]>([]);
@@ -176,9 +180,11 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
   };
 
   return (
-    <div className="cmd-palette__backdrop" role="presentation" onClick={onClose}>
+    <div className="cmd-palette__backdrop motion-backdrop" role="presentation" onClick={onClose}>
       <div
-        className="cmd-palette__panel"
+        ref={panelRef}
+        tabIndex={-1}
+        className="cmd-palette__panel motion-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="Global Search and Command Palette"
@@ -199,6 +205,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
         }}
       >
         <div className="cmd-palette__search-bar">
+          <SearchIcon className="cmd-palette__search-icon" />
           <input
             ref={inputRef}
             type="text"
@@ -215,7 +222,7 @@ export function CommandPalette({ open, onClose, onNavigate }: CommandPaletteProp
 
         <div className="cmd-palette__results" role="listbox" aria-label="Search results">
           {filtered.length === 0 ? (
-            <p className="ui-empty__message" style={{ padding: '12px' }}>
+            <p className="ui-empty__message cmd-palette__empty">
               No matching commands or records found.
             </p>
           ) : (

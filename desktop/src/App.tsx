@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { CommandPalette } from '@/components/CommandPalette/CommandPalette';
 import { ErrorBoundary } from '@/components/ErrorBoundary/ErrorBoundary';
@@ -104,13 +104,13 @@ function WorkspaceShell() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  const navigateSafely = (candidate: string) => {
+  const navigateSafely = useCallback((candidate: string) => {
     if (VALID_ROUTE_IDS.has(candidate)) {
       setActiveRoute(candidate as ActiveRouteId);
     } else {
       setActiveRoute('dashboard');
     }
-  };
+  }, []);
 
   useEffect(() => {
     void apiClient
@@ -190,7 +190,26 @@ function WorkspaceShell() {
       }
     });
     return unsubscribeMenu;
+  }, [navigateSafely]);
+
+  const handleToggleNotifications = useCallback(() => {
+    setCommandPaletteOpen(false);
+    setNotificationsOpen((prev) => !prev);
   }, []);
+
+  const handleOpenCommandPalette = useCallback(() => {
+    setNotificationsOpen(false);
+    setCommandPaletteOpen(true);
+  }, []);
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => !prev);
+  }, []);
+
+  const { refresh: refreshBackend } = diagnostics;
+  const handleRefreshBackend = useCallback(() => {
+    void refreshBackend();
+  }, [refreshBackend]);
 
   const headerMeta = ROUTE_HEADERS[activeRoute] ?? ROUTE_HEADERS.dashboard;
 
@@ -209,31 +228,29 @@ function WorkspaceShell() {
         notificationsOpen={notificationsOpen}
         sidebarCollapsed={sidebarCollapsed}
         offlineMessage={diagnostics.errorMessage}
-        onNavigate={(id) => navigateSafely(id)}
-        onToggleNotifications={() => setNotificationsOpen((prev) => !prev)}
-        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-        onRefresh={() => {
-          void diagnostics.refresh();
-        }}
+        onNavigate={navigateSafely}
+        onToggleNotifications={handleToggleNotifications}
+        onOpenCommandPalette={handleOpenCommandPalette}
+        onToggleSidebar={handleToggleSidebar}
+        onRefresh={handleRefreshBackend}
       >
         <AppRoutes
           activeRoute={activeRoute}
           diagnostics={diagnostics}
-          onNavigate={(route) => navigateSafely(route)}
+          onNavigate={navigateSafely}
         />
       </MainLayout>
 
       <NotificationCenter
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
-        onNavigate={(route) => navigateSafely(route)}
+        onNavigate={navigateSafely}
       />
 
       <CommandPalette
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
-        onNavigate={(route) => navigateSafely(route)}
+        onNavigate={navigateSafely}
       />
     </>
   );

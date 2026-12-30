@@ -4,7 +4,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { CalendarConsole } from '@/features/integrations/CalendarConsole';
 import { GitHubConsole } from '@/features/integrations/GitHubConsole';
 import { GmailConsole } from '@/features/integrations/GmailConsole';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -159,7 +159,7 @@ export function Integrations() {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading integration services..." />;
+    return <PageSkeleton />;
   }
 
   const providers = overview?.providers ?? [];
@@ -171,22 +171,22 @@ export function Integrations() {
 
   return (
     <div className="integrations-page">
-      <section className="integrations-page__kpis" aria-label="Integrations summary">
-        <div className="integrations-page__kpi-card">
-          <span className="integrations-page__kpi-label">Supported Providers</span>
-          <span className="integrations-page__kpi-value">{providers.length}</span>
+      <section className="ui-stat-strip" aria-label="Integrations summary">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Supported Providers</span>
+          <span className="ui-stat-value">{providers.length}</span>
         </div>
-        <div className="integrations-page__kpi-card">
-          <span className="integrations-page__kpi-label">Total Accounts</span>
-          <span className="integrations-page__kpi-value">{overview?.total_connections ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Total Accounts</span>
+          <span className="ui-stat-value">{overview?.total_connections ?? 0}</span>
         </div>
-        <div className="integrations-page__kpi-card">
-          <span className="integrations-page__kpi-label">Connected</span>
-          <span className="integrations-page__kpi-value">{overview?.connected_accounts ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Connected</span>
+          <span className="ui-stat-value">{overview?.connected_accounts ?? 0}</span>
         </div>
-        <div className="integrations-page__kpi-card">
-          <span className="integrations-page__kpi-label">Healthy Probes</span>
-          <span className="integrations-page__kpi-value">{healthyResultsCount}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Healthy Probes</span>
+          <span className="ui-stat-value">{healthyResultsCount}</span>
         </div>
       </section>
 

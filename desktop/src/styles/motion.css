@@ -1,0 +1,124 @@
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-dropdown-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-toast-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-skeleton-shimmer {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes ui-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.motion-route {
+  animation: ui-page-enter var(--duration-page) var(--ease-smooth) both;
+}
+
+.motion-panel {
+  animation: ui-fade-in var(--duration-panel) var(--ease-smooth) both;
+}
+
+.motion-backdrop {
+  animation: ui-fade-in var(--duration-modal) var(--ease-standard) both;
+}
+
+.motion-dialog {
+  animation: ui-dialog-enter var(--duration-modal) var(--ease-smooth) both;
+}
+
+.motion-dropdown {
+  animation: ui-dropdown-enter var(--duration-dropdown) var(--ease-smooth) both;
+}
+
+.motion-toast {
+  animation: ui-toast-enter var(--duration-dropdown) var(--ease-smooth) both;
+}
+
+.motion-interactive {
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--duration-press) var(--ease-standard);
+}
+
+.motion-interactive:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .motion-interactive:not(:disabled):active {
+    transform: none;
+  }
+}

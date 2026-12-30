@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { EmptyState } from '@/components/UI/EmptyState';
 import { ErrorState } from '@/components/UI/ErrorState';
+import { RefreshIcon } from '@/components/UI/Icons';
+import { DashboardSkeleton } from '@/components/UI/Skeleton';
 import type { ActiveRouteId } from '@/constants/app';
 import type { BackendDiagnostics } from '@/hooks/useBackendStatus';
 import { apiClient } from '@/services/api/api-client';
@@ -39,7 +41,7 @@ const ACTIVE_EXECUTION_STATUSES = new Set<ExecutionStatus>([
 
 function formatDuration(startedAt: string | null, completedAt: string | null): string {
   if (!startedAt) {
-    return 'Not started';
+    return '-';
   }
   const start = Date.parse(startedAt);
   if (Number.isNaN(start)) {
@@ -65,6 +67,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
   const [aiConfig, setAiConfig] = useState<AIConfiguration | null>(null);
   const [pendingApprovals, setPendingApprovals] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
@@ -126,6 +129,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
     } else {
       setLastUpdated(new Date().toLocaleTimeString());
     }
+    setHasLoadedOnce(true);
     setIsLoading(false);
   }, []);
 
@@ -182,25 +186,41 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
 
   const recentExecutions = useMemo(() => executions.slice(0, 8), [executions]);
 
+  if (isLoading && !hasLoadedOnce) {
+    return <DashboardSkeleton />;
+  }
+
   return (
     <div className="dashboard-page">
-      <div className="dashboard-page__header-bar">
-        <p className="dashboard-page__subnote">
-          Live operational metrics directly from SQLite, AutomationEngine, APScheduler, AI
-          providers, and OAuth integrations.
-          {lastUpdated ? ` Last synced ${lastUpdated}.` : ''}
-        </p>
-        <button
-          type="button"
-          className="dashboard-page__refresh-btn"
-          disabled={isLoading || diagnostics.isRefreshing}
-          onClick={() => {
-            void diagnostics.refresh();
-            void loadTelemetry();
-          }}
-        >
-          {isLoading ? 'Syncing Telemetry...' : 'Sync Dashboard'}
-        </button>
+      <div className="dashboard-page__topbar">
+        <div className="dashboard-page__sync-meta mono">
+          <span>{lastUpdated ? `Synced ${lastUpdated}` : 'Telemetry pending'}</span>
+          {systemStatus && <span>· Up {systemStatus.uptime_seconds.toFixed(0)}s</span>}
+        </div>
+
+        <div className="dashboard-page__topbar-actions">
+          {pendingApprovals > 0 && (
+            <button
+              type="button"
+              className="ui-btn ui-btn--danger"
+              onClick={() => onNavigate('approvals')}
+            >
+              Review {pendingApprovals} Pending Approval{pendingApprovals === 1 ? '' : 's'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ui-btn"
+            disabled={isLoading || diagnostics.isRefreshing}
+            onClick={() => {
+              void diagnostics.refresh();
+              void loadTelemetry();
+            }}
+          >
+            <RefreshIcon />
+            <span>{isLoading ? 'Syncing...' : 'Sync Dashboard'}</span>
+          </button>
+        </div>
       </div>
 
       {loadError && (
@@ -215,134 +235,80 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
         />
       )}
 
-      <section className="dashboard-page__kpi-grid" aria-label="Overview statistics">
-        <article className="dashboard-page__kpi-card">
-          <span className="dashboard-page__kpi-label">Total Automations</span>
-          <strong className="dashboard-page__kpi-value mono">{totalAutomationsCount}</strong>
-          <span className="dashboard-page__kpi-meta">
-            {analytics?.total_reusable_workflows ?? 0} reusable workflow templates
+      <section className="ui-stat-strip" aria-label="Overview statistics">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Total Automations</span>
+          <strong className="ui-stat-value">{totalAutomationsCount}</strong>
+          <span className="ui-stat-meta">
+            {analytics?.total_reusable_workflows ?? 0} reusable templates
           </span>
-        </article>
+        </div>
 
-        <article className="dashboard-page__kpi-card">
-          <span className="dashboard-page__kpi-label">Active Automations</span>
-          <strong className="dashboard-page__kpi-value mono">{activeExecutionsCount}</strong>
-          <span className="dashboard-page__kpi-meta">
-            Running, queued, paused, or awaiting approval
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Active Automations</span>
+          <strong className="ui-stat-value">{activeExecutionsCount}</strong>
+          <span className="ui-stat-meta">Running or waiting</span>
+        </div>
+
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Completed Executions</span>
+          <strong className="ui-stat-value">{completedExecutionsCount}</strong>
+          <span className="ui-stat-meta">
+            Rate {analytics ? `${(analytics.overall_success_rate * 100).toFixed(0)}%` : '-'}
           </span>
-        </article>
+        </div>
 
-        <article className="dashboard-page__kpi-card">
-          <span className="dashboard-page__kpi-label">Completed Executions</span>
-          <strong className="dashboard-page__kpi-value mono">{completedExecutionsCount}</strong>
-          <span className="dashboard-page__kpi-meta">
-            Success rate{' '}
-            {analytics ? `${(analytics.overall_success_rate * 100).toFixed(0)}%` : '-'}
+        <div className={`ui-stat-cell ${failedExecutionsCount > 0 ? 'ui-stat-cell--alert' : ''}`}>
+          <span className="ui-stat-label">Failed Executions</span>
+          <strong className="ui-stat-value">{failedExecutionsCount}</strong>
+          <span className="ui-stat-meta">
+            {analytics?.partially_completed_executions ?? 0} partial
           </span>
-        </article>
+        </div>
 
-        <article
-          className={`dashboard-page__kpi-card ${
-            failedExecutionsCount > 0 ? 'dashboard-page__kpi-card--alert' : ''
-          }`}
-        >
-          <span className="dashboard-page__kpi-label">Failed Executions</span>
-          <strong className="dashboard-page__kpi-value mono">{failedExecutionsCount}</strong>
-          <span className="dashboard-page__kpi-meta">
-            {analytics?.partially_completed_executions ?? 0} partial completions
-          </span>
-        </article>
-
-        <article className="dashboard-page__kpi-card">
-          <span className="dashboard-page__kpi-label">Scheduled Workflows</span>
-          <strong className="dashboard-page__kpi-value mono">
-            {schedules?.summary.active_schedules ?? 0}
-          </strong>
-          <span className="dashboard-page__kpi-meta">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Scheduled Workflows</span>
+          <strong className="ui-stat-value">{schedules?.summary.active_schedules ?? 0}</strong>
+          <span className="ui-stat-meta">
             {schedules?.summary.total_schedules ?? 0} total ·{' '}
             {schedules?.summary.paused_schedules ?? 0} paused
           </span>
-        </article>
-
-        <article className="dashboard-page__kpi-card">
-          <span className="dashboard-page__kpi-label">Connected Integrations</span>
-          <strong className="dashboard-page__kpi-value mono">
-            {integrations?.connected_accounts ?? 0}
-          </strong>
-          <span className="dashboard-page__kpi-meta">
-            {integrations?.total_connections ?? 0} total OAuth connections
-          </span>
-        </article>
-      </section>
-
-      <section className="dashboard-page__panel" aria-label="Quick actions">
-        <div className="dashboard-page__panel-head">
-          <h2>Quick Actions</h2>
-          {pendingApprovals > 0 && (
-            <button
-              type="button"
-              className="dashboard-page__refresh-btn"
-              onClick={() => onNavigate('approvals')}
-            >
-              Review {pendingApprovals} Pending Approval{pendingApprovals === 1 ? '' : 's'}
-            </button>
-          )}
         </div>
 
-        <div className="dashboard-page__actions-grid">
-          <button
-            type="button"
-            className="dashboard-page__action-btn"
-            onClick={() => onNavigate('automations')}
-          >
-            <span className="dashboard-page__action-title">Start Automation</span>
-            <span className="dashboard-page__action-desc">
-              Launch Windows apps, inspect files, or manage active runs
-            </span>
-          </button>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Connected Integrations</span>
+          <strong className="ui-stat-value">{integrations?.connected_accounts ?? 0}</strong>
+          <span className="ui-stat-meta">
+            {integrations?.total_connections ?? 0} OAuth configured
+          </span>
+        </div>
+      </section>
 
+      <section className="dashboard-page__quick-bar" aria-label="Quick actions">
+        <span className="dashboard-page__quick-title">Quick Launch</span>
+        <div className="dashboard-page__quick-actions">
           <button
             type="button"
-            className="dashboard-page__action-btn"
+            className="ui-btn ui-btn--primary"
             onClick={() => onNavigate('assistant')}
           >
-            <span className="dashboard-page__action-title">Open AI Assistant</span>
-            <span className="dashboard-page__action-desc">
-              Generate, review, and approve structured multi-step plans
-            </span>
+            Open AI Assistant
           </button>
-
+          <button type="button" className="ui-btn" onClick={() => onNavigate('automations')}>
+            Start Automation
+          </button>
           <button
             type="button"
-            className="dashboard-page__action-btn"
+            className="ui-btn"
             onClick={() => onNavigate('workflow-intelligence')}
           >
-            <span className="dashboard-page__action-title">Create Workflow</span>
-            <span className="dashboard-page__action-desc">
-              Save reusable templates from verified patterns &amp; analytics
-            </span>
+            Create Workflow
           </button>
-
-          <button
-            type="button"
-            className="dashboard-page__action-btn"
-            onClick={() => onNavigate('scheduler')}
-          >
-            <span className="dashboard-page__action-title">View Scheduler</span>
-            <span className="dashboard-page__action-desc">
-              Manage recurring cron, interval, and one-time automations
-            </span>
+          <button type="button" className="ui-btn" onClick={() => onNavigate('scheduler')}>
+            View Scheduler
           </button>
-
-          <button
-            type="button"
-            className="dashboard-page__action-btn"
-            onClick={() => onNavigate('integrations')}
-          >
-            <span className="dashboard-page__action-title">Manage Integrations</span>
-            <span className="dashboard-page__action-desc">
-              Connect and interact with Gmail, Calendar, and GitHub
-            </span>
+          <button type="button" className="ui-btn" onClick={() => onNavigate('integrations')}>
+            Manage Integrations
           </button>
         </div>
       </section>
@@ -351,62 +317,69 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
         <section className="dashboard-page__panel" aria-label="Recent activity">
           <div className="dashboard-page__panel-head">
             <h2>Recent Activity</h2>
-            <button
-              type="button"
-              className="dashboard-page__refresh-btn"
-              onClick={() => onNavigate('history')}
-            >
-              Open Full History
+            <button type="button" className="ui-btn" onClick={() => onNavigate('history')}>
+              Full History
             </button>
           </div>
 
           {recentExecutions.length === 0 ? (
             <EmptyState
-              title="No Automation Executions Recorded"
-              description="Ask the AI Assistant to build an automation plan or run a scheduled workflow to see live execution history here."
+              title="No Executions Recorded"
+              description="Submit a task in AI Assistant or trigger a scheduled workflow to track run history."
               actionLabel="Open AI Assistant"
               onAction={() => onNavigate('assistant')}
             />
           ) : (
-            <div className="dashboard-page__activity-list">
-              {recentExecutions.map((exec) => {
-                const isFailure = exec.status === 'FAILED' || exec.status === 'BLOCKED';
-                return (
-                  <article key={exec.id} className="dashboard-page__activity-row">
-                    <div className="dashboard-page__activity-top">
-                      <span className="mono">Execution {exec.id.slice(0, 8)}</span>
-                      <span
-                        className={`dashboard-page__status-pill mono ${
-                          isFailure ? 'dashboard-page__status-pill--critical' : ''
-                        }`}
-                      >
-                        {exec.status}
-                      </span>
-                    </div>
-                    <div className="dashboard-page__activity-meta mono">
-                      <span>
-                        Steps: {exec.completed_steps}/{exec.total_steps}
-                      </span>
-                      <span>Duration: {formatDuration(exec.started_at, exec.completed_at)}</span>
-                      <span>{new Date(exec.created_at).toLocaleString()}</span>
-                    </div>
-                    <div className="dashboard-page__activity-top">
-                      <span className="dashboard-page__kpi-meta">
-                        {exec.error_message ||
-                          exec.latest_event ||
-                          (exec.dry_run ? 'Dry-run simulation' : 'Standard authorized run')}
-                      </span>
-                      <button
-                        type="button"
-                        className="dashboard-page__refresh-btn"
-                        onClick={() => onNavigate('history')}
-                      >
-                        Inspect
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+            <div className="ui-table-wrap">
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th>Run</th>
+                    <th>Status</th>
+                    <th>Steps</th>
+                    <th>Duration</th>
+                    <th>Timestamp</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentExecutions.map((exec) => {
+                    const isFailure = exec.status === 'FAILED' || exec.status === 'BLOCKED';
+                    return (
+                      <tr key={exec.id}>
+                        <td className="mono">{exec.id.slice(0, 8)}</td>
+                        <td>
+                          <span
+                            className={`dashboard-page__status-pill mono ${
+                              isFailure ? 'dashboard-page__status-pill--critical' : ''
+                            }`}
+                          >
+                            {exec.status}
+                          </span>
+                        </td>
+                        <td className="mono">
+                          {exec.completed_steps}/{exec.total_steps}
+                        </td>
+                        <td className="mono">
+                          {formatDuration(exec.started_at, exec.completed_at)}
+                        </td>
+                        <td className="mono dashboard-page__cell-detail">
+                          {new Date(exec.created_at).toLocaleString()}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost"
+                            onClick={() => onNavigate('history')}
+                          >
+                            Inspect
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
@@ -414,11 +387,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
         <section className="dashboard-page__panel" aria-label="System health">
           <div className="dashboard-page__panel-head">
             <h2>System Health</h2>
-            <button
-              type="button"
-              className="dashboard-page__refresh-btn"
-              onClick={() => onNavigate('settings')}
-            >
+            <button type="button" className="ui-btn" onClick={() => onNavigate('settings')}>
               Configure
             </button>
           </div>
@@ -428,7 +397,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
               <div>
                 <div className="dashboard-page__health-title">Backend API</div>
                 <div className="dashboard-page__health-detail mono">
-                  {health ? `v${health.version} · ${health.environment}` : 'Awaiting health check'}
+                  {health ? `v${health.version} · ${health.environment}` : 'Checking'}
                 </div>
               </div>
               <span
@@ -448,7 +417,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
                 <div className="dashboard-page__health-detail mono">
                   {aiConfig
                     ? `${aiConfig.selected_provider_id} · ${
-                        aiConfig.selected_model_id ?? 'no model selected'
+                        aiConfig.selected_model_id ?? 'unselected'
                       }`
                     : 'Not loaded'}
                 </div>
@@ -471,7 +440,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
                 <div className="dashboard-page__health-detail mono">
                   {systemStatus
                     ? `${systemStatus.database_dialect} · ${
-                        systemStatus.database_connected ? 'read/write ready' : 'disconnected'
+                        systemStatus.database_connected ? 'ready' : 'disconnected'
                       }`
                     : health?.database ?? 'Unknown'}
                 </div>
@@ -493,7 +462,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
                 <div className="dashboard-page__health-detail mono">
                   {schedules
                     ? `${schedules.summary.active_schedules} active · ${schedules.summary.failed_schedules} failed`
-                    : 'Scheduler telemetry unavailable'}
+                    : 'Unavailable'}
                 </div>
               </div>
               <span
@@ -513,7 +482,7 @@ export function Dashboard({ diagnostics, onNavigate }: DashboardProps) {
                 <div className="dashboard-page__health-detail mono">
                   {integrations
                     ? `${integrations.connected_accounts} connected · ${unhealthyIntegrations.length} issues`
-                    : 'Integration status unavailable'}
+                    : 'Unavailable'}
                 </div>
               </div>
               <span

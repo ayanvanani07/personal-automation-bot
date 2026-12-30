@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { ApprovalDialog } from '@/components/ApprovalDialog/ApprovalDialog';
 import { EmptyState } from '@/components/UI/EmptyState';
 import { ErrorState } from '@/components/UI/ErrorState';
+import { RefreshIcon } from '@/components/UI/Icons';
+import { TableSkeleton } from '@/components/UI/Skeleton';
 import { useApprovals } from '@/features/approvals/useApprovals';
 import type { ApprovalItem, ApprovalStatus } from '@/types/api';
 
@@ -23,19 +25,21 @@ export function Approvals() {
   const { approvals, pendingCount, logs, isLoading, loadError, isMutating, refresh, approve, reject } =
     useApprovals(filter);
 
+  if (isLoading && approvals.length === 0) {
+    return <TableSkeleton rows={6} />;
+  }
+
   return (
     <div className="approvals-page">
       <div className="approvals-page__toolbar">
-        <div className="approvals-page__tabs" role="tablist" aria-label="Approval status filter">
+        <div className="ui-tabs" role="tablist" aria-label="Approval status filter">
           {FILTER_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
               role="tab"
               aria-selected={filter === tab.id}
-              className={`approvals-page__tab ${
-                filter === tab.id ? 'approvals-page__tab--active' : ''
-              }`}
+              className={`ui-tab ${filter === tab.id ? 'ui-tab--active' : ''}`}
               onClick={() => setFilter(tab.id)}
             >
               {tab.label}
@@ -46,11 +50,12 @@ export function Approvals() {
 
         <button
           type="button"
-          className="approvals-page__inspect-btn"
+          className="ui-btn"
           disabled={isLoading}
           onClick={() => void refresh()}
         >
-          {isLoading ? 'Refreshing...' : 'Refresh Queue'}
+          <RefreshIcon />
+          <span>{isLoading ? 'Refreshing...' : 'Refresh Queue'}</span>
         </button>
       </div>
 
@@ -65,56 +70,69 @@ export function Approvals() {
 
       {approvals.length === 0 ? (
         <EmptyState
-          title={isLoading ? 'Loading Approvals...' : `No ${filter} approvals`}
+          title={`No ${filter} approvals`}
           description="High-risk tool actions require explicit single-use approval snapshots before PolicyEngine issues ExecutionAuthorization."
         />
       ) : (
-        <div className="approvals-page__list">
-          {approvals.map((item) => {
-            const isExpired =
-              item.status === 'expired' ||
-              (Boolean(item.expires_at) && Date.parse(item.expires_at!) <= Date.now());
-            const isCriticalBadge =
-              item.status === 'rejected' || item.status === 'expired' || isExpired;
+        <div className="ui-table-wrap">
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Status</th>
+                <th>Target</th>
+                <th>Task</th>
+                <th>Requested</th>
+                <th>Expires</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {approvals.map((item) => {
+                const isExpired =
+                  item.status === 'expired' ||
+                  (Boolean(item.expires_at) && Date.parse(item.expires_at!) <= Date.now());
+                const isCriticalBadge =
+                  item.status === 'rejected' || item.status === 'expired' || isExpired;
 
-            return (
-              <article key={item.id} className="approvals-page__card">
-                <div className="approvals-page__card-main">
-                  <div className="approvals-page__card-top">
-                    <span className="approvals-page__action mono">{item.action_type}</span>
-                    <span
-                      className={`approvals-page__status mono ${
-                        isCriticalBadge ? 'approvals-page__status--critical' : ''
-                      }`}
-                    >
-                      {isExpired && item.status === 'pending'
-                        ? 'EXPIRED'
-                        : item.status.toUpperCase()}
-                    </span>
-                    {item.consumed_at && (
-                      <span className="approvals-page__status mono">CONSUMED</span>
-                    )}
-                  </div>
-                  <p className="approvals-page__target mono">{item.target}</p>
-                  <span className="approvals-page__timestamp mono">
-                    Task {item.task_id.slice(0, 8)} · Requested{' '}
-                    {new Date(item.requested_at).toLocaleString()}
-                    {item.expires_at
-                      ? ` · Expires ${new Date(item.expires_at).toLocaleString()}`
-                      : ''}
-                    {item.rejection_reason ? ` · Reason: ${item.rejection_reason}` : ''}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="approvals-page__inspect-btn"
-                  onClick={() => setSelectedApproval(item)}
-                >
-                  {item.status === 'pending' && !isExpired ? 'Review & Decide' : 'View Details'}
-                </button>
-              </article>
-            );
-          })}
+                return (
+                  <tr key={item.id}>
+                    <td className="mono">{item.action_type}</td>
+                    <td>
+                      <span
+                        className={`approvals-page__status mono ${
+                          isCriticalBadge ? 'approvals-page__status--critical' : ''
+                        }`}
+                      >
+                        {isExpired && item.status === 'pending'
+                          ? 'EXPIRED'
+                          : item.status.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="mono approvals-page__target" title={item.target}>
+                      {item.target}
+                    </td>
+                    <td className="mono">{item.task_id.slice(0, 8)}</td>
+                    <td className="mono">{new Date(item.requested_at).toLocaleString()}</td>
+                    <td className="mono">
+                      {item.expires_at ? new Date(item.expires_at).toLocaleString() : '-'}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`ui-btn ${
+                          item.status === 'pending' && !isExpired ? 'ui-btn--primary' : ''
+                        }`}
+                        onClick={() => setSelectedApproval(item)}
+                      >
+                        {item.status === 'pending' && !isExpired ? 'Review & Decide' : 'View Details'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -126,17 +144,26 @@ export function Approvals() {
         {logs.length === 0 ? (
           <p className="approvals-page__audit-empty">No audit events recorded yet.</p>
         ) : (
-          <ul className="approvals-page__log-list">
-            {logs.map((entry) => (
-              <li key={entry.id} className="approvals-page__log-item">
-                <span className="approvals-page__log-type mono">{entry.event_type}</span>
-                <span className="approvals-page__log-msg">{entry.message}</span>
-                <span className="approvals-page__log-time mono">
-                  {new Date(entry.created_at).toLocaleTimeString()}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="ui-table-wrap">
+            <table className="ui-table">
+              <thead>
+                <tr>
+                  <th>Event Type</th>
+                  <th>Message</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="mono">{entry.event_type}</td>
+                    <td>{entry.message}</td>
+                    <td className="mono">{new Date(entry.created_at).toLocaleTimeString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 

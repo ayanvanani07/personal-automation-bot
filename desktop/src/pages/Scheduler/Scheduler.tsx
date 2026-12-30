@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApprovalDialog } from '@/components/ApprovalDialog/ApprovalDialog';
 import { EditScheduleModal } from '@/features/scheduler/EditScheduleModal';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -473,39 +473,39 @@ export function Scheduler() {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading scheduler workspace..." />;
+    return <PageSkeleton />;
   }
 
   return (
     <div className="scheduler-page">
-      <section className="scheduler-page__kpis" aria-label="Scheduler summary counts">
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Total</span>
-          <span className="scheduler-page__kpi-value">{summary.total_schedules}</span>
+      <section className="ui-stat-strip" aria-label="Scheduler summary counts">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Total</span>
+          <span className="ui-stat-value">{summary.total_schedules}</span>
         </div>
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Active</span>
-          <span className="scheduler-page__kpi-value">{summary.active_schedules}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Active</span>
+          <span className="ui-stat-value">{summary.active_schedules}</span>
         </div>
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Paused</span>
-          <span className="scheduler-page__kpi-value">{summary.paused_schedules}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Paused</span>
+          <span className="ui-stat-value">{summary.paused_schedules}</span>
         </div>
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Disabled</span>
-          <span className="scheduler-page__kpi-value">{summary.disabled_schedules}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Disabled</span>
+          <span className="ui-stat-value">{summary.disabled_schedules}</span>
         </div>
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Cancelled</span>
-          <span className="scheduler-page__kpi-value">{summary.cancelled_schedules}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Cancelled</span>
+          <span className="ui-stat-value">{summary.cancelled_schedules}</span>
         </div>
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Completed</span>
-          <span className="scheduler-page__kpi-value">{summary.completed_schedules}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Completed</span>
+          <span className="ui-stat-value">{summary.completed_schedules}</span>
         </div>
-        <div className="scheduler-page__kpi-card">
-          <span className="scheduler-page__kpi-label">Failed</span>
-          <span className="scheduler-page__kpi-value">{summary.failed_schedules}</span>
+        <div className={`ui-stat-cell ${summary.failed_schedules > 0 ? 'ui-stat-cell--alert' : ''}`}>
+          <span className="ui-stat-label">Failed</span>
+          <span className="ui-stat-value">{summary.failed_schedules}</span>
         </div>
       </section>
 

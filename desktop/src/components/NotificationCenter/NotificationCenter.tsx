@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 
+import { CloseIcon } from '@/components/UI/Icons';
 import type { ActiveRouteId } from '@/constants/app';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { useNotifications } from '@/hooks/useNotifications';
 import type { AppNotificationCategory } from '@/types/api';
 
@@ -32,19 +34,8 @@ export function NotificationCenter({ open, onClose, onNavigate }: NotificationCe
     clearNotifications,
   } = useNotifications();
   const [category, setCategory] = useState<AppNotificationCategory | 'all'>('all');
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useDialogA11y(open, panelRef, onClose);
 
   if (!open) {
     return null;
@@ -57,7 +48,9 @@ export function NotificationCenter({ open, onClose, onNavigate }: NotificationCe
 
   return (
     <section
-      className="notif-center"
+      ref={panelRef}
+      tabIndex={-1}
+      className="notif-center motion-dropdown"
       role="dialog"
       aria-label="Notification Center"
     >
@@ -81,7 +74,7 @@ export function NotificationCenter({ open, onClose, onNavigate }: NotificationCe
             Clear
           </button>
           <button type="button" className="ui-btn" onClick={onClose} aria-label="Close notifications">
-            ×
+            <CloseIcon />
           </button>
         </div>
       </header>

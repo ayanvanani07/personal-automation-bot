@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -318,35 +318,35 @@ export function Memory() {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading Memory System & settings..." />;
+    return <PageSkeleton split />;
   }
 
   return (
     <div className="memory-page">
-      <section className="memory-page__kpis" aria-label="Memory overview">
-        <div className="memory-page__kpi-card">
-          <span className="memory-page__kpi-label">Total Memories</span>
-          <span className="memory-page__kpi-value">{stats?.total_memories ?? 0}</span>
+      <section className="ui-stat-strip" aria-label="Memory overview">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Total Memories</span>
+          <span className="ui-stat-value">{stats?.total_memories ?? 0}</span>
         </div>
-        <div className="memory-page__kpi-card">
-          <span className="memory-page__kpi-label">User Preferences</span>
-          <span className="memory-page__kpi-value">{stats?.user_preferences_count ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">User Preferences</span>
+          <span className="ui-stat-value">{stats?.user_preferences_count ?? 0}</span>
         </div>
-        <div className="memory-page__kpi-card">
-          <span className="memory-page__kpi-label">Project Memories</span>
-          <span className="memory-page__kpi-value">{stats?.project_memories_count ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Project Memories</span>
+          <span className="ui-stat-value">{stats?.project_memories_count ?? 0}</span>
         </div>
-        <div className="memory-page__kpi-card">
-          <span className="memory-page__kpi-label">Workflow Memories</span>
-          <span className="memory-page__kpi-value">{stats?.workflow_memories_count ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Workflow Memories</span>
+          <span className="ui-stat-value">{stats?.workflow_memories_count ?? 0}</span>
         </div>
-        <div className="memory-page__kpi-card">
-          <span className="memory-page__kpi-label">Temporary Context</span>
-          <span className="memory-page__kpi-value">{stats?.temporary_memories ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Temporary Context</span>
+          <span className="ui-stat-value">{stats?.temporary_memories ?? 0}</span>
         </div>
-        <div className="memory-page__kpi-card">
-          <span className="memory-page__kpi-label">Pending Approval</span>
-          <span className="memory-page__kpi-value">{stats?.pending_approval_memories ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Pending Approval</span>
+          <span className="ui-stat-value">{stats?.pending_approval_memories ?? 0}</span>
         </div>
       </section>
 

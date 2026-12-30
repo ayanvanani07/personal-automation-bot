@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
+
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 
 import './ConfirmDialog.css';
 
@@ -25,27 +27,27 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting) {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, isSubmitting, onCancel]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(open, panelRef, onCancel, !isSubmitting);
 
   if (!open) {
     return null;
   }
 
   return (
-    <div className="confirm-dialog__backdrop" role="presentation" onClick={onCancel}>
+    <div
+      className="confirm-dialog__backdrop motion-backdrop"
+      role="presentation"
+      onClick={() => {
+        if (!isSubmitting) {
+          onCancel();
+        }
+      }}
+    >
       <div
-        className="confirm-dialog__panel"
+        ref={panelRef}
+        tabIndex={-1}
+        className="confirm-dialog__panel motion-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"

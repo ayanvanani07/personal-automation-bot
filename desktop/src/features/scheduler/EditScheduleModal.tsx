@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { CloseIcon } from '@/components/UI/Icons';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -36,6 +38,8 @@ export function EditScheduleModal({ schedule, onClose, onSaved }: EditScheduleMo
   const [preview, setPreview] = useState<ScheduleValidateResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(schedule !== null, panelRef, onClose, !isSaving);
 
   useEffect(() => {
     if (!schedule) return;
@@ -132,16 +136,32 @@ export function EditScheduleModal({ schedule, onClose, onSaved }: EditScheduleMo
 
   return (
     <div
-      className="edit-schedule-modal__backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-schedule-title"
+      className="edit-schedule-modal__backdrop motion-backdrop"
+      role="presentation"
+      onClick={() => {
+        if (!isSaving) {
+          onClose();
+        }
+      }}
     >
-      <div className="edit-schedule-modal__panel">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="edit-schedule-modal__panel motion-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-schedule-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="edit-schedule-modal__header">
           <h2 id="edit-schedule-title">Edit Schedule: {schedule.name}</h2>
-          <button type="button" className="edit-schedule-modal__btn" onClick={onClose}>
-            Close
+          <button
+            type="button"
+            className="edit-schedule-modal__btn"
+            aria-label="Close edit schedule dialog"
+            onClick={onClose}
+          >
+            <CloseIcon />
           </button>
         </div>
 

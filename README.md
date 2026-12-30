@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 12 (Complete UI Functionality & Desktop Experience Complete)**
-> Phase 12 completes the full **Electron + React 18 Desktop Control Center** across all 12 active monochrome workspaces (`Dashboard`, `Assistant`, `Desktop & Files`, `Browser`, `Scheduler`, `Integrations`, `Memory`, `Intelligence`, `Approvals`, `Tools`, `History`, `Settings`), adding a `Ctrl+K` Global Command Palette, `/ws`-fed `Ctrl+Shift+N` Notification Center with optional native desktop alerts, Markdown + code-copy & stop/regenerate controls in Assistant, interactive Gmail/Calendar/GitHub consoles, schedule editing, terminal history management (`POST /api/v1/conversations/{id}/clear`, `DELETE /api/v1/conversations/{id}`, `DELETE /api/v1/executions/{id}`), hardened Electron IPC origin validation, and automated Playwright Chromium E2E UI tests.
+> **Current Status — Phase 12.5 (Premium UI/UX Refinement & Motion Design Complete)**
+> Phase 12.5 refines the **Electron + React 18 Desktop Control Center** with centralized GPU-friendly motion tokens ([motion.css](desktop/src/styles/motion.css)), smooth 236px ↔ 60px collapsible monochrome icon rail, route transitions (`PageTransition`), focus-trapped accessible dialogs (`useDialogA11y`), layout-matched Skeleton loaders (`Skeleton.tsx`), unified segmented `.ui-stat-strip` & tabular data views across heavy workspaces, smart non-jumping Assistant scroll ergonomics, responsive scaling verified from `1280×720` to `2560×1440`, and `@media (prefers-reduced-motion: reduce)` support on top of all Phase 1–12 capabilities.
 
 ---
 
@@ -107,6 +107,7 @@ To stop background dev processes cleanly:
 - [External Integrations Guide](docs/INTEGRATIONS_GUIDE.md)
 - [Memory & Workflow Intelligence Guide](docs/MEMORY_AND_WORKFLOW_INTELLIGENCE_GUIDE.md)
 - [Phase 12 UI Functionality Guide](docs/PHASE12_UI_FUNCTIONALITY_GUIDE.md)
+- [Phase 12.5 UI/UX Refinement Guide](docs/PHASE12_5_UI_UX_REFINEMENT_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

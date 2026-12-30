@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { EmptyState } from '@/components/UI/EmptyState';
 import { ErrorState } from '@/components/UI/ErrorState';
 import { SearchBar } from '@/components/UI/SearchBar';
+import { DetailPanelSkeleton, TableSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -325,46 +326,70 @@ export function AutomationRunsPanel() {
         />
       )}
 
-      {filteredExecutions.length === 0 ? (
+      {isLoading && executions.length === 0 ? (
+        <div className="runs-panel__split">
+          <TableSkeleton rows={5} />
+          <DetailPanelSkeleton />
+        </div>
+      ) : filteredExecutions.length === 0 ? (
         <EmptyState
           title="No Matching Automation Executions"
           description="Use AI Assistant, Scheduler, or saved workflow templates above to start a validated execution."
         />
       ) : (
         <div className="runs-panel__split">
-          <div className="runs-panel__list">
-            {filteredExecutions.map((item) => {
-              const selected = item.id === detail?.id;
-              const isFailure = item.status === 'FAILED' || item.status === 'BLOCKED';
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`runs-panel__card ${selected ? 'runs-panel__card--selected' : ''}`}
-                  onClick={() => setSelectedId(item.id)}
-                >
-                  <div className="runs-panel__row-top">
-                    <span className="mono">Run {item.id.slice(0, 8)}</span>
-                    <span
-                      className={`runs-panel__badge mono ${
-                        isFailure ? 'runs-panel__badge--critical' : ''
+          <div className="ui-table-wrap">
+            <table className="ui-table">
+              <thead>
+                <tr>
+                  <th>Run</th>
+                  <th>Status</th>
+                  <th>Steps</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredExecutions.map((item) => {
+                  const selected = item.id === detail?.id;
+                  const isFailure = item.status === 'FAILED' || item.status === 'BLOCKED';
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`ui-table__row--clickable ${
+                        selected ? 'ui-table__row--selected' : ''
                       }`}
+                      onClick={() => setSelectedId(item.id)}
                     >
-                      {item.status}
-                    </span>
-                  </div>
-                  <div className="runs-panel__meta mono">
-                    <span>
-                      Steps: {item.completed_steps}/{item.total_steps}
-                    </span>
-                    <span>{new Date(item.created_at).toLocaleString()}</span>
-                  </div>
-                  {item.error_message && (
-                    <span className="automations-page__hint">{item.error_message}</span>
-                  )}
-                </button>
-              );
-            })}
+                      <td className="mono">
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn--ghost mono"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedId(item.id);
+                          }}
+                        >
+                          {item.id.slice(0, 8)}
+                        </button>
+                      </td>
+                      <td>
+                        <span
+                          className={`runs-panel__badge mono ${
+                            isFailure ? 'runs-panel__badge--critical' : ''
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                      <td className="mono">
+                        {item.completed_steps}/{item.total_steps}
+                      </td>
+                      <td className="mono">{new Date(item.created_at).toLocaleString()}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           <div className="runs-panel__detail">

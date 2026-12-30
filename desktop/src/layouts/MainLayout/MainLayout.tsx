@@ -63,6 +63,7 @@ export function MainLayout({
           connectionState={connectionState}
           isElectronRuntime={isElectronRuntime}
           isRefreshing={isRefreshing}
+          sidebarCollapsed={sidebarCollapsed}
           unreadNotifications={unreadNotifications}
           notificationsOpen={notificationsOpen}
           onToggleNotifications={onToggleNotifications}
@@ -72,7 +73,7 @@ export function MainLayout({
         />
 
         {connectionState === 'disconnected' && (
-          <div className="main-layout__offline-banner" role="alert">
+          <div className="main-layout__offline-banner motion-dropdown" role="alert">
             <span>
               <strong>Backend Offline:</strong> {offlineMessage || 'Local FastAPI server unreachable.'}
             </span>
@@ -82,7 +83,9 @@ export function MainLayout({
           </div>
         )}
 
-        <main className="main-layout__content">{children}</main>
+        <main className="main-layout__content">
+          <div className="main-layout__viewport">{children}</div>
+        </main>
       </div>
     </div>
   );

@@ -324,16 +324,14 @@ export function Settings({ diagnostics }: SettingsProps) {
 
   return (
     <div className="settings-page">
-      <div className="settings-page__tabs" role="tablist" aria-label="Settings sections">
+      <div className="ui-tabs" role="tablist" aria-label="Settings sections">
         {SECTION_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             role="tab"
             aria-selected={section === tab.id}
-            className={`settings-page__tab ${
-              section === tab.id ? 'settings-page__tab--active' : ''
-            }`}
+            className={`ui-tab ${section === tab.id ? 'ui-tab--active' : ''}`}
             onClick={() => setSection(tab.id)}
           >
             {tab.label}

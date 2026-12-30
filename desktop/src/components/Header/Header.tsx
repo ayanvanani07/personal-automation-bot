@@ -1,5 +1,8 @@
-import type { ConnectionIndicatorState } from '@/hooks/useBackendStatus';
+import { memo } from 'react';
+
 import { StatusIndicator } from '@/components/StatusIndicator/StatusIndicator';
+import { BellIcon, PanelToggleIcon, RefreshIcon, SearchIcon } from '@/components/UI/Icons';
+import type { ConnectionIndicatorState } from '@/hooks/useBackendStatus';
 
 import './Header.css';
 
@@ -10,6 +13,7 @@ interface HeaderProps {
   connectionState: ConnectionIndicatorState;
   isElectronRuntime: boolean;
   isRefreshing: boolean;
+  sidebarCollapsed: boolean;
   unreadNotifications: number;
   notificationsOpen: boolean;
   onToggleNotifications: () => void;
@@ -18,13 +22,14 @@ interface HeaderProps {
   onRefresh: () => void;
 }
 
-export function Header({
+export const Header = memo(function Header({
   title,
   subtitle,
   sectionLabel,
   connectionState,
   isElectronRuntime,
   isRefreshing,
+  sidebarCollapsed,
   unreadNotifications,
   notificationsOpen,
   onToggleNotifications,
@@ -39,21 +44,19 @@ export function Header({
           type="button"
           className="header__icon-btn"
           aria-label="Toggle navigation sidebar"
-          title="Toggle navigation sidebar"
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={onToggleSidebar}
         >
-          ≡
+          <PanelToggleIcon />
         </button>
-        <div className="header__titles">
+        <div className="header__titles" title={subtitle}>
           <div className="header__breadcrumb mono" aria-label="Workspace breadcrumb">
-            <span>Control Center</span>
-            <span aria-hidden="true">/</span>
             <span>{sectionLabel}</span>
             <span aria-hidden="true">/</span>
             <span className="header__breadcrumb-current">{title}</span>
           </div>
           <h1 className="header__title">{title}</h1>
-          <p className="header__subtitle">{subtitle}</p>
         </div>
       </div>
 
@@ -64,7 +67,8 @@ export function Header({
           aria-label="Open Global Search and Command Palette"
           onClick={onOpenCommandPalette}
         >
-          <span>Search &amp; Commands</span>
+          <SearchIcon />
+          <span>Search</span>
           <kbd className="header__kbd mono">Ctrl+K</kbd>
         </button>
 
@@ -75,6 +79,7 @@ export function Header({
           aria-expanded={notificationsOpen}
           onClick={onToggleNotifications}
         >
+          <BellIcon />
           <span>Alerts</span>
           {unreadNotifications > 0 && (
             <span className="header__notif-count mono">{unreadNotifications}</span>
@@ -82,7 +87,7 @@ export function Header({
         </button>
 
         <span className="header__runtime-pill">
-          {isElectronRuntime ? 'Electron Desktop' : 'Web Runtime'}
+          {isElectronRuntime ? 'Electron' : 'Web'}
         </span>
         <StatusIndicator state={connectionState} />
         <button
@@ -91,9 +96,10 @@ export function Header({
           onClick={onRefresh}
           disabled={isRefreshing}
         >
-          {isRefreshing ? 'Checking...' : 'Refresh'}
+          <RefreshIcon className={isRefreshing ? 'header__refresh-icon--spinning' : undefined} />
+          <span>{isRefreshing ? 'Checking...' : 'Refresh'}</span>
         </button>
       </div>
     </header>
   );
-}
+});

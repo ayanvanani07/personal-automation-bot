@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -259,7 +259,7 @@ export function WorkflowIntelligence() {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading Workflow Intelligence & execution patterns..." />;
+    return <PageSkeleton split />;
   }
 
   const analytics = overview?.analytics;
@@ -267,26 +267,26 @@ export function WorkflowIntelligence() {
 
   return (
     <div className="wi-page">
-      <section className="wi-page__kpis" aria-label="Workflow analytics summary">
-        <div className="wi-page__kpi-card">
-          <span className="wi-page__kpi-label">Detected Patterns</span>
-          <span className="wi-page__kpi-value">{analytics?.total_patterns_detected ?? 0}</span>
+      <section className="ui-stat-strip" aria-label="Workflow analytics summary">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Detected Patterns</span>
+          <span className="ui-stat-value">{analytics?.total_patterns_detected ?? 0}</span>
         </div>
-        <div className="wi-page__kpi-card">
-          <span className="wi-page__kpi-label">Reusable Workflows</span>
-          <span className="wi-page__kpi-value">{analytics?.total_reusable_workflows ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Reusable Workflows</span>
+          <span className="ui-stat-value">{analytics?.total_reusable_workflows ?? 0}</span>
         </div>
-        <div className="wi-page__kpi-card">
-          <span className="wi-page__kpi-label">Completed Runs</span>
-          <span className="wi-page__kpi-value">{analytics?.completed_executions ?? 0}</span>
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Completed Runs</span>
+          <span className="ui-stat-value">{analytics?.completed_executions ?? 0}</span>
         </div>
-        <div className="wi-page__kpi-card">
-          <span className="wi-page__kpi-label">Failed Runs</span>
-          <span className="wi-page__kpi-value">{analytics?.failed_executions ?? 0}</span>
+        <div className={`ui-stat-cell ${(analytics?.failed_executions ?? 0) > 0 ? 'ui-stat-cell--alert' : ''}`}>
+          <span className="ui-stat-label">Failed Runs</span>
+          <span className="ui-stat-value">{analytics?.failed_executions ?? 0}</span>
         </div>
-        <div className="wi-page__kpi-card">
-          <span className="wi-page__kpi-label">Success Rate</span>
-          <span className="wi-page__kpi-value">
+        <div className="ui-stat-cell">
+          <span className="ui-stat-label">Success Rate</span>
+          <span className="ui-stat-value">
             {analytics ? `${Math.round(analytics.overall_success_rate * 100)}%` : '0%'}
           </span>
         </div>

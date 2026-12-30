@@ -1,3 +1,4 @@
+import { CloseIcon } from '@/components/UI/Icons';
 import { useToast } from '@/hooks/useToast';
 
 import './Toast.css';
@@ -14,7 +15,7 @@ export function ToastContainer() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`toast toast--${toast.variant}`}
+          className={`toast motion-toast toast--${toast.variant}`}
           role="status"
         >
           <div className="toast__body">
@@ -27,7 +28,7 @@ export function ToastContainer() {
             onClick={() => dismissToast(toast.id)}
             aria-label="Dismiss notification"
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
       ))}

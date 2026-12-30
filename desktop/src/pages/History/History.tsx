@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
 import { EmptyState } from '@/components/UI/EmptyState';
 import { ErrorState } from '@/components/UI/ErrorState';
 import { Pagination } from '@/components/UI/Pagination';
 import { SearchBar } from '@/components/UI/SearchBar';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -166,7 +166,7 @@ export function History() {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading execution history & audit logs..." />;
+    return <PageSkeleton split />;
   }
 
   const normalizedQuery = searchTerm.trim().toLowerCase();
@@ -252,41 +252,62 @@ export function History() {
                 description="Execute a validated plan from the Assistant or Workflow Intelligence workspaces to inspect runs here."
               />
             ) : (
-              <div className="history-page__list">
-                {visibleExecutions.map((ex) => {
-                  const isBad = ex.status === 'FAILED' || ex.status === 'BLOCKED';
-                  const isGood = ex.status === 'COMPLETED';
-                  return (
-                    <button
-                      key={ex.id}
-                      type="button"
-                      className={`history-page__item ${
-                        selectedDetail?.id === ex.id ? 'history-page__item--selected' : ''
-                      }`}
-                      onClick={() => void inspectExecution(ex.id)}
-                    >
-                      <div className="history-page__item-top">
-                        <span className="mono">{ex.id.slice(0, 12)}...</span>
-                        <span
-                          className={`history-page__badge ${
-                            isBad
-                              ? 'history-page__badge--danger'
-                              : isGood
-                                ? 'history-page__badge--accent'
-                                : ''
+              <div className="ui-table-wrap">
+                <table className="ui-table">
+                  <thead>
+                    <tr>
+                      <th>Execution ID</th>
+                      <th>Status</th>
+                      <th>Steps</th>
+                      <th>Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleExecutions.map((ex) => {
+                      const isBad = ex.status === 'FAILED' || ex.status === 'BLOCKED';
+                      const isGood = ex.status === 'COMPLETED';
+                      return (
+                        <tr
+                          key={ex.id}
+                          className={`ui-table__row--clickable ${
+                            selectedDetail?.id === ex.id ? 'ui-table__row--selected' : ''
                           }`}
+                          onClick={() => void inspectExecution(ex.id)}
                         >
-                          {ex.status}
-                        </span>
-                      </div>
-                      <p className="history-page__hint mono">
-                        Steps: {ex.completed_steps}/{ex.total_steps} · Failed: {ex.failed_steps} ·{' '}
-                        {new Date(ex.created_at).toLocaleString()}
-                      </p>
-                      {ex.error_message && <p className="history-page__hint">{ex.error_message}</p>}
-                    </button>
-                  );
-                })}
+                          <td className="mono">
+                            <button
+                              type="button"
+                              className="ui-btn ui-btn--ghost mono"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void inspectExecution(ex.id);
+                              }}
+                            >
+                              {ex.id.slice(0, 12)}
+                            </button>
+                          </td>
+                          <td>
+                            <span
+                              className={`history-page__badge ${
+                                isBad
+                                  ? 'history-page__badge--danger'
+                                  : isGood
+                                    ? 'history-page__badge--accent'
+                                    : ''
+                              }`}
+                            >
+                              {ex.status}
+                            </span>
+                          </td>
+                          <td className="mono">
+                            {ex.completed_steps}/{ex.total_steps} ({ex.failed_steps} failed)
+                          </td>
+                          <td className="mono">{new Date(ex.created_at).toLocaleString()}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
 

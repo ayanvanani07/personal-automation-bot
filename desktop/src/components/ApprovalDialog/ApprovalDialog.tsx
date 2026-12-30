@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import type { ApprovalItem } from '@/types/api';
 
 import './ApprovalDialog.css';
@@ -46,6 +47,8 @@ export function ApprovalDialog({
   onClose,
 }: ApprovalDialogProps) {
   const [rejectionReason, setRejectionReason] = useState('');
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(approval !== null, panelRef, onClose, !isSubmitting);
 
   useEffect(() => {
     setRejectionReason('');
@@ -63,8 +66,24 @@ export function ApprovalDialog({
   const sensitive = isSensitiveAction(approval.action_type);
 
   return (
-    <div className="approval-dialog__backdrop" role="dialog" aria-modal="true" aria-labelledby="approval-dialog-title">
-      <div className="approval-dialog__panel">
+    <div
+      className="approval-dialog__backdrop motion-backdrop"
+      role="presentation"
+      onClick={() => {
+        if (!isSubmitting) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="approval-dialog__panel motion-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="approval-dialog-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="approval-dialog__header">
           <h2 id="approval-dialog-title">Action Approval Request</h2>
           <span

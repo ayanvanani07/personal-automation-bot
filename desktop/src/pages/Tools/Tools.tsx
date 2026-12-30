@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { EmptyState } from '@/components/UI/EmptyState';
 import { ErrorState } from '@/components/UI/ErrorState';
 import { SearchBar } from '@/components/UI/SearchBar';
+import { PageSkeleton } from '@/components/UI/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
 import { ApiError } from '@/services/api/api-errors';
@@ -20,7 +21,7 @@ import type {
 import './Tools.css';
 
 const SAMPLE_PAYLOADS: Record<string, string> = {
-  system_info: JSON.stringify({ scope: 'summary' }, null, 2),
+  system_info: JSON.stringify({}, null, 2),
   file_list: JSON.stringify({ path: '.' }, null, 2),
   file_read: JSON.stringify({ path: 'README.md', max_lines: 25 }, null, 2),
   file_search: JSON.stringify({ path: '.', query: 'README' }, null, 2),
@@ -67,7 +68,6 @@ export function Tools() {
   const [isApprovalSubmitting, setIsApprovalSubmitting] = useState(false);
 
   const loadTools = useCallback(async () => {
-    setIsLoading(true);
     setLoadError(null);
     try {
       const response = await apiClient.listTools(100, 0);
@@ -98,10 +98,10 @@ export function Tools() {
     });
   }, [loadTools]);
 
-  const categories = useMemo(() => {
-    const present = Array.from(new Set(tools.map((t) => t.category))).sort();
-    return present;
-  }, [tools]);
+  const categories = useMemo(
+    () => Array.from(new Set(tools.map((t) => t.category))).sort(),
+    [tools],
+  );
 
   const filteredTools = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -234,6 +234,10 @@ export function Tools() {
     }
   };
 
+  if (isLoading && tools.length === 0) {
+    return <PageSkeleton split />;
+  }
+
   const needsApprovalNotice = Boolean(
     selectedTool &&
       (selectedTool.requires_approval_by_default ||
@@ -278,23 +282,19 @@ export function Tools() {
         </div>
       </div>
 
-      <div className="tools-page__cat-tabs" role="tablist" aria-label="Tool categories">
+      <div className="ui-tabs tools-page__cat-tabs" role="tablist" aria-label="Tool categories">
         <button
           type="button"
-          className={`tools-page__cat-tab ${
-            categoryFilter === 'all' ? 'tools-page__cat-tab--active' : ''
-          }`}
+          className={`ui-tab ${categoryFilter === 'all' ? 'ui-tab--active' : ''}`}
           onClick={() => setCategoryFilter('all')}
         >
-          All Categories ({tools.length})
+          All ({tools.length})
         </button>
         {categories.map((cat) => (
           <button
             key={cat}
             type="button"
-            className={`tools-page__cat-tab ${
-              categoryFilter === cat ? 'tools-page__cat-tab--active' : ''
-            }`}
+            className={`ui-tab ${categoryFilter === cat ? 'ui-tab--active' : ''}`}
             onClick={() => setCategoryFilter(cat)}
           >
             {cat.replace(/_/g, ' ')}
@@ -312,15 +312,11 @@ export function Tools() {
       )}
 
       <div className="tools-page__split">
-        <section className="tools-page__list" aria-label="Registered tools">
+        <section className="tools-page__table-panel" aria-label="Registered tools">
           {filteredTools.length === 0 ? (
             <EmptyState
-              title={isLoading ? 'Loading Tools...' : 'No Matching Registered Tools'}
-              description={
-                isLoading
-                  ? 'Retrieving tool schemas from ToolRegistry.'
-                  : 'Adjust your search query or category filter to inspect registered capabilities.'
-              }
+              title="No Matching Registered Tools"
+              description="Adjust your search query or category filter to inspect registered capabilities."
               actionLabel={searchQuery || categoryFilter !== 'all' ? 'Reset Filters' : undefined}
               onAction={() => {
                 setSearchQuery('');
@@ -330,53 +326,79 @@ export function Tools() {
               }}
             />
           ) : (
-            filteredTools.map((tool) => {
-              const selected = tool.name === selectedTool?.name;
-              const isHighRisk = tool.default_risk === 'high' || tool.default_risk === 'critical';
-              return (
-                <article
-                  key={tool.id}
-                  className={`tools-page__card ${selected ? 'tools-page__card--selected' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="tools-page__card-select"
-                    onClick={() => selectTool(tool)}
-                  >
-                    <div className="tools-page__card-header">
-                      <span className="tools-page__name mono">{tool.name}</span>
-                      <span
-                        className={`tools-page__pill mono ${
-                          isHighRisk ? 'tools-page__pill--critical' : ''
+            <div className="ui-table-wrap">
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th>Tool &amp; Description</th>
+                    <th>Category</th>
+                    <th>Risk</th>
+                    <th>Policy</th>
+                    <th>State</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTools.map((tool) => {
+                    const selected = tool.name === selectedTool?.name;
+                    const isHighRisk =
+                      tool.default_risk === 'high' || tool.default_risk === 'critical';
+                    return (
+                      <tr
+                        key={tool.id}
+                        className={`ui-table__row--clickable ${
+                          selected ? 'ui-table__row--selected' : ''
                         }`}
+                        onClick={() => selectTool(tool)}
                       >
-                        {tool.default_risk.toUpperCase()}
-                      </span>
-                    </div>
-                    <p className="tools-page__desc">
-                      {tool.description ?? 'No tool description registered.'}
-                    </p>
-                    <span className="tools-page__category mono">
-                      {tool.category} ·{' '}
-                      {tool.requires_approval_by_default ? 'approval-required' : 'policy-checked'}
-                    </span>
-                  </button>
-
-                  <div className="tools-page__card-footer">
-                    <span className="tools-page__state">
-                      {tool.enabled ? 'Enabled' : 'Disabled'}
-                    </span>
-                    <button
-                      type="button"
-                      className="tools-page__toggle-btn"
-                      onClick={() => setConfirmToggleTool(tool)}
-                    >
-                      {tool.enabled ? 'Disable' : 'Enable'}
-                    </button>
-                  </div>
-                </article>
-              );
-            })
+                        <td>
+                          <button
+                            type="button"
+                            className="tools-page__tool-btn mono"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectTool(tool);
+                            }}
+                          >
+                            {tool.name}
+                          </button>
+                          <span
+                            className="tools-page__tool-sub"
+                            title={tool.description ?? undefined}
+                          >
+                            {tool.description ?? 'Registered automation capability'}
+                          </span>
+                        </td>
+                        <td className="mono">{tool.category}</td>
+                        <td>
+                          <span
+                            className={`tools-page__pill mono ${
+                              isHighRisk ? 'tools-page__pill--critical' : ''
+                            }`}
+                          >
+                            {tool.default_risk.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="mono">
+                          {tool.requires_approval_by_default ? 'Approval' : 'Policy'}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="ui-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmToggleTool(tool);
+                            }}
+                          >
+                            {tool.enabled ? 'Enabled' : 'Disabled'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 
@@ -384,7 +406,7 @@ export function Tools() {
           {!selectedTool ? (
             <EmptyState
               title="Select a Tool"
-              description="Choose any registered tool from the left list to inspect its parameter schema, approval policy, and run a safe test."
+              description="Choose any registered tool from the registry table to inspect parameters and run a controlled test."
             />
           ) : (
             <>
@@ -392,7 +414,7 @@ export function Tools() {
                 <div>
                   <h2 className="mono">{selectedTool.name}</h2>
                   <p className="tools-page__desc">
-                    {selectedTool.description ?? 'Execute via backend PermissionManager'}
+                    {selectedTool.description ?? 'Execute via PermissionManager & ToolRegistry'}
                   </p>
                 </div>
                 <label className="tools-page__dryrun">
@@ -418,14 +440,14 @@ export function Tools() {
               <div className="tools-page__runner-actions">
                 <button
                   type="button"
-                  className="tools-page__toggle-btn"
+                  className="ui-btn"
                   onClick={() => setShowSchema((prev) => !prev)}
                 >
                   {showSchema ? 'Hide Parameter Schema' : 'Inspect Parameter Schema'}
                 </button>
                 <button
                   type="button"
-                  className="tools-page__toggle-btn"
+                  className="ui-btn"
                   onClick={() => setPayloadText(defaultPayloadFor(selectedTool.name))}
                 >
                   Load Sample Payload
@@ -445,7 +467,7 @@ export function Tools() {
                 <textarea
                   id="tool-params-input"
                   className="tools-page__textarea mono"
-                  rows={8}
+                  rows={7}
                   value={payloadText}
                   onChange={(e) => setPayloadText(e.target.value)}
                 />
@@ -453,12 +475,12 @@ export function Tools() {
 
               <div className="tools-page__runner-actions">
                 <span className="tools-page__category mono">
-                  Risk: {selectedTool.default_risk.toUpperCase()} · Enabled:{' '}
-                  {selectedTool.enabled ? 'YES' : 'NO'}
+                  Risk: {selectedTool.default_risk.toUpperCase()} ·{' '}
+                  {selectedTool.enabled ? 'ENABLED' : 'DISABLED'}
                 </span>
                 <button
                   type="button"
-                  className="tools-page__run-btn"
+                  className="ui-btn ui-btn--md ui-btn--primary"
                   disabled={isRunning || !selectedTool.enabled}
                   onClick={() => void handleRunTool()}
                 >

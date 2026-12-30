@@ -104,12 +104,20 @@
 
 ---
 
-## Phase 12 — Complete UI Functionality & Desktop Experience *(Current — Complete)*
+## Phase 12 — Complete UI Functionality & Desktop Experience *(Complete)*
 
 - Audited and completed all 12 active monochrome workspaces (`Dashboard`, `Assistant`, `Desktop & Files`, `Browser`, `Scheduler`, `Integrations`, `Memory`, `Intelligence`, `Approvals`, `Tools`, `History`, `Settings`), replacing placeholder `'Future'` navigation entries with complete API-driven functionality
 - Built shared UI infrastructure (`EmptyState`, `ErrorState`, `SearchBar`, `Pagination`, `MarkdownContent` without raw HTML injection), `Ctrl+K` Global Command Palette searching live backend entities, WebSocket-driven `Ctrl+Shift+N` Notification Center with optional native OS alerts, collapsible sidebar, breadcrumbs, and offline backend recovery banner
 - Upgraded `Dashboard` (live overview metrics, quick actions, recent executions, subsystem health), `Assistant` (thread search, clear/delete, stop generation, regenerate, code copy, active provider status), `Automations` (Automation Runs panel & saved template launcher), `Tools` (category/risk/state filtering & pre-run approval notices), `Approvals` (expired/cancelled queues, expiry enforcement, destructive warnings, duplicate-submit protection), `Scheduler` (Disabled/Cancelled KPIs & `EditScheduleModal`), `Integrations` (interactive Gmail, Google Calendar, and GitHub consoles routing writes through `ApprovalDialog`), `History` (execution, task, and audit log viewer), and `Settings` (6 organized preference & vault sections)
 - Added conversation cleanup/archiving (`POST /api/v1/conversations/{id}/clear`, `DELETE /api/v1/conversations/{id}`) and terminal execution deletion (`DELETE /api/v1/executions/{id}`) preserving immutable audit history, hardened Electron IPC (`assertTrustedIpcSender`, `ALLOWED_MENU_COMMANDS`, dev-origin navigation allowlisting), added Playwright Chromium desktop UI E2E coverage, and documented in [PHASE12_UI_FUNCTIONALITY_GUIDE.md](PHASE12_UI_FUNCTIONALITY_GUIDE.md)
+
+---
+
+## Phase 12.5 — Premium UI/UX Refinement, Motion Design & Quality *(Current — Complete)*
+
+- Implemented centralized motion tokens and compositor-only keyframes in `desktop/src/styles/variables.css` and `desktop/src/styles/motion.css`, `PageTransition` route wrapper, `@media (prefers-reduced-motion: reduce)` support, and minimal geometric stroke SVGs in `Icons.tsx`
+- Converted collapsible Sidebar into a smooth `236px ↔ 60px` monochrome icon rail with tooltips and active bar indicators, refined the compact `56px` Header toolbar, unified `--content-max-width: 1440px` framing, and wired `useDialogA11y` focus trapping/restoration into all dialogs and overlays
+- Replaced whole-page spinner swaps and card bloat with layout-matched `Skeleton` loaders, unified `.ui-stat-strip` summary bars, dense `.ui-table` tabular views across `Dashboard`, `Tools`, `Approvals`, `AutomationRunsPanel`, and `History`, smart non-intrusive scroll-lock + fixed-height thinking bar in `Assistant`, and automated Playwright visual/responsive/accessibility coverage (`1280×720` to `2560×1440`), documented in [PHASE12_5_UI_UX_REFINEMENT_GUIDE.md](PHASE12_5_UI_UX_REFINEMENT_GUIDE.md)
 
 ---
 

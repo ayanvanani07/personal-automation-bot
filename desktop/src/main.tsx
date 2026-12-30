@@ -14,6 +14,7 @@ import './styles/variables.css';
 import './styles/typography.css';
 import './styles/global.css';
 import './styles/utilities.css';
+import './styles/motion.css';
 
 import { App } from './App';
 
