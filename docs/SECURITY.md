@@ -93,3 +93,18 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
 5. **Bounded Redacted Persistence & Retry/Recovery Controls**:
    - Step outputs and errors pass through `redact_sensitive_text` and `sanitize_payload_for_audit` bounded to `32,768` bytes (`MAX_STEP_OUTPUT_BYTES`).
    - Destructive/approval-gated steps cannot be silently re-executed via `POST /executions/{id}/retry` (`RETRY_NOT_ALLOWED`) or auto-resumed after unexpected restarts (`recover_interrupted_executions`).
+
+---
+
+## 5. Phase 7 Windows & Filesystem Automation Security (`backend/app/tools/windows/`, `filesystem/`)
+
+1. **No Shell Execution or Arbitrary Commands**:
+   - `ApplicationLauncherService` and `ExplorerManagerService` invoke validated binaries via `subprocess.Popen(argv, shell=False)` with single validated executable/path arguments only; script/shell interpreters (`cmd.exe`, `powershell.exe`, `.bat`, `.ps1`, `.vbs`, LOLBins) and NTFS ADS syntax are rejected before execution or registration.
+2. **Window Identity & UAC Integrity Verification**:
+   - `WindowManagerService` revalidates target `hwnd`, `expected_pid`, and `expected_process_name` immediately prior to execution (`WINDOW_IDENTITY_CHANGED` on drift), refuses elevated (`SECURITY_MANDATORY_HIGH_RID`) and shell-critical windows (`Progman`, `Shell_TrayWnd`, `dwm.exe`), and uses `PostMessageW(WM_CLOSE)` with mandatory `HIGH` risk approval rather than force-terminating processes.
+3. **Restricted Input & Protected Process Policies**:
+   - High-risk new tools (`windows_input`, `filesystem_organizer`) are installed disabled by default (`enabled_by_default = False`) and always require explicit user approval when enabled.
+   - `windows_input` prohibits global keylogging/hooks, rejects disallowed keys/shortcuts, validates screen coordinates against virtual desktop bounds, and verifies non-elevated session state.
+   - `process_manager:terminate` rejects system PIDs `<= 4`, current/parent desktop shell PIDs, and `PROTECTED_PROCESS_NAMES`, revalidating `expected_name` before termination.
+4. **Collision-Safe Confined Filesystem Organization**:
+   - `filesystem_inspector` and `filesystem_organizer` share `resolve_confined_path()`, enforce protected-path denial across every batch `operations` entry in `PolicyEngine`, and prevent silent overwrites (`collision_policy` in `{"rename", "skip", "fail"}`).

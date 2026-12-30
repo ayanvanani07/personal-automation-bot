@@ -18,9 +18,16 @@ from app.tools.filesystem.file_manager import FileManagerTool
 from app.tools.filesystem.file_reader import FileReaderTool
 from app.tools.filesystem.file_search import FileSearchTool
 from app.tools.filesystem.file_writer import FileWriterTool
+from app.tools.filesystem.filesystem_inspector import FilesystemInspectorTool
+from app.tools.filesystem.filesystem_organizer import FilesystemOrganizerTool
 from app.tools.system.process_manager import ProcessManagerTool
 from app.tools.system.resource_monitor import ResourceMonitorTool
 from app.tools.system.system_info import SystemInfoTool
+from app.tools.windows.windows_tools import (
+    WindowsApplicationsTool,
+    WindowsInputControllerTool,
+    WindowsWindowManagerTool,
+)
 from app.utils.datetime_utils import utc_now
 
 
@@ -54,11 +61,15 @@ class ToolRegistry:
             defn = tool.definition
             row = existing_rows.get(defn.name)
             if row is None:
+                default_enabled = bool(
+                    defn.enabled_by_default
+                    and defn.default_risk not in {"high", "critical"}
+                )
                 row = Tool(
                     name=defn.name,
                     description=defn.description,
                     category=defn.category.value,
-                    enabled=True,
+                    enabled=default_enabled,
                     configuration=None,
                 )
                 db.add(row)
@@ -118,7 +129,7 @@ class ToolRegistry:
 
 
 def build_default_tool_registry() -> ToolRegistry:
-    """Create the default registry with Phase 3 filesystem and system tools."""
+    """Create the default registry with Phase 3 and Phase 7 filesystem, system, and Windows tools."""
     registry = ToolRegistry()
     for tool in (
         FileReaderTool(),
@@ -126,9 +137,14 @@ def build_default_tool_registry() -> ToolRegistry:
         FileSearchTool(),
         FileManagerTool(),
         DirectoryManagerTool(),
+        FilesystemInspectorTool(),
+        FilesystemOrganizerTool(),
         SystemInfoTool(),
         ResourceMonitorTool(),
         ProcessManagerTool(),
+        WindowsApplicationsTool(),
+        WindowsWindowManagerTool(),
+        WindowsInputControllerTool(),
     ):
         registry.register(tool)
     return registry

@@ -39,7 +39,7 @@ Returns `200 OK` when SQLite is reachable (`503` if disconnected):
 {
   "status": "ok",
   "service": "Personal Automation Bot",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "environment": "development",
   "database": "connected",
   "timestamp": "2026-12-30T02:15:00Z"
@@ -240,4 +240,20 @@ All execution endpoints require a validated persisted `AIPlan` (`plan_id`) and p
 - `POST /api/v1/executions/{execution_id}/retry`: Re-runs eligible non-destructive `FAILED` steps while blocking destructive, approval-gated, or policy-blocked operations with `403 RETRY_NOT_ALLOWED`.
 
 Normalized execution error codes (`ErrorResponse.error`): `EXECUTION_NOT_FOUND`, `PLAN_NOT_FOUND`, `PLAN_NOT_VALIDATED`, `PLAN_ALREADY_RUNNING`, `EXECUTION_ALREADY_EXISTS`, `INVALID_EXECUTION_STATE`, `TOOL_NOT_FOUND`, `TOOL_DISABLED`, `AUTHORIZATION_FAILED`, `APPROVAL_REQUIRED`, `APPROVAL_INVALID`, `APPROVAL_ALREADY_CONSUMED`, `PARAMETER_VALIDATION_FAILED`, `DEPENDENCY_FAILED`, `STEP_EXECUTION_FAILED`, `EXECUTION_TIMEOUT`, `EXECUTION_CANCELLED`, `EXECUTION_INTERRUPTED`, `RETRY_NOT_ALLOWED`, and `POLICY_BLOCKED`.
+
+---
+
+## 11. Windows Inspection & Catalog Endpoints (`/api/v1/windows`)
+
+All Windows launches, window close actions, and file moves still execute strictly through `ToolRegistry.execute_authorized()` via `/api/v1/tools/{name}/execute` or `/api/v1/executions`. `/api/v1/windows` provides read-only discovery/state inspection and validated custom-app registration:
+
+- `GET /api/v1/windows/session`: Returns host platform compatibility, interactive desktop session availability, and virtual screen bounds.
+- `GET /api/v1/windows/applications?refresh=false`: Lists curated, discovered, and custom Windows applications with live process-running PIDs.
+- `POST /api/v1/windows/applications/refresh`: Refreshes bounded App Paths & Start Menu `.lnk` discovery and broadcasts `windows.application_discovered`.
+- `POST /api/v1/windows/applications/custom` (`201 Created`): Validates `.exe` policy (no shells/scripts/ADS) and registers a custom application.
+- `DELETE /api/v1/windows/applications/custom/{app_id}` (`204 No Content`): Removes a custom application registration.
+- `GET /api/v1/windows/windows?title_contains=&process_name=`: Enumerates visible non-protected desktop windows (`hwnd`, `title`, `pid`, `process_name`, `state`, `is_foreground`, `is_elevated`, `is_protected`).
+- `GET /api/v1/windows/filesystem/summary?path=.`: Returns confined workspace directory statistics, extension breakdown, and categories.
+
+Phase 7 normalized error codes (`ErrorResponse.error`): `UNSUPPORTED_PLATFORM`, `APPLICATION_NOT_FOUND`, `APPLICATION_NOT_REGISTERED`, `EXECUTABLE_NOT_FOUND`, `APPLICATION_LAUNCH_FAILED`, `WINDOW_NOT_FOUND`, `WINDOW_IDENTITY_CHANGED`, `WINDOW_OPERATION_FAILED`, `DESKTOP_SESSION_UNAVAILABLE`, `INPUT_VALIDATION_FAILED`, `INVALID_SCREEN_COORDINATES`, `PROTECTED_PROCESS`, `PROCESS_NOT_FOUND`, `PROCESS_ACCESS_DENIED`, `FILESYSTEM_ACCESS_DENIED`, `DIRECTORY_NOT_FOUND`, `FILE_OPERATION_CONFLICT`, and `OPERATION_CANCELLED`.
 

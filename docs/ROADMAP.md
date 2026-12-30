@@ -52,7 +52,7 @@
 
 ---
 
-## Phase 6 — Secure Automation Execution Engine *(Current — Complete)*
+## Phase 6 — Secure Automation Execution Engine *(Complete)*
 
 - Implemented `backend/app/automation/` (`engine.py`, `execution_manager.py`, `execution_scheduler.py`, `step_executor.py`, `execution_validator.py`, `execution_context.py`, `execution_state.py`, `execution_cancellation.py`, `execution_events.py`, `execution_result.py`, `exceptions.py`, and `services/`)
 - Enforced strict Phase 3.1 security boundaries (`PermissionManager.authorize_tool_execution`, atomic single-use `Approval` verification + consumption tied to exact execution tasks/steps, `ToolRegistry.execute_authorized`, per-step revalidation, and safe dependency-only `{{step_id.path}}` output passing)
@@ -61,8 +61,16 @@
 
 ---
 
-## Future Phases — Browser Control, Desktop Actions, Integrations & Scheduling
+## Phase 7 — Advanced Filesystem & Windows Desktop Automation *(Current — Complete)*
 
-- Implement Playwright browser tools (`tools/browser/`) and Windows desktop automation (`tools/desktop/`)
-- Implement external integrations (`integrations/gmail/`, `google_calendar/`, `github/`), APScheduler (`scheduler/`), and long-term memory (`memory/`)
-- Build desktop `Automations`, `History`, and `Integrations` pages plus installer packaging (`docs/DEPLOYMENT.md`)
+- Implemented `backend/app/tools/windows/` (`application_catalog.py`, `application_launcher.py`, `explorer_manager.py`, `window_inspector.py`, `window_manager.py`, `keyboard_controller.py`, `mouse_controller.py`, `desktop_session.py`, `process_inspector.py`, `system_controller.py`, `_lnk_parser.py`, `windows_tools.py`, `schemas.py`, `exceptions.py`) with platform-safe guards
+- Added `filesystem_inspector`, disabled-by-default high-risk `filesystem_organizer`, `windows_apps`, `windows_windows`, and disabled-by-default high-risk `windows_input` to `ToolRegistry`, and expanded `system_info`, `resource_monitor`, and `process_manager`
+- Added `WindowsApplicationDefinition` (`windows_application_definitions`) + Alembic migration `10b1c2cef487` (updating `tools.category`), enabled `OPEN_APPLICATION` planning in `ToolDiscoveryService`, exposed `/api/v1/windows/*` inspection/custom-app endpoints + `windows.*`/`filesystem.*`/`process.*` WebSocket events, built monochrome **Desktop & Files (`Automations`)** workspace, and documented in [WINDOWS_AUTOMATION_GUIDE.md](WINDOWS_AUTOMATION_GUIDE.md)
+
+---
+
+## Future Phases — Browser Automation, Scheduling & External Integrations
+
+- **Phase 8**: Playwright browser tools (`tools/browser/`) and browser task orchestration
+- **Phase 9**: APScheduler recurring workflows (`scheduler/`) and desktop `History` automation timeline
+- **Phase 10**: External integrations (`integrations/gmail/`, `google_calendar/`, `github/`), long-term memory (`memory/`), and Electron installer packaging (`docs/DEPLOYMENT.md`)

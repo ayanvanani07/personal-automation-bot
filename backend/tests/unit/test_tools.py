@@ -104,7 +104,12 @@ def test_system_tools_return_live_metrics(tmp_path: Path) -> None:
 def test_tool_registry_sync_preserves_enabled_state(db_session) -> None:
     registry = build_default_tool_registry()
     records = registry.sync_to_database(db_session)
-    assert len(records) == 8
+    assert len(records) == 13
+
+    # High-risk newly registered tools start disabled by default
+    by_name = {rec.name: rec for rec in records}
+    assert by_name["filesystem_organizer"].enabled is False
+    assert by_name["windows_input"].enabled is False
 
     updated = registry.update_record(db_session, "file_reader", ToolUpdate(enabled=False))
     assert updated.enabled is False

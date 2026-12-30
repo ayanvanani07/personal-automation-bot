@@ -60,7 +60,7 @@ export function Sidebar({ activeRoute, onNavigate, badges }: SidebarProps) {
 
       <div className="sidebar__footer">
         <span className="sidebar__footer-label">Local-First Desktop Bot</span>
-        <span className="sidebar__footer-meta mono">v0.6.0</span>
+        <span className="sidebar__footer-meta mono">v0.7.0</span>
       </div>
     </aside>
   );

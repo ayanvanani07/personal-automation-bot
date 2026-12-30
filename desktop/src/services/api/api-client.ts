@@ -17,9 +17,12 @@ import type {
   ChatOrchestrationResponse,
   ConversationItem,
   CredentialItem,
+  CustomApplicationPayload,
+  DesktopSessionStatusItem,
   ExecutionCreatePayload,
   ExecutionLogItem,
   ExecutionStatus,
+  FilesystemSummaryItem,
   HealthResponse,
   MessageItem,
   PaginatedResponse,
@@ -29,6 +32,9 @@ import type {
   SystemStatusResponse,
   ToolExecuteResponse,
   ToolItem,
+  WindowInfoItem,
+  WindowsApplicationItem,
+  WindowsCatalogResponse,
 } from '@/types/api';
 
 import { API_CONFIG } from './api-config';
@@ -453,5 +459,58 @@ export const apiClient = {
   ): Promise<PaginatedResponse<ExecutionLogItem>> =>
     requestJson<PaginatedResponse<ExecutionLogItem>>(
       `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}/logs?limit=${limit}&offset=${offset}`,
+    ),
+
+  getDesktopSession: (): Promise<DesktopSessionStatusItem> =>
+    requestJson<DesktopSessionStatusItem>(`${API_CONFIG.endpoints.windows}/session`),
+
+  listWindowsApplications: (refresh = false): Promise<WindowsCatalogResponse> =>
+    requestJson<WindowsCatalogResponse>(
+      `${API_CONFIG.endpoints.windows}/applications?refresh=${String(refresh)}`,
+    ),
+
+  refreshWindowsApplications: (): Promise<WindowsCatalogResponse> =>
+    requestJson<WindowsCatalogResponse>(
+      `${API_CONFIG.endpoints.windows}/applications/refresh`,
+      { method: 'POST' },
+    ),
+
+  registerCustomApplication: (
+    payload: CustomApplicationPayload,
+  ): Promise<WindowsApplicationItem> =>
+    requestJson<WindowsApplicationItem>(
+      `${API_CONFIG.endpoints.windows}/applications/custom`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteCustomApplication: (appId: string): Promise<void> =>
+    requestJson<void>(
+      `${API_CONFIG.endpoints.windows}/applications/custom/${encodeURIComponent(appId)}`,
+      { method: 'DELETE' },
+    ),
+
+  listVisibleWindows: (filters?: {
+    titleContains?: string;
+    processName?: string;
+  }): Promise<WindowInfoItem[]> => {
+    const query = new URLSearchParams();
+    if (filters?.titleContains) {
+      query.set('title_contains', filters.titleContains);
+    }
+    if (filters?.processName) {
+      query.set('process_name', filters.processName);
+    }
+    const qs = query.toString();
+    return requestJson<WindowInfoItem[]>(
+      `${API_CONFIG.endpoints.windows}/windows${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  getFilesystemSummary: (path = '.'): Promise<FilesystemSummaryItem> =>
+    requestJson<FilesystemSummaryItem>(
+      `${API_CONFIG.endpoints.windows}/filesystem/summary?path=${encodeURIComponent(path)}`,
     ),
 };

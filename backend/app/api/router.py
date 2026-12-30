@@ -13,6 +13,7 @@ from app.api.routes import (
     system,
     tasks,
     tools,
+    windows,
 )
 
 api_router = APIRouter()
@@ -26,3 +27,4 @@ api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
 api_router.include_router(logs.router, prefix="/logs", tags=["logs"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 api_router.include_router(executions.router, prefix="/executions", tags=["executions"])
+api_router.include_router(windows.router, prefix="/windows", tags=["windows"])

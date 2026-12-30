@@ -20,6 +20,10 @@ const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> 
     title: 'AI Assistant & Structured Planning',
     subtitle: 'Understand natural-language instructions, ask clarifications, and validate safe plans',
   },
+  automations: {
+    title: 'Windows & Files Workspace',
+    subtitle: 'Manage registered applications, desktop windows, hardware metrics, and file organization',
+  },
   approvals: {
     title: 'Security Approvals',
     subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',

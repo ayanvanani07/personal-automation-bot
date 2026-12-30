@@ -33,7 +33,9 @@ class RiskClassifier:
         reasons: list[str] = []
         base_anchor = allowed_roots[0] if allowed_roots else None
 
-        if category == ToolCategory.FILESYSTEM:
+        if category == ToolCategory.FILESYSTEM or (
+            tool_name == "windows_apps" and parameters.get("path")
+        ):
             for key in _FILESYSTEM_PATH_FIELDS:
                 raw_value = parameters.get(key)
                 if raw_value:
@@ -43,6 +45,20 @@ class RiskClassifier:
                             level=RiskLevel.CRITICAL,
                             reasons=[f"Target '{key}' touches a protected system or secret path."],
                         )
+            ops = parameters.get("operations")
+            if isinstance(ops, list):
+                for item in ops:
+                    if not isinstance(item, dict):
+                        continue
+                    for key in ("source", "destination"):
+                        raw_op_path = item.get(key)
+                        if raw_op_path:
+                            resolved_op = resolve_candidate_path(str(raw_op_path), base_anchor)
+                            if is_protected_path(resolved_op):
+                                return RiskAssessment(
+                                    level=RiskLevel.CRITICAL,
+                                    reasons=[f"Operation '{key}' touches a protected system or secret path."],
+                                )
 
         action = str(parameters.get("action") or parameters.get("mode") or "").strip().lower()
 
@@ -77,6 +93,51 @@ class RiskClassifier:
                     reasons=["Creating a directory modifies workspace storage."],
                 )
             return RiskAssessment(level=RiskLevel.LOW, reasons=["Read-only directory listing."])
+
+        if tool_name == "filesystem_inspector":
+            return RiskAssessment(
+                level=RiskLevel.LOW,
+                reasons=["Read-only filesystem inspection or non-mutating organization plan."],
+            )
+
+        if tool_name == "filesystem_organizer":
+            return RiskAssessment(
+                level=RiskLevel.HIGH,
+                reasons=["Batch organizing files moves items between workspace directories."],
+            )
+
+        if tool_name == "windows_apps":
+            if action in {"discover", "list", "is_running"}:
+                return RiskAssessment(
+                    level=RiskLevel.LOW,
+                    reasons=["Read-only Windows application catalog or process check."],
+                )
+            return RiskAssessment(
+                level=RiskLevel.MEDIUM,
+                reasons=[f"Opening registered desktop target ('{action}')."],
+            )
+
+        if tool_name == "windows_windows":
+            if action in {"list", "foreground"}:
+                return RiskAssessment(
+                    level=RiskLevel.LOW,
+                    reasons=["Read-only desktop window enumeration."],
+                )
+            if action == "close":
+                return RiskAssessment(
+                    level=RiskLevel.HIGH,
+                    reasons=["Closing an application window may discard unsaved user work."],
+                )
+            return RiskAssessment(
+                level=RiskLevel.MEDIUM,
+                reasons=[f"Desktop window state update ('{action}')."],
+            )
+
+        if tool_name == "windows_input":
+            return RiskAssessment(
+                level=RiskLevel.HIGH,
+                reasons=[f"Desktop input injection ('{action}') requires explicit approval."],
+            )
 
         if tool_name == "process_manager":
             if action == "terminate":

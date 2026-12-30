@@ -52,7 +52,11 @@ def _to_runtime_response(record: Tool, tool: ToolInterface) -> ToolRuntimeRespon
         updated_at=record.updated_at,
         default_risk=defn.default_risk,
         requires_approval_by_default=defn.requires_approval_by_default,
+        enabled_by_default=defn.enabled_by_default,
+        timeout_seconds=defn.timeout_seconds,
+        supported_platforms=list(defn.supported_platforms),
         parameters_schema=defn.parameters_schema,
+        output_schema=defn.output_schema,
     )
 
 
@@ -245,6 +249,22 @@ def execute_tool(
             "risk_level": check.evaluation.risk.level.value,
         },
     )
+    action = str(validated_params.get("action", "")).lower()
+    if tool_name == "windows_apps" and action == "launch" and result.success:
+        event_manager.publish_sync(
+            EventType.WINDOWS_APPLICATION_LAUNCHED,
+            {"target": target, "app_id": result.data.get("app_id") if isinstance(result.data, dict) else target},
+        )
+    elif tool_name == "windows_windows" and action == "close" and result.success:
+        event_manager.publish_sync(EventType.WINDOWS_WINDOW_CLOSED, {"target": target})
+    elif tool_name == "windows_windows" and action in {"focus", "minimize", "maximize", "restore"} and result.success:
+        event_manager.publish_sync(EventType.WINDOWS_WINDOW_STATE_CHANGED, {"target": target, "action": action})
+    elif tool_name == "filesystem_inspector" and action == "organize_plan" and result.success:
+        event_manager.publish_sync(EventType.FILESYSTEM_ORGANIZATION_PROPOSED, {"target": target})
+    elif tool_name == "filesystem_organizer" and result.success:
+        event_manager.publish_sync(EventType.FILESYSTEM_ORGANIZATION_COMPLETED, {"target": target})
+    elif tool_name == "process_manager" and action == "terminate" and result.success:
+        event_manager.publish_sync(EventType.PROCESS_TERMINATION_COMPLETED, {"target": target})
     return ToolExecuteResponse(
         status="executed",
         tool_name=tool_name,

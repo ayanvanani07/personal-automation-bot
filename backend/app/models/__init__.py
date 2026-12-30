@@ -12,6 +12,7 @@ from app.models.schedule import Schedule
 from app.models.task import Task
 from app.models.task_step import TaskStep
 from app.models.tool import Tool
+from app.models.windows_app import WindowsApplicationDefinition
 from app.models.workflow import Workflow
 
 __all__ = [
@@ -29,5 +30,6 @@ __all__ = [
     "Task",
     "TaskStep",
     "Tool",
+    "WindowsApplicationDefinition",
     "Workflow",
 ]

@@ -18,7 +18,12 @@ const DEFAULT_SAMPLE_PARAMS: Record<string, Record<string, unknown>> = {
   file_reader: { path: 'logs/backend.log', max_bytes: 4096 },
   file_writer: { path: 'artifacts/reports/sample.txt', content: 'Test note', mode: 'create' },
   file_manager: { action: 'stat', source: 'logs/backend.log' },
+  filesystem_inspector: { action: 'stats', path: '.' },
+  filesystem_organizer: { directory: 'artifacts/downloads', collision_policy: 'rename' },
   process_manager: { action: 'list', limit: 10 },
+  windows_apps: { action: 'list' },
+  windows_windows: { action: 'list' },
+  windows_input: { action: 'press_key', hwnd: 1, key: 'enter' },
 };
 
 export function Tools() {

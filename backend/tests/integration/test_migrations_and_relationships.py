@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
     "task_steps",
     "tasks",
     "tools",
+    "windows_application_definitions",
     "workflows",
 }
 
@@ -58,6 +59,15 @@ def test_alembic_upgrade_downgrade_roundtrip(tmp_path: Path) -> None:
     try:
         tables_after_upgrade = set(inspect(engine).get_table_names())
         assert EXPECTED_TABLES.issubset(tables_after_upgrade)
+    finally:
+        engine.dispose()
+
+    command.downgrade(cfg, "-1")
+    engine = create_engine(db_url)
+    try:
+        tables_after_step_down = set(inspect(engine).get_table_names())
+        assert "windows_application_definitions" not in tables_after_step_down
+        assert "automation_executions" in tables_after_step_down
     finally:
         engine.dispose()
 

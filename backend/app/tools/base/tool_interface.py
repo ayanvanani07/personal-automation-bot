@@ -18,7 +18,13 @@ class ToolDefinition(BaseModel):
     category: ToolCategory
     default_risk: RiskLevel
     requires_approval_by_default: bool = False
+    enabled_by_default: bool = True
+    timeout_seconds: float = 30.0
+    supported_platforms: list[str] = Field(
+        default_factory=lambda: ["win32", "linux", "darwin"]
+    )
     parameters_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolInterface(ABC):

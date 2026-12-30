@@ -31,7 +31,8 @@ tasks         ──< execution_logs    (ondelete: RESTRICT, nullable)
 task_steps    ──< execution_logs    (ondelete: RESTRICT, nullable)
 workflows     ──< schedules         (ondelete: RESTRICT)
 app_settings                        (standalone typed config store)
-tools                               (standalone tool config store)
+tools                               (standalone tool config store; Phase 7 extended category check constraint)
+windows_application_definitions     (user-registered custom Windows executables & launch preferences)
 ai_provider_configs                 (standalone non-secret AI provider state)
 ```
 
@@ -46,7 +47,7 @@ ai_provider_configs                 (standalone non-secret AI provider state)
 5. **`TaskStep` (`task_steps`)**: `id`, `task_id` (FK, indexed), `sequence` (`>= 1`, unique per task), `name`, `description`, `status`, `input_data` (JSON), `output_data` (JSON), `error_message`, `created_at`, `started_at`, `completed_at`.
 6. **`Approval` (`approvals`)**: `id`, `task_id` (FK), `task_step_id` (nullable FK), `action_type`, `target`, `parameters_snapshot` (JSON), `status` (`pending|approved|rejected|expired|cancelled`), `requested_at`, `decided_at`, `consumed_at` (indexed single-use consumption timestamp), `rejection_reason`.
 7. **`ExecutionLog` (`execution_logs`)**: `id`, `task_id` (nullable FK), `task_step_id` (nullable FK), `level` (`DEBUG|INFO|WARNING|ERROR|CRITICAL`), `event_type`, `message`, `metadata` (JSON, mapped to `metadata_json`), `created_at`. Composite index on `(task_id, created_at)`.
-8. **`Tool` (`tools`)**: `id`, `name` (unique), `description`, `category` (`filesystem|desktop|browser|system|integration`), `enabled`, `configuration` (JSON), `created_at`, `updated_at`.
+8. **`Tool` (`tools`)**: `id`, `name` (unique), `description`, `category` (`filesystem|desktop|browser|system|integration|windows_application|windows_window|windows_input|process`), `enabled`, `configuration` (JSON), `created_at`, `updated_at`.
 9. **`Workflow` (`workflows`)**: `id`, `name` (unique), `description`, `definition` (JSON), `enabled`, `created_at`, `updated_at`.
 10. **`Schedule` (`schedules`)**: `id`, `workflow_id` (FK), `name` (unique), `trigger_type` (`cron|interval|date`), `trigger_configuration` (JSON), `enabled`, `next_run_at`, `created_at`, `updated_at`.
 11. **`AIProviderConfig` (`ai_provider_configs`)**: `id`, `provider_id` (unique, indexed), `provider_name`, `provider_type` (`local|cloud`), `pricing_category` (`free_local|free_cloud_limited|paid|trial_only|unknown`), `requires_api_key`, `requires_payment_method`, `requires_billing_account`, `supports_streaming`, `supports_structured_output`, `is_enabled`, `is_available`, `connection_status`, `connection_message`, `selected_model`, `configuration` (JSON, non-secret endpoint/timeout overrides only — never plaintext API keys), `free_tier_verified_at`, `free_tier_notes`, `last_tested_at`, `created_at`, `updated_at`.
@@ -54,6 +55,7 @@ ai_provider_configs                 (standalone non-secret AI provider state)
 13. **`AIPlanStep` (`ai_plan_steps`)**: `id`, `plan_id` (FK `ondelete: CASCADE`, indexed), `step_id`, `sequence` (`>= 1`, unique per plan), `tool_name` (indexed), `description`, `parameters` (JSON, sanitized), `depends_on` (JSON), `risk_level` (`low|medium|high|critical` — server-calculated), `policy_decision` (`allow|require_approval|deny` — server-calculated), `requires_approval`, `policy_reason`, `validation_status` (`valid|blocked|invalid`), `created_at`.
 14. **`AutomationExecution` (`automation_executions`)**: `id`, `plan_id` (unique FK `ai_plans.id`), `conversation_id` (nullable FK `conversations.id`), `task_id` (unique FK `tasks.id`), `status` (`CREATED|VALIDATING|AWAITING_APPROVAL|READY|RUNNING|PAUSED|CANCELLING|CANCELLED|COMPLETED|PARTIALLY_COMPLETED|FAILED|BLOCKED`), `current_step_id`, `total_steps`, `completed_steps`, `failed_steps`, `skipped_steps`, `dry_run`, `active_lock_token`, `request_id`, `latest_event`, `error_message`, `recovery_note`, `started_at`, `completed_at`, `cancelled_at`, `created_at`, `updated_at`.
 15. **`AutomationExecutionStep` (`automation_execution_steps`)**: `id`, `execution_id` (FK `ondelete: CASCADE`), `plan_step_id` (FK `ai_plan_steps.id`), `task_step_id` (unique FK `task_steps.id`), `approval_id` (nullable FK `approvals.id`), `step_id`, `sequence`, `tool_name`, `description`, `raw_parameters` (JSON), `resolved_parameters` (JSON), `depends_on` (JSON), `status` (`PENDING|VALIDATING|AWAITING_APPROVAL|READY|RUNNING|SUCCEEDED|FAILED|SKIPPED|BLOCKED|CANCELLED`), `risk_level`, `policy_decision`, `requires_approval`, `is_destructive`, `approval_consumed`, `retry_count`, `result_summary`, `output_data` (JSON, bounded/redacted), `error_code`, `error_message`, `duration_ms`, `started_at`, `completed_at`, `created_at`, `updated_at`.
+16. **`WindowsApplicationDefinition` (`windows_application_definitions`)**: `id`, `app_id` (unique, indexed), `display_name`, `executable_path`, `category`, `source_type` (`custom|catalog_override`), `aliases` (JSON), `description`, `launch_preferences` (JSON), `enabled`, `created_at`, `updated_at`. Never stores window titles or keystroke history.
 
 ---
 

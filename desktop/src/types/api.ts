@@ -75,7 +75,16 @@ export interface ApprovalItem {
 
 export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 export type PolicyDecision = 'allow' | 'require_approval' | 'deny';
-export type ToolCategory = 'filesystem' | 'desktop' | 'browser' | 'system' | 'integration';
+export type ToolCategory =
+  | 'filesystem'
+  | 'desktop'
+  | 'browser'
+  | 'system'
+  | 'integration'
+  | 'windows_application'
+  | 'windows_window'
+  | 'windows_input'
+  | 'process';
 
 export interface ToolItem {
   id: string;
@@ -148,7 +157,21 @@ export type RealtimeEventType =
   | 'execution.completed'
   | 'execution.partially_completed'
   | 'execution.failed'
-  | 'execution.blocked';
+  | 'execution.blocked'
+  | 'windows.application_discovered'
+  | 'windows.application_launched'
+  | 'windows.application_launch_failed'
+  | 'windows.window_detected'
+  | 'windows.window_state_changed'
+  | 'windows.window_closed'
+  | 'windows.desktop_session_unavailable'
+  | 'filesystem.scan_completed'
+  | 'filesystem.organization_proposed'
+  | 'filesystem.organization_completed'
+  | 'system.metrics_updated'
+  | 'process.application_detected'
+  | 'process.termination_requested'
+  | 'process.termination_completed';
 
 export interface RealtimeEventMessage {
   event_type: RealtimeEventType;
@@ -530,4 +553,87 @@ export interface ExecutionCreatePayload {
   dry_run?: boolean;
   auto_start?: boolean;
   approval_ids?: Record<string, string>;
+}
+
+export interface DesktopSessionStatusItem {
+  platform: string;
+  is_windows: boolean;
+  desktop_available: boolean;
+  session_locked_or_unavailable: boolean;
+  virtual_screen: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null;
+  message: string;
+  checked_at: string;
+}
+
+export interface WindowsApplicationItem {
+  app_id: string;
+  display_name: string;
+  source_type: 'builtin' | 'installed' | 'shortcut' | 'custom';
+  category: string;
+  executable_available: boolean;
+  executable_name: string | null;
+  is_running: boolean;
+  running_pids: number[];
+  aliases: string[];
+  description: string | null;
+  enabled: boolean;
+}
+
+export interface WindowsCatalogResponse {
+  total: number;
+  builtin_count: number;
+  installed_count: number;
+  shortcut_count: number;
+  custom_count: number;
+  refreshed_at: string;
+  applications: WindowsApplicationItem[];
+}
+
+export interface CustomApplicationPayload {
+  app_id: string;
+  display_name: string;
+  executable_path: string;
+  category?: string;
+  aliases?: string[];
+  description?: string | null;
+}
+
+export interface WindowInfoItem {
+  hwnd: number;
+  title: string;
+  class_name: string;
+  pid: number;
+  process_name: string;
+  state: 'normal' | 'minimized' | 'maximized';
+  is_foreground: boolean;
+  is_elevated: boolean;
+  is_protected: boolean;
+  bounds: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  } | null;
+}
+
+export interface FilesystemSummaryItem {
+  directory: string;
+  file_count: number;
+  directory_count: number;
+  empty_directory_count: number;
+  total_bytes: number;
+  categories: Record<string, number>;
+  extensions: Record<string, number>;
+  sample_entries: Array<{
+    path: string;
+    name: string;
+    size_bytes: number;
+  }>;
 }

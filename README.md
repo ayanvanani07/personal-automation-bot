@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 6 (Secure Automation Execution Engine Complete)**
-> Phase 6 implements the deterministic automation execution engine (`AutomationEngine`, `ExecutionManager`, `ExecutionScheduler`, `StepExecutor`, `ExecutionValidator`, `SafeExecutionContext`, `ExecutionCancellationRegistry`, `ExecutionEventManager`), persistent `automation_executions` + `automation_execution_steps` tables (linked 1:1 with `AIPlan` and `Task`/`TaskStep`), `/api/v1/executions` endpoints, startup crash recovery, `execution.*` WebSocket events, and live execution controls + `ApprovalDialog` integration inside the monochrome **Assistant** workspace. Playwright browser actions, Windows desktop UI actions, external integrations, APScheduler cron triggers, long-term memory, and installers remain reserved for future phases.
+> **Current Status — Phase 7 (Advanced Filesystem & Windows Desktop Automation Complete)**
+> Phase 7 extends the toolset with modular Windows desktop automation (`backend/app/tools/windows/`: `windows_apps`, `windows_windows`, disabled-by-default `windows_input`), bounded Start Menu + Registry `App Paths` + custom exe catalog discovery (`WindowsApplicationDefinition`), confined File Explorer & document opening, identity-verified window management, expanded host hardware/process telemetry, and deterministic `filesystem_inspector` + approval-gated `filesystem_organizer` tools accessible through Phase 5 orchestration (`OPEN_APPLICATION`), Phase 6 executions, `/api/v1/windows/*`, and the monochrome **Desktop & Files (`Automations`)** workspace. Playwright browser automation, external integrations, scheduling, and installers remain excluded and reserved for Phases 8–10.
 
 ---
 
@@ -81,6 +81,7 @@ To stop background dev processes cleanly:
 - `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/test-connection`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Zero-cost AI provider configuration, discovery, and test inference
 - `POST /api/v1/ai/understand`, `POST /api/v1/ai/plan`, `POST /api/v1/ai/chat`, `POST /api/v1/ai/conversations/{id}/continue`, `GET /api/v1/ai/plans`, `GET /api/v1/ai/plans/{id}`, `POST /api/v1/ai/plans/{id}/validate|cancel` — AI orchestration, clarification, and validated plan previews (no direct tool execution)
 - `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, and audit logs
+- `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -95,6 +96,7 @@ To stop background dev processes cleanly:
 - [AI Provider Guide](docs/AI_PROVIDER_GUIDE.md)
 - [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
+- [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

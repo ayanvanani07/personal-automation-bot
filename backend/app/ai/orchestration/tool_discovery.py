@@ -9,16 +9,27 @@ from app.core.constants import OrchestrationIntent
 from app.models.tool import Tool
 
 _INTENT_TOOL_MAP: dict[OrchestrationIntent, tuple[str, ...]] = {
+    OrchestrationIntent.OPEN_APPLICATION: (
+        "windows_apps",
+        "windows_windows",
+        "process_manager",
+    ),
     OrchestrationIntent.FILE_OPERATION: (
         "file_reader",
         "file_search",
         "file_writer",
         "file_manager",
+        "filesystem_inspector",
+        "filesystem_organizer",
+        "windows_apps",
     ),
     OrchestrationIntent.DIRECTORY_OPERATION: (
         "directory_manager",
         "file_search",
         "file_manager",
+        "filesystem_inspector",
+        "filesystem_organizer",
+        "windows_apps",
     ),
     OrchestrationIntent.SYSTEM_INFORMATION: (
         "system_info",
@@ -26,12 +37,12 @@ _INTENT_TOOL_MAP: dict[OrchestrationIntent, tuple[str, ...]] = {
     ),
     OrchestrationIntent.PROCESS_INFORMATION: (
         "process_manager",
+        "windows_windows",
     ),
 }
 
 _FUTURE_PHASE_INTENTS: frozenset[OrchestrationIntent] = frozenset(
     {
-        OrchestrationIntent.OPEN_APPLICATION,
         OrchestrationIntent.BROWSER_TASK,
         OrchestrationIntent.EMAIL_TASK,
         OrchestrationIntent.CALENDAR_TASK,

@@ -11,7 +11,7 @@ def test_tools_list_toggle_and_safe_execution(api_client: TestClient) -> None:
     list_resp = api_client.get("/api/v1/tools?limit=20&offset=0")
     assert list_resp.status_code == 200
     tools_payload = list_resp.json()
-    assert tools_payload["total"] == 8
+    assert tools_payload["total"] == 13
 
     # Execute read-only system_info tool
     exec_resp = api_client.post(

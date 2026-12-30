@@ -46,7 +46,11 @@ class ToolRuntimeResponse(ToolResponse):
 
     default_risk: RiskLevel
     requires_approval_by_default: bool
+    enabled_by_default: bool = True
+    timeout_seconds: float = 30.0
+    supported_platforms: list[str] = Field(default_factory=list)
     parameters_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolExecuteRequest(BaseModel):

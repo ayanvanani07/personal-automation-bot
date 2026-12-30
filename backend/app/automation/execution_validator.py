@@ -25,6 +25,8 @@ _DESTRUCTIVE_ACTIONS: dict[str, frozenset[str]] = {
     "file_manager": frozenset({"delete", "move", "copy"}),
     "directory_manager": frozenset({"delete"}),
     "process_manager": frozenset({"terminate"}),
+    "windows_windows": frozenset({"close"}),
+    "windows_input": frozenset({"type_text", "press_key", "shortcut", "move_cursor", "click", "scroll"}),
 }
 
 
@@ -36,6 +38,8 @@ def is_step_destructive(
 ) -> bool:
     """Return True when a step mutates/deletes existing data or is HIGH/CRITICAL risk."""
     if risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
+        return True
+    if tool_name in {"filesystem_organizer", "windows_input"}:
         return True
     action = str(parameters.get("action") or parameters.get("mode") or "").strip().lower()
     if tool_name in _DESTRUCTIVE_ACTIONS and action in _DESTRUCTIVE_ACTIONS[tool_name]:

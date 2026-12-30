@@ -24,6 +24,7 @@ from app.core.constants import (
     TaskStepStatus,
 )
 from app.core.exceptions import (
+    AppException,
     DomainValidationError,
     NotFoundError,
     PermissionDeniedError,
@@ -495,6 +496,30 @@ class StepExecutor:
                 error_code=ExecutionErrorCode.PARAMETER_VALIDATION_FAILED,
                 message=exc.message,
                 level=LogLevel.ERROR,
+                event_manager=event_manager,
+            )
+        except AppException as exc:
+            mapped_code = ExecutionErrorCode.STEP_EXECUTION_FAILED
+            step_status = ExecutionStepStatus.FAILED
+            err_code_str = getattr(exc, "error_code", "")
+            if err_code_str in {
+                "PROTECTED_PROCESS",
+                "FILESYSTEM_ACCESS_DENIED",
+                "APPLICATION_NOT_REGISTERED",
+            }:
+                step_status = ExecutionStepStatus.BLOCKED
+                mapped_code = ExecutionErrorCode.POLICY_BLOCKED
+            elif err_code_str in {"INPUT_VALIDATION_FAILED", "INVALID_SCREEN_COORDINATES"}:
+                mapped_code = ExecutionErrorCode.PARAMETER_VALIDATION_FAILED
+            return self._record_step_failure(
+                db,
+                execution,
+                step,
+                step_status=step_status,
+                task_status=TaskStepStatus.FAILED,
+                error_code=mapped_code,
+                message=f"[{err_code_str}] {exc.message}" if err_code_str else exc.message,
+                level=LogLevel.WARNING if step_status == ExecutionStepStatus.BLOCKED else LogLevel.ERROR,
                 event_manager=event_manager,
             )
         except Exception as exc:  # noqa: BLE001 - sanitize unexpected tool failures without leaking tracebacks

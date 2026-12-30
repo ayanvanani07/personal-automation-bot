@@ -14,7 +14,8 @@ class Tool(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "tools"
     __table_args__ = (
         CheckConstraint(
-            "category IN ('filesystem', 'desktop', 'browser', 'system', 'integration')",
+            "category IN ('filesystem', 'desktop', 'browser', 'system', 'integration', "
+            "'windows_application', 'windows_window', 'windows_input', 'process')",
             name="category_valid",
         ),
     )

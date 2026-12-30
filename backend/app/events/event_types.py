@@ -48,6 +48,20 @@ class EventType(StrEnum):
     EXECUTION_PARTIALLY_COMPLETED = "execution.partially_completed"
     EXECUTION_FAILED = "execution.failed"
     EXECUTION_BLOCKED = "execution.blocked"
+    WINDOWS_APPLICATION_DISCOVERED = "windows.application_discovered"
+    WINDOWS_APPLICATION_LAUNCHED = "windows.application_launched"
+    WINDOWS_APPLICATION_LAUNCH_FAILED = "windows.application_launch_failed"
+    WINDOWS_WINDOW_DETECTED = "windows.window_detected"
+    WINDOWS_WINDOW_STATE_CHANGED = "windows.window_state_changed"
+    WINDOWS_WINDOW_CLOSED = "windows.window_closed"
+    WINDOWS_DESKTOP_SESSION_UNAVAILABLE = "windows.desktop_session_unavailable"
+    FILESYSTEM_SCAN_COMPLETED = "filesystem.scan_completed"
+    FILESYSTEM_ORGANIZATION_PROPOSED = "filesystem.organization_proposed"
+    FILESYSTEM_ORGANIZATION_COMPLETED = "filesystem.organization_completed"
+    SYSTEM_METRICS_UPDATED = "system.metrics_updated"
+    PROCESS_APPLICATION_DETECTED = "process.application_detected"
+    PROCESS_TERMINATION_REQUESTED = "process.termination_requested"
+    PROCESS_TERMINATION_COMPLETED = "process.termination_completed"
 
 
 class RealtimeEvent(BaseModel):
