@@ -218,6 +218,26 @@ class PolicyEngine:
                     reason=reason or "Terminating system or current backend process is denied.",
                 )
 
+        if category == ToolCategory.INTEGRATION and tool_name == "github_delete_repository":
+            return PolicyEvaluation(
+                decision=PolicyDecision.DENY,
+                risk=risk,
+                reason="Deleting GitHub repositories is strictly prohibited by security policy.",
+            )
+
+        if tool_name in {
+            "github_create_issue",
+            "github_update_issue",
+            "github_add_issue_comment",
+            "github_create_pr_review",
+        } and self._require_approval_for_high_risk:
+            reason = risk.reasons[0] if risk.reasons else "GitHub mutation requires user confirmation."
+            return PolicyEvaluation(
+                decision=PolicyDecision.REQUIRE_APPROVAL,
+                risk=risk,
+                reason=reason,
+            )
+
         if (
             risk.level in {RiskLevel.HIGH, RiskLevel.CRITICAL}
             and self._require_approval_for_high_risk

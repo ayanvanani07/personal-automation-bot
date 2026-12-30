@@ -296,7 +296,7 @@ def test_high_risk_filesystem_organizer_defaults_disabled_and_requires_approval(
     sample_file.write_text("organize me", encoding="utf-8")
 
     # 1. Confirm filesystem_organizer and windows_input start disabled on initial sync
-    tools_map = {t["name"]: t for t in api_client.get("/api/v1/tools?limit=50").json()["items"]}
+    tools_map = {t["name"]: t for t in api_client.get("/api/v1/tools?limit=100").json()["items"]}
     assert tools_map["filesystem_organizer"]["enabled"] is False
     assert tools_map["windows_input"]["enabled"] is False
 

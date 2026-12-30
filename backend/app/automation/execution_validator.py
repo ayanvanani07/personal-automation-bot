@@ -39,7 +39,21 @@ def is_step_destructive(
     """Return True when a step mutates/deletes existing data or is HIGH/CRITICAL risk."""
     if risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
         return True
-    if tool_name in {"filesystem_organizer", "windows_input", "browser_download"}:
+    if tool_name in {
+        "filesystem_organizer",
+        "windows_input",
+        "browser_download",
+        "gmail_send_message",
+        "gmail_trash_message",
+        "calendar_create_event",
+        "calendar_update_event",
+        "calendar_delete_event",
+        "github_create_issue",
+        "github_update_issue",
+        "github_add_issue_comment",
+        "github_create_pr_review",
+        "github_merge_pull_request",
+    }:
         return True
     if tool_name in {"browser_click", "browser_press_key"} and bool(parameters.get("submit", False)):
         return True

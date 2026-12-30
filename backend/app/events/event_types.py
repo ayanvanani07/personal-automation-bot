@@ -91,6 +91,15 @@ class EventType(StrEnum):
     SCHEDULE_EXECUTION_SKIPPED = "schedule.execution_skipped"
     SCHEDULE_APPROVAL_REQUIRED = "schedule.approval_required"
     SCHEDULE_MISFIRE_DETECTED = "schedule.misfire_detected"
+    INTEGRATION_CONNECTED = "integration.connected"
+    INTEGRATION_DISCONNECTED = "integration.disconnected"
+    INTEGRATION_CONNECTION_FAILED = "integration.connection_failed"
+    INTEGRATION_TOKEN_REFRESHED = "integration.token_refreshed"
+    INTEGRATION_TOKEN_EXPIRED = "integration.token_expired"
+    INTEGRATION_SYNC_STARTED = "integration.sync_started"
+    INTEGRATION_SYNC_COMPLETED = "integration.sync_completed"
+    INTEGRATION_SYNC_FAILED = "integration.sync_failed"
+    INTEGRATION_HEALTH_UPDATED = "integration.health_updated"
 
 
 class RealtimeEvent(BaseModel):

@@ -74,6 +74,27 @@ class Settings(BaseSettings):
     scheduler_max_retry_limit: int = 5
     scheduler_approval_expiration_seconds: int = 3600
 
+    # Phase 10 OAuth & External Integrations (loaded strictly from environment; never hardcoded)
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str = "http://127.0.0.1:8000/api/v1/integrations/oauth/gmail/callback"
+    google_calendar_oauth_redirect_uri: str = (
+        "http://127.0.0.1:8000/api/v1/integrations/oauth/google_calendar/callback"
+    )
+    github_oauth_client_id: str | None = None
+    github_oauth_client_secret: str | None = None
+    github_oauth_redirect_uri: str = "http://127.0.0.1:8000/api/v1/integrations/oauth/github/callback"
+    integration_allowed_redirect_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+        ]
+    )
+    integration_request_timeout_seconds: float = 15.0
+    integration_max_retries: int = 2
+
     @field_validator("allowed_filesystem_roots", mode="before")
     @classmethod
     def _parse_allowed_roots(cls, value: object) -> list[Path]:
@@ -163,6 +184,19 @@ class Settings(BaseSettings):
                 return [item.strip() for item in stripped.split(",") if item.strip()]
         if isinstance(value, list):
             return [str(item).strip() for item in value if str(item).strip()]
+        return list(value)  # type: ignore[arg-type]
+
+    @field_validator("integration_allowed_redirect_origins", mode="before")
+    @classmethod
+    def _parse_integration_redirect_origins(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if not stripped.startswith("["):
+                return [item.strip().rstrip("/") for item in stripped.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [str(item).strip().rstrip("/") for item in value if str(item).strip()]
         return list(value)  # type: ignore[arg-type]
 
     @property

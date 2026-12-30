@@ -77,7 +77,7 @@
 
 ---
 
-## Phase 9 — Scheduling & Recurring Workflows *(Current — Complete)*
+## Phase 9 — Scheduling & Recurring Workflows *(Complete)*
 
 - Implemented modular scheduling subsystem in `backend/app/scheduling/` (`scheduler_manager.py`, `schedule_service.py`, `schedule_executor.py`, `schedule_validator.py`, `trigger_manager.py`, `misfire_handler.py`, `recovery_manager.py`, `schedule_policy.py`, `schedule_events.py`, `schedule_ai.py`, `schemas.py`, `exceptions.py`) backed by `APScheduler` (`AsyncIOScheduler`) and Python `zoneinfo`
 - Extended `Schedule` (`schedules`), `Approval.expires_at` (`approvals`), and created `ScheduleExecution` (`schedule_executions`, `ondelete: SET NULL`, unique `claim_key`) via Alembic migration `5111e9a51258`, preserving audit history even when a schedule is cancelled or deleted
@@ -87,6 +87,15 @@
 
 ---
 
-## Future Phases — External Integrations & Packaging
+## Phase 10 — External Integrations & Connected Services *(Current — Complete)*
 
-- **Phase 10**: External integrations (`integrations/gmail/`, `google_calendar/`, `github/`), long-term memory (`memory/`), and Electron installer packaging (`docs/DEPLOYMENT.md`)
+- Implemented centralized integration subsystem in `backend/app/integrations/` (`integration_manager.py`, `integration_registry.py`, `integration_service.py`, `integration_config.py`, `integration_health.py`, `integration_events.py`, `oauth_manager.py`, `token_manager.py`, `credential_manager.py`, `schemas.py`, `exceptions.py`, plus `base/`, `gmail/`, `google_calendar/`, `github/`)
+- Built official OAuth 2.0 flows (PKCE S256 + single-use CSRF state + callback origin verification + replay blocking + upstream revocation), rotating/encrypted token storage via the centralized Windows DPAPI `CredentialManager`, and automatic token refresh
+- Registered 31 Gmail, Google Calendar, and GitHub tools in `ToolRegistry` (69 tools total) with deterministic risk classifications (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), single-use approval gating, untrusted-content neutralization, conflict detection, rate-limit `Retry-After` handling on reads, and duplicate-write prevention
+- Added `IntegrationConnection` & `IntegrationSyncState` ORM models + Alembic migration `e6d5701ecdb9`, activated `EMAIL_TASK`, `CALENDAR_TASK`, and `GITHUB_TASK` orchestration in `ToolDiscoveryService`/`PromptManager`, mounted `/api/v1/integrations/*` routes and 9 `integration.*` WebSocket events, built monochrome desktop **Integrations** workspace (`desktop/src/pages/Integrations/`), and documented setup in [INTEGRATIONS_GUIDE.md](INTEGRATIONS_GUIDE.md)
+
+---
+
+## Future Packaging
+
+- **Desktop Installers & Release Packaging**: Production Electron installer distribution (`electron-builder`) and deployment hardening (`docs/DEPLOYMENT.md`)

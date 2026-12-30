@@ -32,6 +32,10 @@ const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> 
     title: 'Scheduler & Recurring Workflows',
     subtitle: 'Timezone-aware one-time, interval, and cron workflows executed through AutomationEngine',
   },
+  integrations: {
+    title: 'Connected Integrations',
+    subtitle: 'OAuth 2.0 external connections, encrypted credentials, health status, and approval-gated tools',
+  },
   approvals: {
     title: 'Security Approvals',
     subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',

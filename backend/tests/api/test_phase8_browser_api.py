@@ -174,7 +174,7 @@ def test_default_ssrf_and_visible_mode_protections(
 ) -> None:
     tools_resp = api_client.get("/api/v1/tools?limit=50")
     assert tools_resp.status_code == 200
-    assert tools_resp.json()["total"] == 38
+    assert tools_resp.json()["total"] == 69
 
     # Visible browser mode rejected by default
     vis_resp = api_client.post(

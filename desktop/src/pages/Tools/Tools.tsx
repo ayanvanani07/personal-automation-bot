@@ -46,7 +46,7 @@ export function Tools() {
 
   const loadTools = useCallback(async () => {
     try {
-      const response = await apiClient.listTools(50, 0);
+      const response = await apiClient.listTools(100, 0);
       setTools(response.items);
       setSelectedTool((prev) => {
         if (prev) {

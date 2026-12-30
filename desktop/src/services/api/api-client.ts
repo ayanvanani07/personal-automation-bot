@@ -28,8 +28,17 @@ import type {
   ExecutionStatus,
   FilesystemSummaryItem,
   HealthResponse,
+  IntegrationConnectionItem,
+  IntegrationDisconnectResponse,
+  IntegrationHealthItem,
+  IntegrationOverviewResponse,
+  IntegrationProvider,
+  IntegrationProviderSummary,
   MessageItem,
   NaturalLanguageSchedulePayload,
+  OAuthCallbackPayload,
+  OAuthStartPayload,
+  OAuthStartResponse,
   PaginatedResponse,
   PlanValidationResponse,
   ScheduleAIProposalResponse,
@@ -164,7 +173,7 @@ export const apiClient = {
       },
     ),
 
-  listTools: (limit = 50, offset = 0): Promise<PaginatedResponse<ToolItem>> =>
+  listTools: (limit = 100, offset = 0): Promise<PaginatedResponse<ToolItem>> =>
     requestJson<PaginatedResponse<ToolItem>>(
       `${API_CONFIG.endpoints.tools}?limit=${limit}&offset=${offset}`,
     ),
@@ -736,4 +745,71 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  listIntegrations: (): Promise<IntegrationOverviewResponse> =>
+    requestJson<IntegrationOverviewResponse>(API_CONFIG.endpoints.integrations),
+
+  getIntegrationProvider: (provider: IntegrationProvider): Promise<IntegrationProviderSummary> =>
+    requestJson<IntegrationProviderSummary>(
+      `${API_CONFIG.endpoints.integrations}/${encodeURIComponent(provider)}`,
+    ),
+
+  checkIntegrationHealth: (
+    provider: IntegrationProvider,
+    connectionId?: string,
+  ): Promise<IntegrationHealthItem[]> => {
+    const query = connectionId ? `?connection_id=${encodeURIComponent(connectionId)}` : '';
+    return requestJson<IntegrationHealthItem[]>(
+      `${API_CONFIG.endpoints.integrations}/${encodeURIComponent(provider)}/health${query}`,
+    );
+  },
+
+  startIntegrationOAuth: (
+    provider: IntegrationProvider,
+    payload: OAuthStartPayload = {},
+  ): Promise<OAuthStartResponse> =>
+    requestJson<OAuthStartResponse>(
+      `${API_CONFIG.endpoints.integrations}/oauth/${encodeURIComponent(provider)}/start`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  completeIntegrationOAuthCallback: (
+    provider: IntegrationProvider,
+    payload: OAuthCallbackPayload,
+  ): Promise<IntegrationConnectionItem> =>
+    requestJson<IntegrationConnectionItem>(
+      `${API_CONFIG.endpoints.integrations}/oauth/${encodeURIComponent(provider)}/callback`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      25000,
+    ),
+
+  reconnectIntegration: (
+    provider: IntegrationProvider,
+    connectionId?: string,
+    payload?: OAuthStartPayload,
+  ): Promise<OAuthStartResponse> => {
+    const query = connectionId ? `?connection_id=${encodeURIComponent(connectionId)}` : '';
+    return requestJson<OAuthStartResponse>(
+      `${API_CONFIG.endpoints.integrations}/${encodeURIComponent(provider)}/reconnect${query}`,
+      {
+        method: 'POST',
+        body: payload ? JSON.stringify(payload) : undefined,
+      },
+    );
+  },
+
+  disconnectIntegration: (
+    provider: IntegrationProvider,
+    connectionId: string,
+  ): Promise<IntegrationDisconnectResponse> =>
+    requestJson<IntegrationDisconnectResponse>(
+      `${API_CONFIG.endpoints.integrations}/${encodeURIComponent(provider)}/connections/${encodeURIComponent(connectionId)}`,
+      { method: 'DELETE' },
+    ),
 };

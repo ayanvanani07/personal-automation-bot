@@ -926,3 +926,102 @@ export interface ScheduleConfirmProposalPayload {
   max_retries: number;
   retry_backoff_seconds: number;
 }
+
+export type IntegrationProvider = 'gmail' | 'google_calendar' | 'github';
+export type IntegrationConnectionStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'expired'
+  | 'revoked'
+  | 'error';
+export type IntegrationSyncStatus = 'idle' | 'syncing' | 'completed' | 'failed';
+
+export interface IntegrationSyncStateItem {
+  id: string;
+  connection_id: string;
+  resource_type: string;
+  sync_cursor: string | null;
+  last_synced_at: string | null;
+  sync_status: IntegrationSyncStatus;
+  error_information: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IntegrationConnectionItem {
+  id: string;
+  provider: IntegrationProvider;
+  account_identifier: string;
+  display_name: string | null;
+  connection_status: IntegrationConnectionStatus;
+  credential_ref: string | null;
+  granted_scopes: string[];
+  connected_at: string | null;
+  last_synced_at: string | null;
+  last_health_check_at: string | null;
+  last_error: string | null;
+  metadata_json: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  sync_states: IntegrationSyncStateItem[];
+}
+
+export interface IntegrationProviderSummary {
+  provider: IntegrationProvider;
+  display_name: string;
+  description: string;
+  oauth_configured: boolean;
+  default_scopes: string[];
+  allowed_scopes: string[];
+  available_tools: string[];
+  connection_count: number;
+  connected_count: number;
+  connections: IntegrationConnectionItem[];
+}
+
+export interface IntegrationOverviewResponse {
+  providers: IntegrationProviderSummary[];
+  total_connections: number;
+  connected_accounts: number;
+}
+
+export interface IntegrationHealthItem {
+  provider: IntegrationProvider;
+  connection_id: string | null;
+  healthy: boolean;
+  status: IntegrationConnectionStatus;
+  checked_at: string;
+  latency_ms: number | null;
+  message: string;
+  rate_limit_remaining: number | null;
+}
+
+export interface OAuthStartPayload {
+  scopes?: string[] | null;
+  redirect_uri?: string | null;
+  origin?: string | null;
+}
+
+export interface OAuthStartResponse {
+  provider: IntegrationProvider;
+  authorization_url: string;
+  state: string;
+  scopes: string[];
+  redirect_uri: string;
+  expires_at: string;
+}
+
+export interface OAuthCallbackPayload {
+  code: string;
+  state: string;
+  origin?: string | null;
+}
+
+export interface IntegrationDisconnectResponse {
+  disconnected: boolean;
+  revoked_upstream: boolean;
+  connection_id: string;
+  provider: IntegrationProvider;
+  account_identifier: string;
+}

@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 APP_NAME = "Personal Automation Bot"
-APP_VERSION = "0.9.0"
+APP_VERSION = "0.10.0"
 API_V1_PREFIX = "/api/v1"
 
 DEFAULT_DATABASE_FILENAME = "personal_automation_bot.db"
@@ -242,6 +242,7 @@ class OrchestrationIntent(StrEnum):
     BROWSER_TASK = "BROWSER_TASK"
     EMAIL_TASK = "EMAIL_TASK"
     CALENDAR_TASK = "CALENDAR_TASK"
+    GITHUB_TASK = "GITHUB_TASK"
     REMINDER_TASK = "REMINDER_TASK"
     WORKFLOW_REQUEST = "WORKFLOW_REQUEST"
     MULTI_STEP_TASK = "MULTI_STEP_TASK"
@@ -648,4 +649,57 @@ class SchedulerErrorCode(StrEnum):
     SCHEDULER_UNAVAILABLE = "SCHEDULER_UNAVAILABLE"
     RETRY_EXHAUSTED = "RETRY_EXHAUSTED"
     APPROVAL_EXPIRED = "APPROVAL_EXPIRED"
+
+
+class IntegrationProvider(StrEnum):
+    """Supported external service integration providers."""
+
+    GMAIL = "gmail"
+    GOOGLE_CALENDAR = "google_calendar"
+    GITHUB = "github"
+
+
+class IntegrationConnectionStatus(StrEnum):
+    """Lifecycle and health states for connected integration accounts."""
+
+    DISCONNECTED = "disconnected"
+    CONNECTING = "connecting"
+    CONNECTED = "connected"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+    ERROR = "error"
+
+
+class IntegrationSyncStatus(StrEnum):
+    """Sync state markers per integration resource stream."""
+
+    IDLE = "idle"
+    SYNCING = "syncing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class IntegrationErrorCode(StrEnum):
+    """Normalized error codes surfaced across external integrations and OAuth flows."""
+
+    INTEGRATION_NOT_FOUND = "INTEGRATION_NOT_FOUND"
+    PROVIDER_NOT_SUPPORTED = "PROVIDER_NOT_SUPPORTED"
+    CONNECTION_NOT_FOUND = "CONNECTION_NOT_FOUND"
+    ACCOUNT_OWNERSHIP_MISMATCH = "ACCOUNT_OWNERSHIP_MISMATCH"
+    OAUTH_NOT_CONFIGURED = "OAUTH_NOT_CONFIGURED"
+    INVALID_OAUTH_STATE = "INVALID_OAUTH_STATE"
+    OAUTH_STATE_REPLAYED = "OAUTH_STATE_REPLAYED"
+    OAUTH_ORIGIN_MISMATCH = "OAUTH_ORIGIN_MISMATCH"
+    OAUTH_EXCHANGE_FAILED = "OAUTH_EXCHANGE_FAILED"
+    TOKEN_EXPIRED = "TOKEN_EXPIRED"
+    TOKEN_REVOKED = "TOKEN_REVOKED"
+    INSUFFICIENT_SCOPES = "INSUFFICIENT_SCOPES"
+    RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED"
+    QUOTA_EXCEEDED = "QUOTA_EXCEEDED"
+    PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
+    NETWORK_TIMEOUT = "NETWORK_TIMEOUT"
+    RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
+    PERMISSION_DENIED = "PERMISSION_DENIED"
+    INVALID_REQUEST = "INVALID_REQUEST"
+    DUPLICATE_OPERATION_PREVENTED = "DUPLICATE_OPERATION_PREVENTED"
 

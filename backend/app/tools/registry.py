@@ -4,9 +4,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.constants import IntegrationProvider
 from app.core.exceptions import NotFoundError, PermissionDeniedError
+from app.integrations import (
+    IntegrationManager,
+    build_integration_tools,
+    register_default_integrations,
+)
 from app.models.tool import Tool
 from app.schemas.tool import ToolUpdate
+from app.security.credential_manager import CredentialManager, InMemoryCredentialStore
 from app.security.permission_manager import (
     ExecutionAuthorization,
     is_valid_execution_authorization,
@@ -131,10 +138,28 @@ class ToolRegistry:
         return tool.execute(authorization.parameters, context)
 
 
-def build_default_tool_registry(browser_manager: BrowserManager | None = None) -> ToolRegistry:
-    """Create the default registry with Phase 3, Phase 7, and Phase 8 tools."""
+def build_default_tool_registry(
+    browser_manager: BrowserManager | None = None,
+    integration_manager: IntegrationManager | None = None,
+) -> ToolRegistry:
+    """Create the default registry with Phase 3, Phase 7, Phase 8, and Phase 10 tools."""
     registry = ToolRegistry()
-    active_browser_manager = browser_manager or BrowserManager(settings=get_settings())
+    active_settings = get_settings()
+    active_browser_manager = browser_manager or BrowserManager(settings=active_settings)
+    active_integration_manager = integration_manager or IntegrationManager(
+        settings=active_settings,
+        credential_manager=CredentialManager(InMemoryCredentialStore()),
+    )
+    if not active_integration_manager.registry.list_adapters():
+        register_default_integrations(active_integration_manager)
+    else:
+        for expected in (IntegrationProvider.GMAIL, IntegrationProvider.GOOGLE_CALENDAR, IntegrationProvider.GITHUB):
+            try:
+                active_integration_manager.registry.get(expected)
+            except Exception:  # noqa: BLE001
+                register_default_integrations(active_integration_manager)
+                break
+
     tools = [
         FileReaderTool(),
         FileWriterTool(),
@@ -150,6 +175,7 @@ def build_default_tool_registry(browser_manager: BrowserManager | None = None) -
         WindowsWindowManagerTool(),
         WindowsInputControllerTool(),
         *build_browser_tools(active_browser_manager),
+        *build_integration_tools(active_integration_manager),
     ]
     for tool in tools:
         registry.register(tool)

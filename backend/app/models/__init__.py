@@ -8,6 +8,7 @@ from app.models.automation_execution import AutomationExecution, AutomationExecu
 from app.models.browser_session import BrowserSessionRecord
 from app.models.conversation import Conversation
 from app.models.execution_log import ExecutionLog
+from app.models.integration import IntegrationConnection, IntegrationSyncState
 from app.models.message import Message
 from app.models.schedule import Schedule, ScheduleExecution
 from app.models.task import Task
@@ -27,6 +28,8 @@ __all__ = [
     "BrowserSessionRecord",
     "Conversation",
     "ExecutionLog",
+    "IntegrationConnection",
+    "IntegrationSyncState",
     "Message",
     "Schedule",
     "ScheduleExecution",

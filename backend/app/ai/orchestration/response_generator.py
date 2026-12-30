@@ -23,9 +23,10 @@ class ResponseGenerator:
         label_map = {
             OrchestrationIntent.BROWSER_TASK: "browser automation",
             OrchestrationIntent.OPEN_APPLICATION: "Windows application control",
-            OrchestrationIntent.EMAIL_TASK: "email integration",
+            OrchestrationIntent.EMAIL_TASK: "Gmail integration",
             OrchestrationIntent.CALENDAR_TASK: "Google Calendar integration",
-            OrchestrationIntent.REMINDER_TASK: "scheduler/reminder execution",
+            OrchestrationIntent.GITHUB_TASK: "GitHub integration",
+            OrchestrationIntent.REMINDER_TASK: "recurring scheduler workflows (/api/v1/schedules/propose)",
             OrchestrationIntent.UNSUPPORTED_REQUEST: "this requested action",
         }
         capability = label_map.get(intent, intent.value.lower().replace("_", " "))

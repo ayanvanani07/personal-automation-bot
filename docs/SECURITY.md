@@ -141,3 +141,21 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
 3. **AI Proposal Confirmation Boundary**:
    - Natural-language schedule extraction (`/api/v1/schedules/propose`) validates triggers and candidate plans in read-only proposal mode and requires explicit confirmation (`/api/v1/schedules/confirm` with `confirmed: true`) before persisting or scheduling jobs.
 
+---
+
+## Phase 10 Security Controls (External Integrations & OAuth 2.0)
+
+1. **Zero Secret Exposure & DPAPI Vault Storage**:
+   - OAuth `access_token` and `refresh_token` bundles are serialized strictly into the centralized DPAPI-encrypted `CredentialManager` vault (`integration.<provider>.<connection_id>`), never into SQLite columns, React state, WebSocket frames, or `ExecutionLog` records.
+   - OAuth client secrets are read strictly from environment variables and never exposed to React or API payloads.
+2. **OAuth CSRF, Origin, Scope & Replay Defenses**:
+   - `OAuthManager` issues PKCE (S256) challenges and single-use CSRF `state` tokens validated alongside provider identity and callback origin, rejecting replayed state tokens (`409 OAUTH_STATE_REPLAYED`) and unauthorized scope escalation (`403 INSUFFICIENT_SCOPES`).
+   - Production configuration enforces HTTPS callback URIs (`app_env=production`).
+3. **Least-Privilege Risk & Approval Enforcement**:
+   - Gmail send/trash (`HIGH`), Google Calendar create/update/delete (`HIGH`), GitHub issue create/update/comment/review (`MEDIUM` + `REQUIRE_APPROVAL`), and GitHub PR merge (`CRITICAL`) enforce single-use `Approval` verification and `ExecutionAuthorization`.
+   - Repository deletion is omitted and denied by `PolicyEngine`.
+4. **External Prompt Injection, Header Injection & Idempotency**:
+   - All inbound emails, calendar descriptions, GitHub issues/PRs/commits pass through `neutralize_untrusted_text()` with explicit `untrusted_source=True` boundaries.
+   - MIME builders reject CRLF header injection; write endpoints enforce `idempotency_key` deduplication and never auto-retry failed external mutations.
+
+

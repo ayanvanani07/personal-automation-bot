@@ -4,6 +4,7 @@ export type ActiveRouteId =
   | 'automations'
   | 'browser'
   | 'scheduler'
+  | 'integrations'
   | 'approvals'
   | 'tools'
   | 'settings';
@@ -26,7 +27,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
   { id: 'scheduler', label: 'Scheduler', active: true },
   { id: 'approvals', label: 'Approvals', active: true },
   { id: 'tools', label: 'Tools', active: true },
-  { id: 'integrations', label: 'Integrations', active: false, phaseBadge: 'Future' },
+  { id: 'integrations', label: 'Integrations', active: true },
   { id: 'history', label: 'History', active: false, phaseBadge: 'Future' },
   { id: 'settings', label: 'Settings', active: true },
 ];

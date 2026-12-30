@@ -5,6 +5,7 @@ import { Assistant } from '@/pages/Assistant/Assistant';
 import { Automations } from '@/pages/Automations/Automations';
 import { Browser } from '@/pages/Browser/Browser';
 import { Dashboard } from '@/pages/Dashboard/Dashboard';
+import { Integrations } from '@/pages/Integrations/Integrations';
 import { Scheduler } from '@/pages/Scheduler/Scheduler';
 import { Settings } from '@/pages/Settings/Settings';
 import { Tools } from '@/pages/Tools/Tools';
@@ -24,6 +25,8 @@ export function AppRoutes({ activeRoute, diagnostics }: AppRoutesProps) {
       return <Browser />;
     case 'scheduler':
       return <Scheduler />;
+    case 'integrations':
+      return <Integrations />;
     case 'approvals':
       return <Approvals />;
     case 'tools':

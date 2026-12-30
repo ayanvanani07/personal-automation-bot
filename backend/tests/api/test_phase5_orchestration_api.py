@@ -263,24 +263,24 @@ def test_orchestration_invalid_json_provider_unavailable_and_unsupported_intent(
     assert bad_intent.json()["error"] == "INTENT_CLASSIFICATION_FAILED"
 
     # 2. Unsupported future-phase intent -> 422 UNSUPPORTED_INTENT on /plan, safe message on /chat
-    def email_intent_handler(_: httpx2.Request) -> httpx2.Response:
+    def reminder_intent_handler(_: httpx2.Request) -> httpx2.Response:
         obj = {
-            "intent": "EMAIL_TASK",
+            "intent": "REMINDER_TASK",
             "confidence": 0.91,
-            "entities": {"recipient": "team@example.com"},
+            "entities": {"reminder": "Standup"},
             "required_parameters": [],
             "missing_parameters": [],
             "requires_clarification": False,
             "clarification_question": None,
-            "reasoning": "Email task requested.",
+            "reasoning": "Recurring reminder task requested.",
         }
         return httpx2.Response(
             200,
             json={"model": "llama3.2:1b", "message": {"role": "assistant", "content": json.dumps(obj)}, "done": True},
         )
 
-    factory.set_transport_override("ollama", httpx2.MockTransport(email_intent_handler))
-    unsup_plan = api_client.post("/api/v1/ai/plan", json={"message": "Send an email update to the team"})
+    factory.set_transport_override("ollama", httpx2.MockTransport(reminder_intent_handler))
+    unsup_plan = api_client.post("/api/v1/ai/plan", json={"message": "Set a daily standup reminder"})
     assert unsup_plan.status_code == 422
     assert unsup_plan.json()["error"] == "UNSUPPORTED_INTENT"
 

@@ -206,5 +206,44 @@ class RiskClassifier:
                 reasons=["Controlled non-sensitive form field fill."],
             )
 
+        if tool_name == "github_merge_pull_request":
+            return RiskAssessment(
+                level=RiskLevel.CRITICAL,
+                reasons=["Merging a GitHub pull request mutates target branch history permanently."],
+            )
+
+        if tool_name in {
+            "gmail_send_message",
+            "gmail_trash_message",
+            "calendar_create_event",
+            "calendar_update_event",
+            "calendar_delete_event",
+        }:
+            return RiskAssessment(
+                level=RiskLevel.HIGH,
+                reasons=[f"External mutation tool '{tool_name}' requires explicit user approval."],
+            )
+
+        if tool_name in {
+            "gmail_create_draft",
+            "gmail_mark_read",
+            "gmail_archive_message",
+            "gmail_add_label",
+            "github_create_issue",
+            "github_update_issue",
+            "github_add_issue_comment",
+            "github_create_pr_review",
+        }:
+            return RiskAssessment(
+                level=RiskLevel.MEDIUM,
+                reasons=[f"External service modification '{tool_name}' classified as MEDIUM risk."],
+            )
+
+        if category == ToolCategory.INTEGRATION:
+            return RiskAssessment(
+                level=RiskLevel.LOW,
+                reasons=[f"Read-only external integration query ('{tool_name}')."],
+            )
+
         reasons.append(f"Default risk classification for '{tool_name}'.")
         return RiskAssessment(level=default_risk, reasons=reasons)

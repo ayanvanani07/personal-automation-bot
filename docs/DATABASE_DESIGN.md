@@ -34,6 +34,7 @@ ai_plans      ──< schedules         (ondelete: SET NULL, nullable)
 schedules     ──< schedule_executions (ondelete: SET NULL — preserves execution audit history)
 ai_plans      ──< schedule_executions (ondelete: SET NULL, per-occurrence cloned plan)
 automation_executions ── schedule_executions (1:1 via unique execution_id, ondelete: SET NULL)
+integration_connections ──< integration_sync_states (ondelete: CASCADE, unique(connection_id, resource_type))
 app_settings                        (standalone typed config store)
 tools                               (standalone tool config store; Phase 7 extended category check constraint)
 windows_application_definitions     (user-registered custom Windows executables & launch preferences)
@@ -62,6 +63,8 @@ ai_provider_configs                 (standalone non-secret AI provider state)
 16. **`WindowsApplicationDefinition` (`windows_application_definitions`)**: `id`, `app_id` (unique, indexed), `display_name`, `executable_path`, `category`, `source_type` (`custom|catalog_override`), `aliases` (JSON), `description`, `launch_preferences` (JSON), `enabled`, `created_at`, `updated_at`. Never stores window titles or keystroke history.
 17. **`BrowserSessionRecord` (`browser_sessions`)**: `id`, `browser_type` (`chromium`), `session_name`, `headless`, `status` (`creating|active|disconnected|closed|failed`), `active_page_id`, `page_count`, `current_url` (sanitized), `current_title`, `error_message`, `created_at`, `last_activity_at`, `closed_at`. Strictly excludes browser cookies, passwords, or auth session tokens.
 18. **`ScheduleExecution` (`schedule_executions`)**: `id`, `schedule_id` (nullable FK `schedules.id` `ondelete: SET NULL`), `schedule_name` (retained snapshot name), `plan_id` (nullable FK `ai_plans.id`), `execution_id` (unique nullable FK `automation_executions.id` `ondelete: SET NULL`), `claim_key` (unique transactional claim lock), `scheduled_time`, `actual_start_time`, `completion_time`, `execution_status` (`CLAIMED|RUNNING|AWAITING_APPROVAL|COMPLETED|PARTIALLY_COMPLETED|FAILED|SKIPPED|BLOCKED|CANCELLED|RETRYING`), `retry_count`, `error_information`, `result_summary`, `is_misfire`, `recovery_reason`, `created_at`.
+19. **`IntegrationConnection` (`integration_connections`)**: `id`, `provider` (`gmail|google_calendar|github`), `account_identifier` (normalized lowercase), `display_name`, `connection_status` (`disconnected|connecting|connected|expired|revoked|error`), `credential_ref` (vault key reference ONLY — zero plaintext tokens stored), `granted_scopes` (JSON list), `connected_at`, `last_synced_at`, `last_health_check_at`, `last_error`, `metadata_json` (JSON), `created_at`, `updated_at`. Unique `(provider, account_identifier)` enables multi-account connections.
+20. **`IntegrationSyncState` (`integration_sync_states`)**: `id`, `connection_id` (FK `integration_connections.id` `ondelete: CASCADE`), `resource_type`, `sync_cursor`, `last_synced_at`, `sync_status` (`idle|syncing|completed|failed`), `error_information`, `created_at`, `updated_at`. Unique `(connection_id, resource_type)`.
 
 ---
 

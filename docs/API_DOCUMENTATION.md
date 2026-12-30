@@ -299,4 +299,23 @@ All scheduled automations execute exclusively through `ScheduleExecutor -> Autom
 
 Phase 9 normalized error codes (`ErrorResponse.error`): `SCHEDULE_NOT_FOUND`, `DUPLICATE_SCHEDULE_NAME`, `INVALID_TRIGGER_CONFIGURATION`, `INVALID_CRON_EXPRESSION`, `INVALID_TIMEZONE`, `AMBIGUOUS_LOCAL_TIME`, `NONEXISTENT_LOCAL_TIME`, `FREQUENCY_LIMIT_EXCEEDED`, `INVALID_SCHEDULE_TRANSITION`, `PLAN_NOT_ELIGIBLE`, `EXECUTION_ALREADY_CLAIMED`, `SCHEDULER_ALREADY_RUNNING`, `SCHEDULER_UNAVAILABLE`, `RETRY_EXHAUSTED`, and `APPROVAL_EXPIRED`.
 
+---
+
+## 14. External Integrations & Connected Services (`/api/v1/integrations`)
+
+All mutating Gmail, Google Calendar, and GitHub actions enforce centralized `PermissionManager` checks, single-use `Approval` verification, and execution strictly via `ToolRegistry.execute_authorized()`. No endpoint or response ever returns access tokens, refresh tokens, or client secrets:
+
+- `GET /api/v1/integrations`: Lists supported providers (`gmail`, `google_calendar`, `github`), OAuth environment readiness, least-privilege scopes, available tool names, and non-secret account metadata.
+- `GET /api/v1/integrations/connections/{connection_id}`: Retrieves connection metadata and sync stream cursors for one account.
+- `GET /api/v1/integrations/{provider}`, `GET /api/v1/integrations/{provider}/status`, `GET /api/v1/integrations/{provider}/health`: Inspects provider account status and executes live health probes.
+- `GET /api/v1/integrations/oauth/{provider}/authorize`, `POST /api/v1/integrations/oauth/{provider}/start`: Generates OAuth authorization URLs with PKCE S256 and single-use CSRF `state`.
+- `POST /api/v1/integrations/oauth/{provider}/callback`, `GET /api/v1/integrations/oauth/{provider}/callback`: Verifies single-use state & origin (blocking replay with `409 OAUTH_STATE_REPLAYED`), exchanges authorization code, stores tokens in encrypted DPAPI vault, and upserts `IntegrationConnection`.
+- `POST /api/v1/integrations/{provider}/reconnect`, `POST /api/v1/integrations/oauth/{provider}/revoke/{connection_id}`, `DELETE /api/v1/integrations/{provider}/connections/{connection_id}`: Re-authenticates, revokes tokens upstream, and deletes encrypted vault secrets cleanly.
+- **Gmail**: `GET /api/v1/integrations/gmail/messages`, `GET /api/v1/integrations/gmail/messages/search?q=`, `GET /api/v1/integrations/gmail/messages/{message_id}`, `GET /api/v1/integrations/gmail/threads/{thread_id}`, `GET /api/v1/integrations/gmail/labels`, `POST /api/v1/integrations/gmail/drafts`, `POST /api/v1/integrations/gmail/messages/send` (`APPROVAL_REQUIRED` without valid `approval_id`).
+- **Google Calendar**: `GET /api/v1/integrations/google_calendar/calendars`, `GET /api/v1/integrations/google_calendar/events`, `GET /api/v1/integrations/google_calendar/free-time`, `GET /api/v1/integrations/google_calendar/events/{event_id}`, `POST /api/v1/integrations/google_calendar/events`, `PATCH /api/v1/integrations/google_calendar/events/{event_id}`, `DELETE /api/v1/integrations/google_calendar/events/{event_id}` (writes enforce `APPROVAL_REQUIRED`).
+- **GitHub**: `GET /api/v1/integrations/github/repositories`, `GET /api/v1/integrations/github/repositories/{owner}/{repo}`, `GET /api/v1/integrations/github/repositories/{owner}/{repo}/issues`, `POST|PATCH /api/v1/integrations/github/repositories/{owner}/{repo}/issues*`, `POST /api/v1/integrations/github/repositories/{owner}/{repo}/issues/{issue_number}/comments`, `GET /api/v1/integrations/github/repositories/{owner}/{repo}/pulls`, `GET /api/v1/integrations/github/repositories/{owner}/{repo}/pulls/{pr_number}` (issue/comment writes enforce `APPROVAL_REQUIRED`).
+
+Phase 10 normalized error codes (`ErrorResponse.error`): `INTEGRATION_NOT_FOUND`, `PROVIDER_NOT_SUPPORTED`, `CONNECTION_NOT_FOUND`, `ACCOUNT_OWNERSHIP_MISMATCH`, `OAUTH_NOT_CONFIGURED`, `INVALID_OAUTH_STATE`, `OAUTH_STATE_REPLAYED`, `OAUTH_ORIGIN_MISMATCH`, `OAUTH_EXCHANGE_FAILED`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `INSUFFICIENT_SCOPES`, `RATE_LIMIT_EXCEEDED`, `QUOTA_EXCEEDED`, `PROVIDER_UNAVAILABLE`, `NETWORK_TIMEOUT`, `RESOURCE_NOT_FOUND`, `PERMISSION_DENIED`, `INVALID_REQUEST`, and `DUPLICATE_OPERATION_PREVENTED`.
+
+
 

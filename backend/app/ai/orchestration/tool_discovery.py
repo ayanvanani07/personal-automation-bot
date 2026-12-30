@@ -66,12 +66,47 @@ _INTENT_TOOL_MAP: dict[OrchestrationIntent, tuple[str, ...]] = {
         "browser_screenshot",
         "browser_download",
     ),
+    OrchestrationIntent.EMAIL_TASK: (
+        "gmail_list_messages",
+        "gmail_search_messages",
+        "gmail_get_message",
+        "gmail_get_thread",
+        "gmail_list_labels",
+        "gmail_create_draft",
+        "gmail_mark_read",
+        "gmail_archive_message",
+        "gmail_add_label",
+        "gmail_send_message",
+        "gmail_trash_message",
+    ),
+    OrchestrationIntent.CALENDAR_TASK: (
+        "calendar_list_calendars",
+        "calendar_list_events",
+        "calendar_get_event",
+        "calendar_find_free_time",
+        "calendar_create_event",
+        "calendar_update_event",
+        "calendar_delete_event",
+    ),
+    OrchestrationIntent.GITHUB_TASK: (
+        "github_list_repositories",
+        "github_get_repository",
+        "github_list_branches",
+        "github_list_commits",
+        "github_list_issues",
+        "github_get_issue",
+        "github_create_issue",
+        "github_update_issue",
+        "github_add_issue_comment",
+        "github_list_pull_requests",
+        "github_get_pull_request",
+        "github_create_pr_review",
+        "github_merge_pull_request",
+    ),
 }
 
 _FUTURE_PHASE_INTENTS: frozenset[OrchestrationIntent] = frozenset(
     {
-        OrchestrationIntent.EMAIL_TASK,
-        OrchestrationIntent.CALENDAR_TASK,
         OrchestrationIntent.REMINDER_TASK,
     }
 )

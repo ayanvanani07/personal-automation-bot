@@ -11,9 +11,11 @@ from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.events.event_manager import EventManager
+from app.integrations import IntegrationManager, IntegrationService
 from app.scheduling import NaturalLanguageSchedulePlanner, SchedulerManager
 from app.schemas.common import PaginationParams
 from app.security.credential_manager import CredentialManager
+from app.security.permission_manager import PermissionManager
 from app.tools.browser.browser_manager import BrowserManager
 from app.tools.registry import ToolRegistry
 
@@ -80,3 +82,18 @@ def get_scheduler_manager(request: Request) -> SchedulerManager:
 def get_schedule_planner(request: Request) -> NaturalLanguageSchedulePlanner:
     """Return the active NaturalLanguageSchedulePlanner attached to application state."""
     return request.app.state.schedule_planner
+
+
+def get_integration_manager(request: Request) -> IntegrationManager:
+    """Return the active IntegrationManager attached to application state."""
+    return request.app.state.integration_manager
+
+
+def get_integration_service(request: Request) -> IntegrationService:
+    """Return the active IntegrationService attached to application state."""
+    return request.app.state.integration_service
+
+
+def get_permission_manager(request: Request) -> PermissionManager:
+    """Return the active PermissionManager attached to application state."""
+    return request.app.state.permission_manager

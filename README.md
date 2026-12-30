@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 9 (Scheduling & Recurring Workflows Complete)**
-> Phase 9 adds persistent APScheduler automation scheduling (`backend/app/scheduling/`), IANA timezone & deterministic DST resolution (`EARLIER`, `LATER`, `SKIP`, `RAISE`), misfire recovery (`SKIP`, `RUN_ONCE_AFTER_RESTART`, `RUN_IF_WITHIN_GRACE_PERIOD`) with duplicate-claim prevention, approval-aware execution policies (`WAIT_FOR_APPROVAL` with TTL expiration & `SKIP_IF_APPROVAL_REQUIRED`), safe non-destructive exponential-backoff retries, natural-language proposal + explicit confirmation (`/api/v1/schedules/propose|confirm`), real-time `schedule.*` WebSocket events, Alembic migration `5111e9a51258`, and the monochrome **Scheduler** desktop workspace alongside Phases 1–8 (`AutomationEngine`, Playwright Chromium browser automation, Windows desktop/filesystem automation, zero-cost Ollama/Gemini AI, and DPAPI credential security). External integrations and installer packaging remain reserved for Phase 10.
+> **Current Status — Phase 10 (External Integrations & Connected Services Complete)**
+> Phase 10 integrates **Gmail**, **Google Calendar**, and **GitHub** via official REST APIs and OAuth 2.0 (`backend/app/integrations/`), encrypting all access/refresh tokens in the Windows DPAPI `CredentialManager` vault and tracking non-secret multi-account metadata and sync cursors in `integration_connections` / `integration_sync_states` (Alembic migration `e6d5701ecdb9`). Exposes 31 policy-gated tools in `ToolRegistry` (69 total tools), full AI orchestration support (`EMAIL_TASK`, `CALENDAR_TASK`, `GITHUB_TASK`, `MULTI_STEP_TASK`), `/api/v1/integrations/*` endpoints, 9 `integration.*` WebSocket events, and the monochrome **Integrations** desktop workspace alongside Phases 1–9.
 
 ---
 
@@ -84,6 +84,7 @@ To stop background dev processes cleanly:
 - `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
 - `GET|POST|DELETE /api/v1/browser/sessions*`, `POST|DELETE /api/v1/browser/sessions/{id}/pages*`, `GET /api/v1/browser/sessions/{id}/content`, `GET /api/v1/browser/artifacts*` — Isolated Playwright Chromium session lifecycle, untrusted-marked page inspection, and confined screenshot/download artifacts
 - `GET|POST /api/v1/schedules*`, `POST /api/v1/schedules/validate`, `POST /api/v1/schedules/propose|confirm`, `GET /api/v1/schedules/executions`, `POST /api/v1/schedules/{id}/pause|resume|enable|disable|cancel|trigger`, `GET /api/v1/schedules/{id}/next-run|executions` — Persistent APScheduler recurring/one-time workflows executed strictly via `AutomationEngine`
+- `GET|POST|DELETE /api/v1/integrations*`, `POST|GET /api/v1/integrations/oauth/{provider}/*`, `GET|POST /api/v1/integrations/gmail/*`, `GET|POST|PATCH|DELETE /api/v1/integrations/google_calendar/*`, `GET|POST|PATCH /api/v1/integrations/github/*` — OAuth 2.0 multi-account integrations and approval-gated Gmail, Calendar, and GitHub operations
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -101,6 +102,7 @@ To stop background dev processes cleanly:
 - [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)
 - [Browser Automation Guide](docs/BROWSER_AUTOMATION_GUIDE.md)
 - [Scheduler & Recurring Workflows Guide](docs/SCHEDULER_GUIDE.md)
+- [External Integrations Guide](docs/INTEGRATIONS_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

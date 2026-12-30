@@ -21,6 +21,11 @@ from app.core.logging import configure_logging
 from app.database.initialization import initialize_database
 from app.database.session import dispose_engine, session_scope
 from app.events.event_manager import EventManager
+from app.integrations import (
+    IntegrationManager,
+    IntegrationService,
+    register_default_integrations,
+)
 from app.scheduling import NaturalLanguageSchedulePlanner, SchedulerManager
 from app.security.credential_manager import (
     CredentialManager,
@@ -67,13 +72,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.browser_manager = browser_manager
 
-    tool_registry = getattr(app.state, "tool_registry", None) or build_default_tool_registry(
-        browser_manager=browser_manager
-    )
-    with session_scope() as db:
-        tool_registry.sync_to_database(db)
-    app.state.tool_registry = tool_registry
-
     if getattr(app.state, "credential_manager", None) is None:
         store = (
             WindowsDPAPICredentialStore(settings.resolved_credentials_vault_path)
@@ -81,6 +79,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             else InMemoryCredentialStore()
         )
         app.state.credential_manager = CredentialManager(store)
+
+    integration_manager = getattr(app.state, "integration_manager", None)
+    if integration_manager is None:
+        integration_manager = IntegrationManager(
+            settings=settings,
+            credential_manager=app.state.credential_manager,
+            event_manager=event_manager,
+        )
+        register_default_integrations(integration_manager)
+    app.state.integration_manager = integration_manager
+    app.state.integration_service = getattr(app.state, "integration_service", None) or IntegrationService(
+        manager=integration_manager
+    )
+
+    tool_registry = getattr(app.state, "tool_registry", None) or build_default_tool_registry(
+        browser_manager=browser_manager,
+        integration_manager=integration_manager,
+    )
+    with session_scope() as db:
+        tool_registry.sync_to_database(db)
+    app.state.tool_registry = tool_registry
 
     ai_manager = getattr(app.state, "ai_provider_manager", None)
     if ai_manager is None:
