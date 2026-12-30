@@ -3,6 +3,7 @@ export type ActiveRouteId =
   | 'assistant'
   | 'automations'
   | 'browser'
+  | 'scheduler'
   | 'approvals'
   | 'tools'
   | 'settings';
@@ -22,6 +23,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
   { id: 'assistant', label: 'Assistant', active: true },
   { id: 'automations', label: 'Desktop & Files', active: true },
   { id: 'browser', label: 'Browser', active: true },
+  { id: 'scheduler', label: 'Scheduler', active: true },
   { id: 'approvals', label: 'Approvals', active: true },
   { id: 'tools', label: 'Tools', active: true },
   { id: 'integrations', label: 'Integrations', active: false, phaseBadge: 'Future' },

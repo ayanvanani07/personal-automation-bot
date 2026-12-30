@@ -18,5 +18,6 @@ export const API_CONFIG = {
     executions: '/executions',
     windows: '/windows',
     browser: '/browser',
+    schedules: '/schedules',
   },
 } as const;

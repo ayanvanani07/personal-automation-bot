@@ -14,12 +14,14 @@ from app.ai import (
     build_default_ai_provider_registry,
 )
 from app.ai.orchestration import AIOrchestrator
+from app.ai.orchestration.model_router import ModelRouter
 from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.database.initialization import initialize_database
 from app.database.session import dispose_engine, session_scope
 from app.events.event_manager import EventManager
+from app.scheduling import NaturalLanguageSchedulePlanner, SchedulerManager
 from app.security.credential_manager import (
     CredentialManager,
     InMemoryCredentialStore,
@@ -126,6 +128,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
     app.state.automation_engine = automation_engine
 
+    scheduler_manager = getattr(app.state, "scheduler_manager", None) or SchedulerManager(
+        automation_engine=automation_engine,
+        settings=settings,
+        tool_registry=tool_registry,
+        permission_manager=permission_manager,
+        allowed_roots=settings.resolved_allowed_filesystem_roots,
+        event_manager=event_manager,
+    )
+    app.state.scheduler_manager = scheduler_manager
+
+    schedule_planner = getattr(
+        app.state, "schedule_planner", None
+    ) or NaturalLanguageSchedulePlanner(
+        orchestrator=app.state.ai_orchestrator,
+        model_router=ModelRouter(ai_manager, event_manager=event_manager),
+        trigger_manager=scheduler_manager.trigger_manager,
+        validator=scheduler_manager.validator,
+    )
+    app.state.schedule_planner = schedule_planner
+
+    scheduler_manager.start(loop=asyncio.get_running_loop())
+
     logger.info(
         "%s v%s started in %s mode",
         settings.app_name,
@@ -135,6 +159,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        scheduler_manager.shutdown()
         browser_manager.shutdown_all()
         event_manager.set_event_loop(None)
         dispose_engine()

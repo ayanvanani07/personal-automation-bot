@@ -28,6 +28,10 @@ const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> 
     title: 'Managed Browser Automation',
     subtitle: 'Isolated Playwright Chromium sessions, SSRF-guarded navigation, inspection, and captures',
   },
+  scheduler: {
+    title: 'Scheduler & Recurring Workflows',
+    subtitle: 'Timezone-aware one-time, interval, and cron workflows executed through AutomationEngine',
+  },
   approvals: {
     title: 'Security Approvals',
     subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',

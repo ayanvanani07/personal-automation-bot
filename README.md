@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 7 (Advanced Filesystem & Windows Desktop Automation Complete)**
-> Phase 7 extends the toolset with modular Windows desktop automation (`backend/app/tools/windows/`: `windows_apps`, `windows_windows`, disabled-by-default `windows_input`), bounded Start Menu + Registry `App Paths` + custom exe catalog discovery (`WindowsApplicationDefinition`), confined File Explorer & document opening, identity-verified window management, expanded host hardware/process telemetry, and deterministic `filesystem_inspector` + approval-gated `filesystem_organizer` tools accessible through Phase 5 orchestration (`OPEN_APPLICATION`), Phase 6 executions, `/api/v1/windows/*`, and the monochrome **Desktop & Files (`Automations`)** workspace. Playwright browser automation, external integrations, scheduling, and installers remain excluded and reserved for Phases 8–10.
+> **Current Status — Phase 9 (Scheduling & Recurring Workflows Complete)**
+> Phase 9 adds persistent APScheduler automation scheduling (`backend/app/scheduling/`), IANA timezone & deterministic DST resolution (`EARLIER`, `LATER`, `SKIP`, `RAISE`), misfire recovery (`SKIP`, `RUN_ONCE_AFTER_RESTART`, `RUN_IF_WITHIN_GRACE_PERIOD`) with duplicate-claim prevention, approval-aware execution policies (`WAIT_FOR_APPROVAL` with TTL expiration & `SKIP_IF_APPROVAL_REQUIRED`), safe non-destructive exponential-backoff retries, natural-language proposal + explicit confirmation (`/api/v1/schedules/propose|confirm`), real-time `schedule.*` WebSocket events, Alembic migration `5111e9a51258`, and the monochrome **Scheduler** desktop workspace alongside Phases 1–8 (`AutomationEngine`, Playwright Chromium browser automation, Windows desktop/filesystem automation, zero-cost Ollama/Gemini AI, and DPAPI credential security). External integrations and installer packaging remain reserved for Phase 10.
 
 ---
 
@@ -83,6 +83,7 @@ To stop background dev processes cleanly:
 - `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, and audit logs
 - `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
 - `GET|POST|DELETE /api/v1/browser/sessions*`, `POST|DELETE /api/v1/browser/sessions/{id}/pages*`, `GET /api/v1/browser/sessions/{id}/content`, `GET /api/v1/browser/artifacts*` — Isolated Playwright Chromium session lifecycle, untrusted-marked page inspection, and confined screenshot/download artifacts
+- `GET|POST /api/v1/schedules*`, `POST /api/v1/schedules/validate`, `POST /api/v1/schedules/propose|confirm`, `GET /api/v1/schedules/executions`, `POST /api/v1/schedules/{id}/pause|resume|enable|disable|cancel|trigger`, `GET /api/v1/schedules/{id}/next-run|executions` — Persistent APScheduler recurring/one-time workflows executed strictly via `AutomationEngine`
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -99,6 +100,7 @@ To stop background dev processes cleanly:
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
 - [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)
 - [Browser Automation Guide](docs/BROWSER_AUTOMATION_GUIDE.md)
+- [Scheduler & Recurring Workflows Guide](docs/SCHEDULER_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

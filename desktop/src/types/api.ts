@@ -70,6 +70,7 @@ export interface ApprovalItem {
   requested_at: string;
   decided_at: string | null;
   consumed_at: string | null;
+  expires_at?: string | null;
   rejection_reason: string | null;
 }
 
@@ -715,4 +716,213 @@ export interface BrowserArtifactItem {
 export interface BrowserArtifactListResponse {
   screenshots: BrowserArtifactItem[];
   downloads: BrowserArtifactItem[];
+}
+
+export type ScheduleTriggerType = 'cron' | 'interval' | 'date';
+export type ScheduleStatus = 'ACTIVE' | 'PAUSED' | 'DISABLED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+export type ScheduleExecutionStatus =
+  | 'CLAIMED'
+  | 'RUNNING'
+  | 'AWAITING_APPROVAL'
+  | 'COMPLETED'
+  | 'PARTIALLY_COMPLETED'
+  | 'FAILED'
+  | 'SKIPPED'
+  | 'BLOCKED'
+  | 'CANCELLED'
+  | 'RETRYING';
+export type ScheduleMisfirePolicy =
+  | 'SKIP'
+  | 'RUN_ONCE_AFTER_RESTART'
+  | 'RUN_IF_WITHIN_GRACE_PERIOD';
+export type ScheduleApprovalPolicy = 'WAIT_FOR_APPROVAL' | 'SKIP_IF_APPROVAL_REQUIRED';
+export type DSTResolutionPolicy = 'EARLIER' | 'LATER' | 'SKIP' | 'RAISE';
+
+export interface ScheduleUpcomingRunItem {
+  utc_time: string;
+  local_time: string;
+  timezone: string;
+}
+
+export interface ScheduleItem {
+  id: string;
+  workflow_id: string | null;
+  plan_id: string | null;
+  name: string;
+  description: string | null;
+  trigger_type: ScheduleTriggerType;
+  trigger_configuration: Record<string, unknown>;
+  timezone: string;
+  dst_policy: DSTResolutionPolicy;
+  status: ScheduleStatus;
+  enabled: boolean;
+  misfire_policy: ScheduleMisfirePolicy;
+  grace_period_seconds: number;
+  approval_policy: ScheduleApprovalPolicy;
+  max_retries: number;
+  retry_backoff_seconds: number;
+  max_frequency_seconds: number;
+  created_by: string;
+  next_run_at: string | null;
+  next_run_local: string | null;
+  last_run_at: string | null;
+  disabled_at: string | null;
+  last_error: string | null;
+  requires_approval: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleSummaryStats {
+  total_schedules: number;
+  active_schedules: number;
+  paused_schedules: number;
+  disabled_schedules: number;
+  failed_schedules: number;
+  completed_schedules: number;
+  cancelled_schedules: number;
+}
+
+export interface ScheduleListResponse {
+  items: ScheduleItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: ScheduleSummaryStats;
+}
+
+export interface ScheduleValidatePayload {
+  trigger_type: ScheduleTriggerType;
+  trigger_configuration: Record<string, unknown>;
+  timezone: string;
+  dst_policy: DSTResolutionPolicy;
+  preview_count?: number;
+  plan_id?: string | null;
+}
+
+export interface ScheduleValidateResponse {
+  valid: boolean;
+  trigger_type: ScheduleTriggerType;
+  timezone: string;
+  dst_policy: DSTResolutionPolicy;
+  normalized_configuration: Record<string, unknown>;
+  next_run_at: string | null;
+  upcoming_runs: ScheduleUpcomingRunItem[];
+  requires_approval: boolean;
+  warnings: string[];
+}
+
+export interface ScheduleNextRunResponse {
+  schedule_id: string;
+  status: ScheduleStatus;
+  timezone: string;
+  next_run_at: string | null;
+  next_run_local: string | null;
+  upcoming_runs: ScheduleUpcomingRunItem[];
+}
+
+export interface ScheduleCreatePayload {
+  name: string;
+  description?: string | null;
+  plan_id?: string | null;
+  workflow_id?: string | null;
+  trigger_type: ScheduleTriggerType;
+  trigger_configuration: Record<string, unknown>;
+  timezone: string;
+  dst_policy: DSTResolutionPolicy;
+  misfire_policy: ScheduleMisfirePolicy;
+  grace_period_seconds: number;
+  approval_policy: ScheduleApprovalPolicy;
+  max_retries: number;
+  retry_backoff_seconds: number;
+}
+
+export interface ScheduleUpdatePayload {
+  description?: string | null;
+  plan_id?: string | null;
+  trigger_type?: ScheduleTriggerType | null;
+  trigger_configuration?: Record<string, unknown> | null;
+  timezone?: string | null;
+  dst_policy?: DSTResolutionPolicy | null;
+  misfire_policy?: ScheduleMisfirePolicy | null;
+  grace_period_seconds?: number | null;
+  approval_policy?: ScheduleApprovalPolicy | null;
+  max_retries?: number | null;
+  retry_backoff_seconds?: number | null;
+}
+
+export interface ScheduleExecutionItem {
+  id: string;
+  schedule_id: string | null;
+  schedule_name: string;
+  plan_id: string | null;
+  execution_id: string | null;
+  claim_key: string;
+  scheduled_time: string;
+  actual_start_time: string | null;
+  completion_time: string | null;
+  execution_status: ScheduleExecutionStatus;
+  retry_count: number;
+  error_information: string | null;
+  result_summary: string | null;
+  is_misfire: boolean;
+  recovery_reason: string | null;
+  created_at: string;
+  duration_seconds: number | null;
+}
+
+export interface ScheduleDeleteResponse {
+  deleted: boolean;
+  schedule_id: string;
+  name: string;
+  preserved_executions: number;
+}
+
+export interface NaturalLanguageSchedulePayload {
+  message: string;
+  conversation_id?: string | null;
+  timezone: string;
+  provider_id?: string | null;
+  model_id?: string | null;
+}
+
+export interface ScheduleProposalDraft {
+  name: string;
+  description: string;
+  trigger_type: ScheduleTriggerType;
+  trigger_configuration: Record<string, unknown>;
+  timezone: string;
+  dst_policy: DSTResolutionPolicy;
+  misfire_policy: ScheduleMisfirePolicy;
+  approval_policy: ScheduleApprovalPolicy;
+  task_instruction: string;
+}
+
+export interface ScheduleAIProposalResponse {
+  requires_clarification: boolean;
+  clarification_question: string | null;
+  requires_confirmation: boolean;
+  draft: ScheduleProposalDraft | null;
+  validated_plan: AIPlanItem | null;
+  upcoming_runs: ScheduleUpcomingRunItem[];
+  requires_approval: boolean;
+  warnings: string[];
+  provider_id: string;
+  model_id: string | null;
+}
+
+export interface ScheduleConfirmProposalPayload {
+  confirmed: boolean;
+  name: string;
+  description?: string | null;
+  plan_id: string;
+  trigger_type: ScheduleTriggerType;
+  trigger_configuration: Record<string, unknown>;
+  timezone: string;
+  dst_policy: DSTResolutionPolicy;
+  misfire_policy: ScheduleMisfirePolicy;
+  grace_period_seconds: number;
+  approval_policy: ScheduleApprovalPolicy;
+  max_retries: number;
+  retry_backoff_seconds: number;
 }

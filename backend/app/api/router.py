@@ -10,6 +10,7 @@ from app.api.routes import (
     executions,
     health,
     logs,
+    scheduler,
     settings,
     system,
     tasks,
@@ -30,3 +31,4 @@ api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 api_router.include_router(executions.router, prefix="/executions", tags=["executions"])
 api_router.include_router(windows.router, prefix="/windows", tags=["windows"])
 api_router.include_router(browser.router, prefix="/browser", tags=["browser"])
+api_router.include_router(scheduler.router, prefix="/schedules", tags=["schedules"])

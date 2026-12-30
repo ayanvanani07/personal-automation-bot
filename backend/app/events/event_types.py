@@ -78,6 +78,19 @@ class EventType(StrEnum):
     BROWSER_DOWNLOAD_FAILED = "browser.download_failed"
     BROWSER_SCREENSHOT_CREATED = "browser.screenshot_created"
     BROWSER_SESSION_DISCONNECTED = "browser.session_disconnected"
+    SCHEDULE_CREATED = "schedule.created"
+    SCHEDULE_UPDATED = "schedule.updated"
+    SCHEDULE_PAUSED = "schedule.paused"
+    SCHEDULE_RESUMED = "schedule.resumed"
+    SCHEDULE_DISABLED = "schedule.disabled"
+    SCHEDULE_ENABLED = "schedule.enabled"
+    SCHEDULE_CANCELLED = "schedule.cancelled"
+    SCHEDULE_EXECUTION_STARTED = "schedule.execution_started"
+    SCHEDULE_EXECUTION_COMPLETED = "schedule.execution_completed"
+    SCHEDULE_EXECUTION_FAILED = "schedule.execution_failed"
+    SCHEDULE_EXECUTION_SKIPPED = "schedule.execution_skipped"
+    SCHEDULE_APPROVAL_REQUIRED = "schedule.approval_required"
+    SCHEDULE_MISFIRE_DETECTED = "schedule.misfire_detected"
 
 
 class RealtimeEvent(BaseModel):

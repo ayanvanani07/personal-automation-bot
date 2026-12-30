@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     browser_operation_timeout_seconds: float = 15.0
     browser_max_download_bytes: int = 25 * 1024 * 1024
     browser_allowed_local_hosts: list[str] = Field(default_factory=list)
+    scheduler_enabled: bool = True
+    scheduler_min_interval_seconds: int = 60
+    scheduler_grace_period_seconds: int = 300
+    scheduler_max_retry_limit: int = 5
+    scheduler_approval_expiration_seconds: int = 3600
 
     @field_validator("allowed_filesystem_roots", mode="before")
     @classmethod

@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 APP_NAME = "Personal Automation Bot"
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.9.0"
 API_V1_PREFIX = "/api/v1"
 
 DEFAULT_DATABASE_FILENAME = "personal_automation_bot.db"
@@ -543,4 +543,109 @@ class BrowserErrorCode(StrEnum):
     UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE"
     SCREENSHOT_FAILED = "SCREENSHOT_FAILED"
     BROWSER_OPERATION_CANCELLED = "BROWSER_OPERATION_CANCELLED"
+
+
+class ScheduleStatus(StrEnum):
+    """Lifecycle states for persisted schedules."""
+
+    ACTIVE = "ACTIVE"
+    PAUSED = "PAUSED"
+    DISABLED = "DISABLED"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+ALLOWED_SCHEDULE_TRANSITIONS: dict[ScheduleStatus, frozenset[ScheduleStatus]] = {
+    ScheduleStatus.ACTIVE: frozenset(
+        {
+            ScheduleStatus.PAUSED,
+            ScheduleStatus.DISABLED,
+            ScheduleStatus.COMPLETED,
+            ScheduleStatus.FAILED,
+            ScheduleStatus.CANCELLED,
+        }
+    ),
+    ScheduleStatus.PAUSED: frozenset(
+        {
+            ScheduleStatus.ACTIVE,
+            ScheduleStatus.DISABLED,
+            ScheduleStatus.CANCELLED,
+        }
+    ),
+    ScheduleStatus.DISABLED: frozenset(
+        {
+            ScheduleStatus.ACTIVE,
+            ScheduleStatus.CANCELLED,
+        }
+    ),
+    ScheduleStatus.FAILED: frozenset(
+        {
+            ScheduleStatus.ACTIVE,
+            ScheduleStatus.DISABLED,
+            ScheduleStatus.CANCELLED,
+        }
+    ),
+    ScheduleStatus.COMPLETED: frozenset({ScheduleStatus.CANCELLED}),
+    ScheduleStatus.CANCELLED: frozenset(),
+}
+
+
+class ScheduleExecutionStatus(StrEnum):
+    """Execution states tracked per scheduled occurrence."""
+
+    CLAIMED = "CLAIMED"
+    RUNNING = "RUNNING"
+    AWAITING_APPROVAL = "AWAITING_APPROVAL"
+    COMPLETED = "COMPLETED"
+    PARTIALLY_COMPLETED = "PARTIALLY_COMPLETED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+    BLOCKED = "BLOCKED"
+    CANCELLED = "CANCELLED"
+    RETRYING = "RETRYING"
+
+
+class ScheduleMisfirePolicy(StrEnum):
+    """Misfire handling behavior when a scheduled occurrence is missed."""
+
+    SKIP = "SKIP"
+    RUN_ONCE_AFTER_RESTART = "RUN_ONCE_AFTER_RESTART"
+    RUN_IF_WITHIN_GRACE_PERIOD = "RUN_IF_WITHIN_GRACE_PERIOD"
+
+
+class ScheduleApprovalPolicy(StrEnum):
+    """Approval gate behavior when a scheduled workflow contains high-risk steps."""
+
+    WAIT_FOR_APPROVAL = "WAIT_FOR_APPROVAL"
+    SKIP_IF_APPROVAL_REQUIRED = "SKIP_IF_APPROVAL_REQUIRED"
+
+
+class DSTResolutionPolicy(StrEnum):
+    """Deterministic DST resolution for ambiguous or nonexistent local datetimes."""
+
+    EARLIER = "EARLIER"
+    LATER = "LATER"
+    SKIP = "SKIP"
+    RAISE = "RAISE"
+
+
+class SchedulerErrorCode(StrEnum):
+    """Normalized Phase 9 scheduler error codes."""
+
+    SCHEDULE_NOT_FOUND = "SCHEDULE_NOT_FOUND"
+    DUPLICATE_SCHEDULE_NAME = "DUPLICATE_SCHEDULE_NAME"
+    INVALID_TRIGGER_CONFIGURATION = "INVALID_TRIGGER_CONFIGURATION"
+    INVALID_CRON_EXPRESSION = "INVALID_CRON_EXPRESSION"
+    INVALID_TIMEZONE = "INVALID_TIMEZONE"
+    AMBIGUOUS_LOCAL_TIME = "AMBIGUOUS_LOCAL_TIME"
+    NONEXISTENT_LOCAL_TIME = "NONEXISTENT_LOCAL_TIME"
+    FREQUENCY_LIMIT_EXCEEDED = "FREQUENCY_LIMIT_EXCEEDED"
+    INVALID_SCHEDULE_TRANSITION = "INVALID_SCHEDULE_TRANSITION"
+    PLAN_NOT_ELIGIBLE = "PLAN_NOT_ELIGIBLE"
+    EXECUTION_ALREADY_CLAIMED = "EXECUTION_ALREADY_CLAIMED"
+    SCHEDULER_ALREADY_RUNNING = "SCHEDULER_ALREADY_RUNNING"
+    SCHEDULER_UNAVAILABLE = "SCHEDULER_UNAVAILABLE"
+    RETRY_EXHAUSTED = "RETRY_EXHAUSTED"
+    APPROVAL_EXPIRED = "APPROVAL_EXPIRED"
 

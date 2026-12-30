@@ -276,3 +276,27 @@ All browser navigation, page inspections, form fills, submission clicks, screens
 
 Phase 8 normalized error codes (`ErrorResponse.error`): `BROWSER_UNAVAILABLE`, `PLAYWRIGHT_NOT_INSTALLED`, `BROWSER_BINARY_NOT_FOUND`, `SESSION_NOT_FOUND`, `SESSION_LIMIT_REACHED`, `SESSION_DISCONNECTED`, `PAGE_NOT_FOUND`, `NAVIGATION_BLOCKED`, `INVALID_URL`, `PRIVATE_NETWORK_BLOCKED`, `REDIRECT_BLOCKED`, `NAVIGATION_TIMEOUT`, `ELEMENT_NOT_FOUND`, `ELEMENT_AMBIGUOUS`, `ELEMENT_NOT_VISIBLE`, `ELEMENT_DISABLED`, `INTERACTION_FAILED`, `APPROVAL_REQUIRED`, `DOWNLOAD_BLOCKED`, `DOWNLOAD_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`, `SCREENSHOT_FAILED`, and `BROWSER_OPERATION_CANCELLED`.
 
+---
+
+## 13. Scheduling & Recurring Workflows (`/api/v1/schedules`)
+
+All scheduled automations execute exclusively through `ScheduleExecutor -> AutomationEngine -> ExecutionManager -> StepExecutor -> ToolRegistry.execute_authorized()` (cloning fresh per-occurrence `AIPlan` records and revalidating live permissions/tools). Never allows raw unvalidated tool bypass or auto-approval:
+
+- `POST /api/v1/schedules` (`201 Created`): Creates and registers an `ACTIVE` one-time (`date`), interval (`interval`), or `cron` schedule bound to an eligible `AIPlan` or `Workflow` with timezone, DST, misfire, approval, and safe retry policies.
+- `GET /api/v1/schedules`: Lists schedules filtered optionally by `status` or `trigger_type` along with dashboard summary metrics (`summary`).
+- `POST /api/v1/schedules/validate`: Validates trigger configuration, IANA timezone, and DST policy and previews up to 20 upcoming UTC & local occurrences without persisting.
+- `POST /api/v1/schedules/propose`: Uses the configured free AI provider to extract a natural-language schedule draft, validate the trigger & candidate `AIPlan`, and preview 5 runs (`requires_confirmation=true`, never persists a schedule).
+- `POST /api/v1/schedules/confirm` (`201 Created`): Persists and registers a proposed schedule strictly when `confirmed=true`.
+- `GET /api/v1/schedules/executions`: Paginated cross-schedule execution history (including preserved orphaned history records where the source schedule was deleted).
+- `POST /api/v1/schedules/trigger-due`: Evaluates due active schedules through `MisfireHandler` and `ScheduleExecutor` (`AutomationEngine`).
+- `GET /api/v1/schedules/{schedule_id}`: Retrieves schedule configuration, status, error note, and local next-run formatting.
+- `PUT /api/v1/schedules/{schedule_id}`: Updates editable trigger/timezone/policy fields and refreshes the active APScheduler job.
+- `POST /api/v1/schedules/{schedule_id}/pause|resume|enable|disable|cancel`: Executes validated lifecycle transitions and synchronizes APScheduler job registration.
+- `POST /api/v1/schedules/{schedule_id}/trigger`: Triggers one immediate occurrence through `AutomationEngine` with full live revalidation.
+- `DELETE /api/v1/schedules/{schedule_id}`: Deletes the `Schedule` definition while detaching (`schedule_id -> NULL`) and preserving `ScheduleExecution` and `AutomationExecution` audit history.
+- `GET /api/v1/schedules/{schedule_id}/executions`: Lists execution attempts, retries, misfires, and outcomes for one schedule.
+- `GET /api/v1/schedules/{schedule_id}/next-run`: Computes UTC & local upcoming execution timestamps for a schedule.
+
+Phase 9 normalized error codes (`ErrorResponse.error`): `SCHEDULE_NOT_FOUND`, `DUPLICATE_SCHEDULE_NAME`, `INVALID_TRIGGER_CONFIGURATION`, `INVALID_CRON_EXPRESSION`, `INVALID_TIMEZONE`, `AMBIGUOUS_LOCAL_TIME`, `NONEXISTENT_LOCAL_TIME`, `FREQUENCY_LIMIT_EXCEEDED`, `INVALID_SCHEDULE_TRANSITION`, `PLAN_NOT_ELIGIBLE`, `EXECUTION_ALREADY_CLAIMED`, `SCHEDULER_ALREADY_RUNNING`, `SCHEDULER_UNAVAILABLE`, `RETRY_EXHAUSTED`, and `APPROVAL_EXPIRED`.
+
+

@@ -9,7 +9,7 @@ from app.models.browser_session import BrowserSessionRecord
 from app.models.conversation import Conversation
 from app.models.execution_log import ExecutionLog
 from app.models.message import Message
-from app.models.schedule import Schedule
+from app.models.schedule import Schedule, ScheduleExecution
 from app.models.task import Task
 from app.models.task_step import TaskStep
 from app.models.tool import Tool
@@ -29,6 +29,7 @@ __all__ = [
     "ExecutionLog",
     "Message",
     "Schedule",
+    "ScheduleExecution",
     "Task",
     "TaskStep",
     "Tool",

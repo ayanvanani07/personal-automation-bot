@@ -125,3 +125,19 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - `browser_fill` denies password/OTP/payment fields (`PolicyEngine` + runtime attribute inspection).
    - `browser_click` (`submit=True` or state-changing button clues), `browser_press_key` (`submit=True`), and `browser_download` enforce `HIGH`-risk `Approval` gating.
    - `BrowserStorageService` rejects dangerous executables/scripts (`.exe`, `.bat`, `.ps1`, `.vbs`, `.js`, `.msi`, `.lnk`, etc.), enforces `BROWSER_MAX_DOWNLOAD_BYTES`, and isolates screenshots/downloads under `storage/browser/`.
+
+---
+
+## Phase 9 Security Controls (Scheduling & Recurring Workflows)
+
+1. **Zero Bypass / No Permanent Schedule Authorization**:
+   - Scheduled automations execute solely through `ScheduleExecutor -> AutomationEngine -> ExecutionManager -> StepExecutor -> PermissionManager -> ToolRegistry.execute_authorized()`.
+   - Every occurrence clones a fresh `AIPlan`, revalidates live tool enablement, workspace roots, and policy rules (`ScheduleValidator.validate_snapshot_live`), and consumes single-use `Approval` records tied to `(task_id, task_step_id, action_type, target, parameters_snapshot)`.
+   - Approval expiration (`Approval.expires_at`) prevents stale pending approvals from remaining actionable indefinitely.
+   - `SKIP_IF_APPROVAL_REQUIRED` skips guarded occurrences cleanly without weakening policy rules.
+2. **Non-Destructive Retries Only & Transactional Claims**:
+   - Scheduled retries (`max_retries <= 5`) prohibit auto-retry on any destructive or approval-gated plan and revalidate live policies before every retry attempt.
+   - Unique `ScheduleExecution.claim_key` prevents concurrent duplicate occurrence execution and restart bursts.
+3. **AI Proposal Confirmation Boundary**:
+   - Natural-language schedule extraction (`/api/v1/schedules/propose`) validates triggers and candidate plans in read-only proposal mode and requires explicit confirmation (`/api/v1/schedules/confirm` with `confirmed: true`) before persisting or scheduling jobs.
+

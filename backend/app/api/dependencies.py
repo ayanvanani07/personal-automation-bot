@@ -11,6 +11,7 @@ from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.events.event_manager import EventManager
+from app.scheduling import NaturalLanguageSchedulePlanner, SchedulerManager
 from app.schemas.common import PaginationParams
 from app.security.credential_manager import CredentialManager
 from app.tools.browser.browser_manager import BrowserManager
@@ -69,3 +70,13 @@ def get_automation_engine(request: Request) -> AutomationEngine:
 def get_browser_manager(request: Request) -> BrowserManager:
     """Return the active BrowserManager attached to application state."""
     return request.app.state.browser_manager
+
+
+def get_scheduler_manager(request: Request) -> SchedulerManager:
+    """Return the active SchedulerManager attached to application state."""
+    return request.app.state.scheduler_manager
+
+
+def get_schedule_planner(request: Request) -> NaturalLanguageSchedulePlanner:
+    """Return the active NaturalLanguageSchedulePlanner attached to application state."""
+    return request.app.state.schedule_planner

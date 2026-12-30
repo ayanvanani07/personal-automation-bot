@@ -1,5 +1,6 @@
 """Persistent approval request creation, decision transitions, and single-use consumption."""
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -31,6 +32,7 @@ class ApprovalManager:
         action_type: str,
         target: str,
         parameters_snapshot: dict[str, Any],
+        expires_at: datetime | None = None,
     ) -> Approval:
         task = db.get(Task, task_id)
         if task is None:
@@ -49,6 +51,7 @@ class ApprovalManager:
             parameters_snapshot=sanitize_payload_for_audit(parameters_snapshot),
             status=ApprovalStatus.PENDING.value,
             requested_at=utc_now(),
+            expires_at=expires_at,
         )
         db.add(approval)
         db.commit()
@@ -92,6 +95,14 @@ class ApprovalManager:
 
     def approve(self, db: Session, approval_id: UUID) -> Approval:
         approval = self.get(db, approval_id)
+        if approval.expires_at is not None and approval.expires_at <= utc_now():
+            if approval.status in {ApprovalStatus.PENDING.value, ApprovalStatus.APPROVED.value}:
+                approval.status = ApprovalStatus.EXPIRED.value
+                db.commit()
+            raise PermissionDeniedError(
+                f"Approval '{approval_id}' has expired and can no longer be approved.",
+                details={"approval_id": str(approval_id)},
+            )
         if approval.status != ApprovalStatus.PENDING.value:
             raise InvalidStateTransitionError(approval.status, ApprovalStatus.APPROVED.value)
 
@@ -129,6 +140,14 @@ class ApprovalManager:
         parameters_snapshot: dict[str, Any],
     ) -> Approval:
         approval = self.get(db, approval_id)
+        if approval.expires_at is not None and approval.expires_at <= utc_now():
+            if approval.status in {ApprovalStatus.PENDING.value, ApprovalStatus.APPROVED.value}:
+                approval.status = ApprovalStatus.EXPIRED.value
+                db.commit()
+            raise PermissionDeniedError(
+                f"Approval '{approval_id}' has expired and cannot authorize execution.",
+                details={"approval_id": str(approval_id)},
+            )
         if approval.status != ApprovalStatus.APPROVED.value:
             raise PermissionDeniedError(
                 f"Approval '{approval_id}' has status '{approval.status}', not 'approved'.",

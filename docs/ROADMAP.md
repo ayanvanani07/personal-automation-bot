@@ -69,7 +69,7 @@
 
 ---
 
-## Phase 8 — Advanced Browser Automation with Playwright *(Current — Complete)*
+## Phase 8 — Advanced Browser Automation with Playwright *(Complete)*
 
 - Implemented `backend/app/tools/browser/` (`browser_manager.py`, `browser_factory.py`, `browser_context.py`, `browser_security.py`, `browser_session.py`, `browser_registry.py`, `navigation.py`, `page_inspector.py`, `element_locator.py`, `interaction.py`, `screenshot_manager.py`, `download_manager.py`, `browser_storage.py`, `browser_events.py`, `browser_tools.py`, `schemas.py`, `exceptions.py`) backed by thread-safe `PlaywrightActorRuntime` and isolated non-persistent Chromium contexts
 - Registered 25 Playwright tools across session lifecycle, SSRF-guarded navigation, prompt-injection-neutralized inspection, approval-gated form/click interaction, confined screenshots, and approved downloads (`ToolRegistry` total: 38 tools)
@@ -77,7 +77,16 @@
 
 ---
 
-## Future Phases — Scheduling & External Integrations
+## Phase 9 — Scheduling & Recurring Workflows *(Current — Complete)*
 
-- **Phase 9**: APScheduler recurring workflows (`scheduler/`) and desktop `History` automation timeline
+- Implemented modular scheduling subsystem in `backend/app/scheduling/` (`scheduler_manager.py`, `schedule_service.py`, `schedule_executor.py`, `schedule_validator.py`, `trigger_manager.py`, `misfire_handler.py`, `recovery_manager.py`, `schedule_policy.py`, `schedule_events.py`, `schedule_ai.py`, `schemas.py`, `exceptions.py`) backed by `APScheduler` (`AsyncIOScheduler`) and Python `zoneinfo`
+- Extended `Schedule` (`schedules`), `Approval.expires_at` (`approvals`), and created `ScheduleExecution` (`schedule_executions`, `ondelete: SET NULL`, unique `claim_key`) via Alembic migration `5111e9a51258`, preserving audit history even when a schedule is cancelled or deleted
+- Enforced zero-bypass execution (`APScheduler -> ScheduleExecutor -> AutomationEngine -> ExecutionManager -> StepExecutor -> ToolRegistry.execute_authorized()`), cloning fresh per-occurrence validated `AIPlan` records and revalidating live tool states and security policies on every run and retry
+- Implemented one-time (`date`), bounded-interval (`interval`), and 5-field `cron` triggers with IANA timezone conversion and deterministic DST policies (`EARLIER`, `LATER`, `SKIP`, `RAISE`), misfire handling (`SKIP`, `RUN_ONCE_AFTER_RESTART`, `RUN_IF_WITHIN_GRACE_PERIOD`), startup crash/missed-run recovery without bursts, and approval-aware policies (`WAIT_FOR_APPROVAL` + `SKIP_IF_APPROVAL_REQUIRED`)
+- Added AI natural-language schedule proposal preview (`POST /api/v1/schedules/propose`) requiring explicit user confirmation (`POST /api/v1/schedules/confirm`), `/api/v1/schedules/*` endpoints, 13 `schedule.*` WebSocket events, monochrome desktop **Scheduler** workspace (`desktop/src/pages/Scheduler/`), and [SCHEDULER_GUIDE.md](SCHEDULER_GUIDE.md)
+
+---
+
+## Future Phases — External Integrations & Packaging
+
 - **Phase 10**: External integrations (`integrations/gmail/`, `google_calendar/`, `github/`), long-term memory (`memory/`), and Electron installer packaging (`docs/DEPLOYMENT.md`)

@@ -15,6 +15,7 @@ from app.automation.schemas.execution import (
     ExecutionRetryRequest,
 )
 from app.core.constants import ExecutionStatus
+from app.scheduling.schedule_executor import sync_schedule_execution_from_automation
 from app.schemas.common import PaginatedResponse
 
 
@@ -99,6 +100,7 @@ async def resume_execution(
         approval_ids=payload.approval_ids,
         request_id=request_id,
     )
+    sync_schedule_execution_from_automation(db, execution.id)
     return AutomationExecutionDetailResponse.model_validate(execution)
 
 
@@ -110,6 +112,7 @@ async def cancel_execution(
 ) -> AutomationExecutionDetailResponse:
     """Request safe cancellation for an active or waiting execution."""
     execution = await engine.cancel_execution(db, execution_id, reason=payload.reason)
+    sync_schedule_execution_from_automation(db, execution.id)
     return AutomationExecutionDetailResponse.model_validate(execution)
 
 
@@ -128,4 +131,5 @@ async def retry_execution(
         step_ids=payload.step_ids,
         request_id=request_id,
     )
+    sync_schedule_execution_from_automation(db, execution.id)
     return AutomationExecutionDetailResponse.model_validate(execution)

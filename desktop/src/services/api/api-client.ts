@@ -29,8 +29,23 @@ import type {
   FilesystemSummaryItem,
   HealthResponse,
   MessageItem,
+  NaturalLanguageSchedulePayload,
   PaginatedResponse,
   PlanValidationResponse,
+  ScheduleAIProposalResponse,
+  ScheduleConfirmProposalPayload,
+  ScheduleCreatePayload,
+  ScheduleDeleteResponse,
+  ScheduleExecutionItem,
+  ScheduleExecutionStatus,
+  ScheduleItem,
+  ScheduleListResponse,
+  ScheduleNextRunResponse,
+  ScheduleStatus,
+  ScheduleTriggerType,
+  ScheduleUpdatePayload,
+  ScheduleValidatePayload,
+  ScheduleValidateResponse,
   SettingItem,
   SettingPutPayload,
   SystemStatusResponse,
@@ -584,4 +599,141 @@ export const apiClient = {
 
   resolveBrowserArtifactUrl: (artifactUrl: string): string =>
     new URL(artifactUrl, API_CONFIG.baseUrl).toString(),
+
+  listSchedules: (params?: {
+    status?: ScheduleStatus;
+    triggerType?: ScheduleTriggerType;
+    limit?: number;
+    offset?: number;
+  }): Promise<ScheduleListResponse> => {
+    const query = new URLSearchParams({
+      limit: String(params?.limit ?? 50),
+      offset: String(params?.offset ?? 0),
+    });
+    if (params?.status) {
+      query.set('status', params.status);
+    }
+    if (params?.triggerType) {
+      query.set('trigger_type', params.triggerType);
+    }
+    return requestJson<ScheduleListResponse>(
+      `${API_CONFIG.endpoints.schedules}?${query.toString()}`,
+    );
+  },
+
+  getSchedule: (scheduleId: string): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}`,
+    ),
+
+  createSchedule: (payload: ScheduleCreatePayload): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(API_CONFIG.endpoints.schedules, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateSchedule: (scheduleId: string, payload: ScheduleUpdatePayload): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  validateSchedule: (payload: ScheduleValidatePayload): Promise<ScheduleValidateResponse> =>
+    requestJson<ScheduleValidateResponse>(`${API_CONFIG.endpoints.schedules}/validate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  pauseSchedule: (scheduleId: string): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/pause`,
+      { method: 'POST' },
+    ),
+
+  resumeSchedule: (scheduleId: string): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/resume`,
+      { method: 'POST' },
+    ),
+
+  enableSchedule: (scheduleId: string): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/enable`,
+      { method: 'POST' },
+    ),
+
+  disableSchedule: (scheduleId: string): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/disable`,
+      { method: 'POST' },
+    ),
+
+  cancelSchedule: (scheduleId: string): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/cancel`,
+      { method: 'POST' },
+    ),
+
+  triggerScheduleNow: (scheduleId: string): Promise<ScheduleExecutionItem> =>
+    requestJson<ScheduleExecutionItem>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/trigger`,
+      { method: 'POST' },
+      125000,
+    ),
+
+  triggerDueSchedules: (): Promise<ScheduleExecutionItem[]> =>
+    requestJson<ScheduleExecutionItem[]>(
+      `${API_CONFIG.endpoints.schedules}/trigger-due`,
+      { method: 'POST' },
+      125000,
+    ),
+
+  deleteSchedule: (scheduleId: string): Promise<ScheduleDeleteResponse> =>
+    requestJson<ScheduleDeleteResponse>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}`,
+      { method: 'DELETE' },
+    ),
+
+  getScheduleNextRun: (scheduleId: string, count = 5): Promise<ScheduleNextRunResponse> =>
+    requestJson<ScheduleNextRunResponse>(
+      `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(scheduleId)}/next-run?count=${count}`,
+    ),
+
+  listScheduleExecutions: (params?: {
+    scheduleId?: string;
+    status?: ScheduleExecutionStatus;
+    limit?: number;
+    offset?: number;
+  }): Promise<PaginatedResponse<ScheduleExecutionItem>> => {
+    const query = new URLSearchParams({
+      limit: String(params?.limit ?? 50),
+      offset: String(params?.offset ?? 0),
+    });
+    if (params?.status) {
+      query.set('status', params.status);
+    }
+    const base = params?.scheduleId
+      ? `${API_CONFIG.endpoints.schedules}/${encodeURIComponent(params.scheduleId)}/executions`
+      : `${API_CONFIG.endpoints.schedules}/executions`;
+    return requestJson<PaginatedResponse<ScheduleExecutionItem>>(`${base}?${query.toString()}`);
+  },
+
+  proposeSchedule: (payload: NaturalLanguageSchedulePayload): Promise<ScheduleAIProposalResponse> =>
+    requestJson<ScheduleAIProposalResponse>(
+      `${API_CONFIG.endpoints.schedules}/propose`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      125000,
+    ),
+
+  confirmScheduleProposal: (payload: ScheduleConfirmProposalPayload): Promise<ScheduleItem> =>
+    requestJson<ScheduleItem>(`${API_CONFIG.endpoints.schedules}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
