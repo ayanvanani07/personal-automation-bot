@@ -16,13 +16,17 @@ request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 _SENSITIVE_PATTERN = re.compile(
     r"(?i)(authorization|x-goog-api-key|api[_-]?key|token|secret|password)\s*[:=]\s*([^\s,;]+)"
 )
-_GOOGLE_KEY_PATTERN = re.compile(r"AIza[0-9A-Za-z_-]{20,}")
+_BEARER_PATTERN = re.compile(r"(?i)\b(Bearer)\s+([A-Za-z0-9._~+/=-]{8,})")
+_TOKEN_PREFIX_PATTERN = re.compile(
+    r"\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|ya29\.[0-9A-Za-z_.-]{10,})"
+)
 
 
 def redact_sensitive_text(message: str) -> str:
     """Mask credential-like key/value substrings and API key tokens before emitting logs."""
-    redacted = _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", message)
-    return _GOOGLE_KEY_PATTERN.sub("[REDACTED_API_KEY]", redacted)
+    redacted = _BEARER_PATTERN.sub(r"\1 [REDACTED]", message)
+    redacted = _TOKEN_PREFIX_PATTERN.sub("[REDACTED_TOKEN]", redacted)
+    return _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", redacted)
 
 
 class RequestCorrelationFilter(logging.Filter):
@@ -30,7 +34,14 @@ class RequestCorrelationFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         record.request_id = request_id_var.get()
-        if isinstance(record.msg, str):
+        if record.args:
+            try:
+                formatted = record.getMessage()
+            except (TypeError, ValueError):
+                formatted = str(record.msg)
+            record.msg = redact_sensitive_text(formatted)
+            record.args = None
+        elif isinstance(record.msg, str):
             record.msg = redact_sensitive_text(record.msg)
         return True
 

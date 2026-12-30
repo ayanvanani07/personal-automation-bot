@@ -20,7 +20,7 @@
 3. Double-click `Personal-Automation-Bot-Setup.exe` to launch the NSIS installer (if unsigned, click *More info -> Run anyway* on the SmartScreen prompt).
 4. Choose the installation directory (defaults to a per-user Windows location such as `%LOCALAPPDATA%\Programs\Personal Automation Bot` so administrator elevation is not required).
 5. Complete installation. Desktop and Start Menu shortcuts (`Personal Automation Bot`) are created automatically.
-6. Launch **Personal Automation Bot** from the Start Menu or Desktop shortcut. See [Clean Installation Test Guide](CLEAN_INSTALLATION_TEST_GUIDE.md) for clean-machine validation steps.
+6. Launch **Personal Automation Bot** from the Start Menu or Desktop shortcut. See [Clean Installation Test Guide](CLEAN_INSTALLATION_TEST_GUIDE.md) and [Clean Windows 11 VM Verification](CLEAN_WINDOWS11_VM_VERIFICATION.md) for clean-machine validation status and checklists.
 
 ---
 

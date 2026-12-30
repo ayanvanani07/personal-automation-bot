@@ -36,7 +36,8 @@ Run full validation before cutting any release tag:
 
 ```powershell
 .\scripts\test.ps1
-Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/unit/test_phase13_production_readiness.py tests/e2e/test_native_electron_app.py -v; Pop-Location
+Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/unit/test_phase13_production_readiness.py tests/unit/test_phase15_security_audit.py tests/e2e/test_native_electron_app.py -v; Pop-Location
+npm --prefix desktop audit --omit=dev
 ```
 
 Verify the GitHub Actions workflow `.github/workflows/windows-release.yml` runs cleanly on `main` / release tags (`v*`) and uploads:
@@ -51,4 +52,5 @@ Verify the GitHub Actions workflow `.github/workflows/windows-release.yml` runs 
 2. Confirm clean Alembic head (`alembic heads` reports single linear head).
 3. Verify `.\scripts\test.ps1` exits `0` across Pytest, Ruff, TypeScript, ESLint, and Vite/Electron builds.
 4. Build `Personal-Automation-Bot-Setup.exe` via `.\scripts\build.ps1 -Package` and confirm `test_native_electron_app.py` passes against `win-unpacked\Personal Automation Bot.exe`.
-5. Record known production boundaries accurately in release notes (e.g., unsigned executable unless a Authenticode EV certificate is supplied via CI secrets, and manual SmartScreen prompt when unsigned).
+5. Run final Phase 15 release gates where environment prerequisites exist: clean Windows 11 VM validation ([CLEAN_WINDOWS11_VM_VERIFICATION.md](CLEAN_WINDOWS11_VM_VERIFICATION.md)), 2-hour unattended soak (`.\scripts\run-two-hour-soak.ps1 -DurationMinutes 120 -IntervalSeconds 60`), live OAuth/Ollama checks ([LIVE_INTEGRATION_VERIFICATION.md](LIVE_INTEGRATION_VERIFICATION.md)), and Authenticode signing ([AUTHENTICODE_SIGNING_READINESS.md](AUTHENTICODE_SIGNING_READINESS.md)).
+6. Record known production boundaries accurately in release notes (e.g., unsigned executable unless an Authenticode certificate is supplied via CI secrets, and manual SmartScreen prompt when unsigned).

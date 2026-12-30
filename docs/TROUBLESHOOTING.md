@@ -35,8 +35,17 @@
 
 ---
 
-## 5. Exporting Diagnostics for Support
+## 5. Security Request Rejection Codes (`INVALID_HOST` / `REQUEST_TOO_LARGE` / `WS 1008`)
+
+- `HTTP 400 INVALID_HOST`: The backend accepts HTTP/WebSocket traffic strictly addressed to local loopback hosts (`127.0.0.1`, `localhost`, `[::1]`). Ensure no external host proxy header is rebinding requests.
+- `HTTP 413 REQUEST_TOO_LARGE` / `WS 1009`: API payloads above `16 MiB` and single WebSocket frames above `65,536` characters are rejected to protect memory stability.
+- `WS 1008`: WebSocket `/ws` rejects non-desktop web `Origin` headers (including `"null"` sandbox origins) to prevent Cross-Site WebSocket Hijacking.
+
+---
+
+## 6. Exporting Diagnostics & Running Stability Checks for Support
 
 - Go to **Settings -> Application** and click **Export Diagnostics** (`pab-diagnostics-*.json`).
 - Verify (optional) that the exported JSON contains database state, Alembic version, redacted log tail, and subsystem counts with zero plaintext tokens or passwords.
+- To run an isolated runtime stability soak locally, execute `.\scripts\run-two-hour-soak.ps1 -DurationMinutes 120 -IntervalSeconds 60` (see [TWO_HOUR_STABILITY_TEST_REPORT.md](TWO_HOUR_STABILITY_TEST_REPORT.md)).
 - For startup failure error strings (`PAB_STARTUP_ERROR`), failed migration recovery, and corrupted DB restoration steps, see [Production Recovery Guide](PRODUCTION_RECOVERY_GUIDE.md).

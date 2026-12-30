@@ -113,7 +113,7 @@
 
 ---
 
-## Phase 12.5 — Premium UI/UX Refinement, Motion Design & Quality *(Current — Complete)*
+## Phase 12.5 — Premium UI/UX Refinement, Motion Design & Quality *(Complete)*
 
 - Implemented centralized motion tokens and compositor-only keyframes in `desktop/src/styles/variables.css` and `desktop/src/styles/motion.css`, `PageTransition` route wrapper, `@media (prefers-reduced-motion: reduce)` support, and minimal geometric stroke SVGs in `Icons.tsx`
 - Converted collapsible Sidebar into a smooth `236px ↔ 60px` monochrome icon rail with tooltips and active bar indicators, refined the compact `56px` Header toolbar, unified `--content-max-width: 1440px` framing, and wired `useDialogA11y` focus trapping/restoration into all dialogs and overlays
@@ -121,7 +121,7 @@
 
 ---
 
-## Phase 13 — Production Readiness, Windows Packaging & Release Engineering *(Current — Complete)*
+## Phase 13 — Production Readiness, Windows Packaging & Release Engineering *(Complete)*
 
 - Built standalone PyInstaller FastAPI backend bundle (`backend/run_server.py`, `backend/backend.spec` -> `backend/dist/pab-backend/pab-backend.exe`) with `_MEIPASS` resource/migration resolution and zero bundled secrets or test DBs
 - Built Windows x64 NSIS desktop installer (`desktop/electron-builder.yml` -> `desktop/release/Personal-Automation-Bot-Setup.exe`) with Start Menu/Desktop shortcuts, monochrome multi-size `.ico`, isolated user-data persistence (`%APPDATA%\Personal Automation Bot\storage`), and `deleteAppDataOnUninstall: false`
@@ -131,12 +131,21 @@
 
 ---
 
-## Phase 14 — Release Candidate & Real-World Validation *(Current — 0.14.0-rc.1)*
+## Phase 14 — Release Candidate & Real-World Validation *(Complete — 0.14.0-rc.1)*
 
 - Validated `0.13.0` baseline installer integrity, applied startup failure/migration error reporting and `BackendManager` connecting-state stability fixes, and tagged Release Candidate `0.14.0-rc.1` (`Personal-Automation-Bot-Setup.exe`, `143,883,553` bytes, SHA-256 `4C740C022FECBDF227732376F5ADCC863B893F1C30D14426CE9CA3A5292D1F25`)
 - Executed Windows 11 silent NSIS installation, shortcut & Uninstall registry verification, installed backend data creation, clean uninstallation, and `%APPDATA%\Personal Automation Bot\storage` preservation (`scripts/validate-rc.ps1`)
 - Verified repeated restart stability (`10` restarts, `0` orphans), backend crash detection + live Electron **Restart Backend** recovery, 30s sustained WebSocket/API soak, real Playwright Chromium automation + SSRF enforcement, full approval-gated filesystem organization, multi-revision schema upgrade (`e6d5701ecdb9 -> cf46c05aed63`), and Windows DPAPI encryption (`tests/e2e/test_phase14_rc_validation.py`)
 - Published Release Candidate validation report & operational guides in [PHASE14_RELEASE_CANDIDATE_VALIDATION.md](PHASE14_RELEASE_CANDIDATE_VALIDATION.md) and [RELEASE_CANDIDATE_TEST_REPORT.md](RELEASE_CANDIDATE_TEST_REPORT.md)
+
+---
+
+## Phase 15 — Independent Security Audit, Hardening & Release Verification *(Current — 0.14.0-rc.1)*
+
+- Published formal Windows 11 desktop security threat model and audit reports ([THREAT_MODEL.md](THREAT_MODEL.md), [PHASE15_SECURITY_AUDIT_REPORT.md](PHASE15_SECURITY_AUDIT_REPORT.md), [SECURITY_TESTING_GUIDE.md](SECURITY_TESTING_GUIDE.md))
+- Implemented targeted hardening fixes without rewriting existing subsystems: `LocalHostAndBodyLimitMiddleware` (`16 MiB` request body cap + loopback `Host` header validation), `/ws` CSWSH origin allowlist + `65,536`-char frame cap + `WebSocketManager` max connection bound (`32`), atomic crash-safe DPAPI vault `os.replace()` + `RLock`, formatted log argument + Bearer/API token prefix redaction, and exact packaged `file:///.../dist/index.html` + `URL.origin` validation in Electron
+- Verified 0 production frontend vulnerabilities (`npm audit --omit=dev`), zero leaked `.env`/`.db`/`.vault` files in packaged artifacts, rebuilt `Personal-Automation-Bot-Setup.exe` (`143,890,597` bytes, SHA-256 `86E0E1D0B0D5DCA07BD6C74DBEAA0362301ABCEAB02A825F41FD26D4CEFCFEB7`), added 12 Phase 15 security regression tests (`test_phase15_security_audit.py`), and verified live packaged Electron E2E + short soak telemetry (`scripts/run-two-hour-soak.ps1`)
+- Documented remaining environment-blocked GA release gates honestly: Clean Windows 11 VM validation ([CLEAN_WINDOWS11_VM_VERIFICATION.md](CLEAN_WINDOWS11_VM_VERIFICATION.md)), Live OAuth/Ollama tests ([LIVE_INTEGRATION_VERIFICATION.md](LIVE_INTEGRATION_VERIFICATION.md)), Full 2-Hour unattended soak ([TWO_HOUR_STABILITY_TEST_REPORT.md](TWO_HOUR_STABILITY_TEST_REPORT.md)), and Authenticode code signing ([AUTHENTICODE_SIGNING_READINESS.md](AUTHENTICODE_SIGNING_READINESS.md))
 
 ---
 

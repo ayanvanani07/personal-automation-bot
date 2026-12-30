@@ -2,8 +2,11 @@
 
 import ctypes
 import json
+import os
 import re
 import sys
+import threading
+import uuid
 from ctypes import wintypes
 from pathlib import Path
 from typing import Protocol
@@ -114,7 +117,14 @@ class WindowsDPAPICredentialStore:
         ensure_directory(self._vault_path.parent)
         raw = json.dumps(data, sort_keys=True).encode("utf-8")
         encrypted = _dpapi_protect(raw)
-        self._vault_path.write_bytes(encrypted)
+        tmp_path = self._vault_path.with_name(
+            f".{self._vault_path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+        )
+        try:
+            tmp_path.write_bytes(encrypted)
+            os.replace(tmp_path, self._vault_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
 
 class InMemoryCredentialStore:
@@ -135,33 +145,38 @@ class CredentialManager:
 
     def __init__(self, store: CredentialStore) -> None:
         self._store = store
+        self._lock = threading.RLock()
 
     def set_secret(self, key: str, value: str) -> str:
         normalized_key = validate_credential_key(key)
         if not value or not value.strip():
             raise DomainValidationError("Credential value cannot be empty.")
-        secrets_map = self._store.load_all()
-        secrets_map[normalized_key] = value
-        self._store.save_all(secrets_map)
+        with self._lock:
+            secrets_map = self._store.load_all()
+            secrets_map[normalized_key] = value
+            self._store.save_all(secrets_map)
         return normalized_key
 
     def get_secret(self, key: str) -> str | None:
         normalized_key = validate_credential_key(key)
-        secrets_map = self._store.load_all()
-        return secrets_map.get(normalized_key)
+        with self._lock:
+            secrets_map = self._store.load_all()
+            return secrets_map.get(normalized_key)
 
     def delete_secret(self, key: str) -> bool:
         normalized_key = validate_credential_key(key)
-        secrets_map = self._store.load_all()
-        if normalized_key not in secrets_map:
-            return False
-        del secrets_map[normalized_key]
-        self._store.save_all(secrets_map)
-        return True
+        with self._lock:
+            secrets_map = self._store.load_all()
+            if normalized_key not in secrets_map:
+                return False
+            del secrets_map[normalized_key]
+            self._store.save_all(secrets_map)
+            return True
 
     def list_masked(self) -> list[dict[str, str]]:
         """Return stored key names with fixed masked indicators (never plaintext)."""
-        secrets_map = self._store.load_all()
+        with self._lock:
+            secrets_map = self._store.load_all()
         return [
             {"key": key, "masked_preview": "••••••••"}
             for key in sorted(secrets_map.keys())

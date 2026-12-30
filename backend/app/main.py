@@ -75,10 +75,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(application)
     application.include_router(api_router, prefix=resolved_settings.api_prefix)
 
+    from app.core.http_security import (
+        MAX_WEBSOCKET_MESSAGE_CHARS,
+        LocalHostAndBodyLimitMiddleware,
+        is_allowed_websocket_origin,
+    )
+
+    application.add_middleware(
+        LocalHostAndBodyLimitMiddleware,
+        configured_api_host=resolved_settings.api_host,
+    )
+
     @application.websocket("/ws")
     async def websocket_events(websocket: WebSocket) -> None:
+        origin_header = websocket.headers.get("origin")
+        if origin_header is not None and not is_allowed_websocket_origin(
+            origin_header,
+            resolved_settings.cors_origins,
+        ):
+            await websocket.close(code=1008, reason="WebSocket Origin not allowed.")
+            return
+
         event_manager: EventManager = application.state.event_manager
-        await event_manager.websocket_manager.connect(websocket)
+        accepted = await event_manager.websocket_manager.connect(websocket)
+        if not accepted:
+            return
         try:
             connected_event = RealtimeEvent(
                 event_type=EventType.CONNECTED,
@@ -90,10 +111,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await websocket.send_json(connected_event.model_dump(mode="json"))
             while True:
                 raw_message = await websocket.receive_text()
+                if len(raw_message) > MAX_WEBSOCKET_MESSAGE_CHARS:
+                    await websocket.close(code=1009, reason="WebSocket message exceeds maximum size.")
+                    break
                 if raw_message.strip().lower() == "ping":
                     pong_event = RealtimeEvent(event_type=EventType.PONG)
                     await websocket.send_json(pong_event.model_dump(mode="json"))
         except WebSocketDisconnect:
+            pass
+        finally:
             event_manager.websocket_manager.disconnect(websocket)
 
     @application.get("/", tags=["root"])

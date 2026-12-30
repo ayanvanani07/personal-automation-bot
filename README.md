@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 12.5 (Premium UI/UX Refinement & Motion Design Complete)**
-> Phase 12.5 refines the **Electron + React 18 Desktop Control Center** with centralized GPU-friendly motion tokens ([motion.css](desktop/src/styles/motion.css)), smooth 236px ↔ 60px collapsible monochrome icon rail, route transitions (`PageTransition`), focus-trapped accessible dialogs (`useDialogA11y`), layout-matched Skeleton loaders (`Skeleton.tsx`), unified segmented `.ui-stat-strip` & tabular data views across heavy workspaces, smart non-jumping Assistant scroll ergonomics, responsive scaling verified from `1280×720` to `2560×1440`, and `@media (prefers-reduced-motion: reduce)` support on top of all Phase 1–12 capabilities.
+> **Current Status — Phase 15 Security Audit & Hardening Complete (`0.14.0-rc.1`)**
+> Phase 15 completes the independent security audit & targeted hardening of Personal Automation Bot (`THREAT_MODEL.md`, HTTP Host/body-size limits, anti-CSWSH WebSocket origin/frame/connection guards, atomic crash-safe DPAPI writes, `%`-formatted log argument scrubbing, exact Electron URL/file origin validation, `test_phase15_security_audit.py`), alongside automated `scripts/run-two-hour-soak.ps1` soak instrumentation and honest external release-gate documentation while preserving all Phase 1–14 capabilities.
 
 ---
 
@@ -98,6 +98,13 @@ To stop background dev processes cleanly:
 - [Database Design](docs/DATABASE_DESIGN.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [Security Baseline](docs/SECURITY.md)
+- [Threat Model](docs/THREAT_MODEL.md)
+- [Phase 15 Security Audit Report](docs/PHASE15_SECURITY_AUDIT_REPORT.md)
+- [Security Testing Guide](docs/SECURITY_TESTING_GUIDE.md)
+- [Two-Hour Stability Test Report](docs/TWO_HOUR_STABILITY_TEST_REPORT.md)
+- [Clean Windows 11 VM Verification](docs/CLEAN_WINDOWS11_VM_VERIFICATION.md)
+- [Live External Integration Verification](docs/LIVE_INTEGRATION_VERIFICATION.md)
+- [Authenticode Signing Readiness](docs/AUTHENTICODE_SIGNING_READINESS.md)
 - [AI Provider Guide](docs/AI_PROVIDER_GUIDE.md)
 - [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)

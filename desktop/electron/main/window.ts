@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { BrowserWindow, session, shell } from 'electron';
 import { app } from 'electron';
 
@@ -90,19 +91,45 @@ export async function createMainWindow(): Promise<BrowserWindow> {
   });
 
   window.webContents.on('will-navigate', (event, targetUrl) => {
+    const packagedIndexUrl = pathToFileURL(path.resolve(__dirname, '../dist/index.html'));
+    const isPackagedFile = (() => {
+      try {
+        const parsed = new URL(targetUrl);
+        return (
+          parsed.protocol === 'file:' &&
+          decodeURIComponent(parsed.pathname).toLowerCase() ===
+            decodeURIComponent(packagedIndexUrl.pathname).toLowerCase()
+        );
+      } catch {
+        return false;
+      }
+    })();
+
     if (app.isPackaged) {
-      if (!targetUrl.startsWith('file://')) {
+      if (!isPackagedFile) {
         event.preventDefault();
       }
       return;
     }
-    const allowedPrefixes = [
-      ...(devServerUrl ? [devServerUrl] : []),
-      'http://127.0.0.1:5173',
-      'http://localhost:5173',
-      'file://',
-    ];
-    if (!allowedPrefixes.some((prefix) => targetUrl.startsWith(prefix))) {
+
+    if (isPackagedFile) {
+      return;
+    }
+
+    try {
+      const targetOrigin = new URL(targetUrl).origin.toLowerCase();
+      const allowedOrigins = new Set<string>(['http://127.0.0.1:5173', 'http://localhost:5173']);
+      if (devServerUrl) {
+        try {
+          allowedOrigins.add(new URL(devServerUrl).origin.toLowerCase());
+        } catch {
+          // Ignore invalid dev server URL
+        }
+      }
+      if (!allowedOrigins.has(targetOrigin)) {
+        event.preventDefault();
+      }
+    } catch {
       event.preventDefault();
     }
   });

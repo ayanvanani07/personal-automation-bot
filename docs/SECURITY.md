@@ -205,5 +205,21 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
 5. **Phase 14 Release Candidate Security Verification**:
    - Confirmed Playwright Chromium SSRF blocking against loopback/metadata targets (`403` / `BrowserAutomationError`), verified Windows DPAPI vault ciphertext opacity at rest, verified single-use `ApprovalManager` rejection/consumption guarantees on filesystem batch organization, and verified startup error sanitization (`PAB_STARTUP_ERROR`).
 
+---
+
+## Phase 15 Independent Security Audit & Hardening Controls (`0.14.0-rc.1`)
+
+1. **Anti-CSWSH WebSocket & HTTP Host/Payload Protection (`backend/app/core/http_security.py`, `events/websocket_manager.py`, `main.py`)**:
+   - `LocalHostAndBodyLimitMiddleware` rejects non-loopback/DNS-rebinding `Host` headers (`400 INVALID_HOST`) on both HTTP and WebSocket upgrades and caps HTTP request bodies at `16 MiB` (`413 REQUEST_TOO_LARGE`) across both declared `Content-Length` and chunked transfers.
+   - `/ws` enforces `is_allowed_websocket_origin()` prior to handshake acceptance (blocking external web and sandboxed `"null"` origins with `WS 1008` while permitting configured desktop/localhost and `file://` origins), bounds active connections (`max_connections=32`, `WS 1013`), enforces a `65,536`-character incoming message cap (`WS 1009`), and cleans up connections unconditionally in `finally`.
+2. **Thread-Safe Atomic DPAPI Vault & Comprehensive Log Scrubbing (`credential_manager.py`, `core/logging.py`)**:
+   - `WindowsDPAPICredentialStore.save_all()` writes encrypted blobs via crash-safe temp sibling + `os.replace()` protected by `CredentialManager._lock`.
+   - `RequestCorrelationFilter` scrubs `%`-formatted log arguments as well as static messages, redacting `Bearer` tokens, `AIza*`, `sk-*`, `gh[pousr]_*`, `ya29.*`, and `key=value` assignments before stream/file emission.
+3. **Exact Electron Packaged File & Origin Matching (`desktop/electron/ipc/security.ts`, `main/window.ts`)**:
+   - Tightened IPC sender validation and `will-navigate` guards to require exact normalized `file:///.../dist/index.html` path matching in packaged mode and strict `URL.origin` equality in development (eliminating origin-prefix bypass vectors).
+4. **Threat Model & Regression Coverage**:
+   - Full threat model, dependency/supply-chain audit, and regression suite documented in [THREAT_MODEL.md](THREAT_MODEL.md), [PHASE15_SECURITY_AUDIT_REPORT.md](PHASE15_SECURITY_AUDIT_REPORT.md), and [SECURITY_TESTING_GUIDE.md](SECURITY_TESTING_GUIDE.md).
+
+
 
 
