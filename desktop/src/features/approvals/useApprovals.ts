@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
@@ -6,18 +6,22 @@ import { ApiError } from '@/services/api/api-errors';
 import { websocketClient } from '@/services/websocket/websocket-client';
 import type { ApprovalItem, ApprovalStatus, ExecutionLogItem } from '@/types/api';
 
-export function useApprovals(filterStatus?: ApprovalStatus) {
+export function useApprovals(filterStatus?: ApprovalStatus | 'all') {
   const { showToast } = useToast();
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [logs, setLogs] = useState<ExecutionLogItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState<boolean>(false);
+  const inFlightIdsRef = useRef<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
+    setLoadError(null);
+    const effectiveFilter = filterStatus && filterStatus !== 'all' ? filterStatus : undefined;
     try {
       const [listRes, pendingRes, logsRes] = await Promise.all([
-        apiClient.listApprovals(filterStatus, 50, 0),
+        apiClient.listApprovals(effectiveFilter, 50, 0),
         apiClient.listApprovals('pending', 1, 0),
         apiClient.listLogs(15, 0),
       ]);
@@ -26,6 +30,7 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
       setLogs(logsRes.items);
     } catch (error) {
       const message = error instanceof ApiError ? error.message : 'Failed to load approvals.';
+      setLoadError(message);
       showToast({ title: 'Approvals Load Failed', message, variant: 'critical' });
     } finally {
       setIsLoading(false);
@@ -41,7 +46,8 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
       if (
         event.event_type === 'approval.requested' ||
         event.event_type === 'approval.decided' ||
-        event.event_type === 'tool.executed'
+        event.event_type === 'tool.executed' ||
+        event.event_type === 'execution.awaiting_approval'
       ) {
         void refresh();
       }
@@ -50,6 +56,10 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
 
   const approve = useCallback(
     async (approvalId: string): Promise<boolean> => {
+      if (inFlightIdsRef.current.has(approvalId)) {
+        return false;
+      }
+      inFlightIdsRef.current.add(approvalId);
       setIsMutating(true);
       try {
         await apiClient.approveRequest(approvalId);
@@ -65,6 +75,7 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
         showToast({ title: 'Approval Failed', message, variant: 'critical' });
         return false;
       } finally {
+        inFlightIdsRef.current.delete(approvalId);
         setIsMutating(false);
       }
     },
@@ -73,6 +84,10 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
 
   const reject = useCallback(
     async (approvalId: string, reason?: string): Promise<boolean> => {
+      if (inFlightIdsRef.current.has(approvalId)) {
+        return false;
+      }
+      inFlightIdsRef.current.add(approvalId);
       setIsMutating(true);
       try {
         await apiClient.rejectRequest(approvalId, reason);
@@ -88,6 +103,7 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
         showToast({ title: 'Rejection Failed', message, variant: 'critical' });
         return false;
       } finally {
+        inFlightIdsRef.current.delete(approvalId);
         setIsMutating(false);
       }
     },
@@ -99,6 +115,7 @@ export function useApprovals(filterStatus?: ApprovalStatus) {
     pendingCount,
     logs,
     isLoading,
+    loadError,
     isMutating,
     refresh,
     approve,

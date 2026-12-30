@@ -350,3 +350,10 @@ Phase 11 Memory error codes: `MEMORY_NOT_FOUND`, `MEMORY_DISABLED`, `MEMORY_POLI
 
 
 
+---
+
+## 16. Phase 12 UI Conversation & Execution Cleanup Endpoints
+
+- `POST /api/v1/conversations/{conversation_id}/clear`: Deletes chronological chat messages in a thread while preserving past `Task`, `AutomationExecution`, and `ExecutionLog` records. Returns `{"cleared": true, "conversation_id": "...", "deleted_messages": N}`.
+- `DELETE /api/v1/conversations/{conversation_id}`: Deletes unexecuted conversation threads permanently (`deleted: true, archived: false`), or clears messages and marks the conversation `archived` when linked `AutomationExecution` history exists (`deleted: false, archived: true`).
+- `DELETE /api/v1/executions/{execution_id}`: Deletes a terminal execution record (`COMPLETED`, `PARTIALLY_COMPLETED`, `FAILED`, `CANCELLED`, `BLOCKED`) while retaining `Task` and immutable `ExecutionLog` records. Active or waiting runs fail with `422 invalid_state_transition`.

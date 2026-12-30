@@ -569,3 +569,24 @@ class ExecutionManager:
 
         db.commit()
         return interrupted
+
+    def delete_terminal_execution(self, db: Session, execution_id: UUID) -> UUID:
+        """Delete a completed/failed/cancelled/blocked execution while retaining audit logs & tasks."""
+        execution = self.get_execution(db, execution_id)
+        allowed_terminal = {
+            ExecutionStatus.COMPLETED.value,
+            ExecutionStatus.PARTIALLY_COMPLETED.value,
+            ExecutionStatus.FAILED.value,
+            ExecutionStatus.BLOCKED.value,
+            ExecutionStatus.CANCELLED.value,
+        }
+        if execution.status not in allowed_terminal:
+            raise ExecutionError(
+                ExecutionErrorCode.INVALID_EXECUTION_STATE,
+                f"Execution '{execution_id}' in state '{execution.status}' cannot be deleted until finished or cancelled.",
+                details={"execution_id": str(execution_id), "status": execution.status},
+            )
+        deleted_id = execution.id
+        db.delete(execution)
+        db.commit()
+        return deleted_id

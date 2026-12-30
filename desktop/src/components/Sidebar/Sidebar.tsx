@@ -6,9 +6,14 @@ interface SidebarProps {
   activeRoute: string;
   onNavigate: (routeId: string) => void;
   badges?: Record<string, number>;
+  collapsed?: boolean;
 }
 
-export function Sidebar({ activeRoute, onNavigate, badges }: SidebarProps) {
+export function Sidebar({ activeRoute, onNavigate, badges, collapsed = false }: SidebarProps) {
+  if (collapsed) {
+    return null;
+  }
+
   return (
     <aside className="sidebar" aria-label="Primary navigation">
       <div className="sidebar__brand">
@@ -22,7 +27,7 @@ export function Sidebar({ activeRoute, onNavigate, badges }: SidebarProps) {
       </div>
 
       <nav className="sidebar__nav">
-        <p className="sidebar__section-label">Workspace</p>
+        <p className="sidebar__section-label">Workspaces</p>
         <ul className="sidebar__list">
           {NAVIGATION_ITEMS.map((item) => {
             const isCurrent = item.id === activeRoute;
@@ -40,16 +45,16 @@ export function Sidebar({ activeRoute, onNavigate, badges }: SidebarProps) {
                     }
                   }}
                   title={
-                    item.active
-                      ? item.label
-                      : `${item.label} is scheduled for ${item.phaseBadge ?? 'a future phase'}`
+                    item.shortcut
+                      ? `${item.label} (${item.shortcut})`
+                      : item.label
                   }
                 >
                   <span>{item.label}</span>
-                  {item.phaseBadge ? (
-                    <span className="sidebar__badge">{item.phaseBadge}</span>
-                  ) : badgeCount && badgeCount > 0 ? (
+                  {badgeCount && badgeCount > 0 ? (
                     <span className="sidebar__badge sidebar__badge--count">{badgeCount}</span>
+                  ) : item.shortcut ? (
+                    <span className="sidebar__badge">{item.shortcut}</span>
                   ) : null}
                 </button>
               </li>
@@ -60,7 +65,7 @@ export function Sidebar({ activeRoute, onNavigate, badges }: SidebarProps) {
 
       <div className="sidebar__footer">
         <span className="sidebar__footer-label">Local-First Desktop Bot</span>
-        <span className="sidebar__footer-meta mono">v0.11.0</span>
+        <span className="sidebar__footer-meta mono">v0.12.0</span>
       </div>
     </aside>
   );

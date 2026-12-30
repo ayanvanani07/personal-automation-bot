@@ -10,11 +10,19 @@ interface MainLayoutProps {
   activeRoute: string;
   pageTitle: string;
   pageSubtitle: string;
+  sectionLabel: string;
   connectionState: ConnectionIndicatorState;
   isElectronRuntime: boolean;
   isRefreshing: boolean;
   navBadges?: Record<string, number>;
+  unreadNotifications: number;
+  notificationsOpen: boolean;
+  sidebarCollapsed: boolean;
+  offlineMessage: string | null;
   onNavigate: (routeId: string) => void;
+  onToggleNotifications: () => void;
+  onOpenCommandPalette: () => void;
+  onToggleSidebar: () => void;
   onRefresh: () => void;
   children: ReactNode;
 }
@@ -23,26 +31,57 @@ export function MainLayout({
   activeRoute,
   pageTitle,
   pageSubtitle,
+  sectionLabel,
   connectionState,
   isElectronRuntime,
   isRefreshing,
   navBadges,
+  unreadNotifications,
+  notificationsOpen,
+  sidebarCollapsed,
+  offlineMessage,
   onNavigate,
+  onToggleNotifications,
+  onOpenCommandPalette,
+  onToggleSidebar,
   onRefresh,
   children,
 }: MainLayoutProps) {
   return (
     <div className="main-layout">
-      <Sidebar activeRoute={activeRoute} onNavigate={onNavigate} badges={navBadges} />
+      <Sidebar
+        activeRoute={activeRoute}
+        onNavigate={onNavigate}
+        badges={navBadges}
+        collapsed={sidebarCollapsed}
+      />
       <div className="main-layout__body">
         <Header
           title={pageTitle}
           subtitle={pageSubtitle}
+          sectionLabel={sectionLabel}
           connectionState={connectionState}
           isElectronRuntime={isElectronRuntime}
           isRefreshing={isRefreshing}
+          unreadNotifications={unreadNotifications}
+          notificationsOpen={notificationsOpen}
+          onToggleNotifications={onToggleNotifications}
+          onOpenCommandPalette={onOpenCommandPalette}
+          onToggleSidebar={onToggleSidebar}
           onRefresh={onRefresh}
         />
+
+        {connectionState === 'disconnected' && (
+          <div className="main-layout__offline-banner" role="alert">
+            <span>
+              <strong>Backend Offline:</strong> {offlineMessage || 'Local FastAPI server unreachable.'}
+            </span>
+            <button type="button" className="ui-btn" onClick={onRefresh} disabled={isRefreshing}>
+              {isRefreshing ? 'Retrying...' : 'Retry Connection'}
+            </button>
+          </div>
+        )}
+
         <main className="main-layout__content">{children}</main>
       </div>
     </div>

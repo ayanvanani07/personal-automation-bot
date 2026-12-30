@@ -1,4 +1,10 @@
-import type { AppInfo, BackendStatus, PlatformInfo } from '../../../electron/types/electron';
+import type {
+  AppInfo,
+  BackendStatus,
+  DesktopNotificationRequest,
+  ElectronMenuCommand,
+  PlatformInfo,
+} from '../../../electron/types/electron';
 
 export const electronService = {
   isElectron(): boolean {
@@ -31,5 +37,19 @@ export const electronService = {
       return null;
     }
     return window.electronAPI.getPlatformInfo();
+  },
+
+  async showNotification(payload: DesktopNotificationRequest): Promise<boolean> {
+    if (!window.electronAPI) {
+      return false;
+    }
+    return window.electronAPI.showNotification(payload);
+  },
+
+  onMenuCommand(listener: (command: ElectronMenuCommand) => void): () => void {
+    if (!window.electronAPI) {
+      return () => {};
+    }
+    return window.electronAPI.onMenuCommand(listener);
   },
 };

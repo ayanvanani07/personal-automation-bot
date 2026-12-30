@@ -175,5 +175,19 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - Saved reusable workflows never auto-execute when created/accepted and run strictly via `WorkflowTemplateService -> PlanValidator -> AutomationEngine -> PermissionManager -> ToolRegistry.execute_authorized()`.
    - User `WorkflowFeedback` informs rankings only and never weakens `RiskClassifier` or `PolicyEngine` rules.
 
+---
+
+## Phase 12 Desktop Shell, Electron IPC & UI Security Controls
+
+1. **Sandboxed Renderer & IPC Origin Verification**:
+   - Electron `BrowserWindow` (`desktop/electron/main/window.ts`) preserves `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, and `webSecurity: true`, restricts `will-navigate` to the local packaged `file://` bundle or configured localhost Vite dev origin, and permits only `http:`/`https:` URLs in `setWindowOpenHandler`.
+   - Preload bridge (`desktop/electron/preload/api-bridge.ts`) exposes no Node/FS/shell primitives and enforces `ALLOWED_MENU_COMMANDS` when forwarding Electron menu events.
+   - Main-process IPC handlers (`app-handlers.ts`, `system-handlers.ts`) validate every request sender via `assertTrustedIpcSender(event)` (`desktop/electron/ipc/security.ts`).
+2. **XSS-Safe UI & Secret-Free Client State**:
+   - AI Markdown and fenced code blocks render purely through structured React JSX in `MarkdownContent.tsx` with no `dangerouslySetInnerHTML`.
+   - Integration consoles (Gmail, Calendar, GitHub) render untrusted external banners and execute all state-changing operations strictly via `ToolRegistry` + `ApprovalDialog` (`gmail_send_message`, `calendar_create_event`, `calendar_delete_event`, `github_create_issue`), never holding OAuth tokens or vault secrets in React state.
+3. **Approval Dialog Expiry & Double-Submit Protection**:
+   - `ApprovalDialog.tsx` disables the `Approve Once` action when an approval is expired (`expires_at <= now` or `status === 'expired'`), non-pending, or already consumed, while `useApprovals.ts` prevents duplicate submissions via `inFlightIdsRef`.
+
 
 

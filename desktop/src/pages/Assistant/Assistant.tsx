@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ApprovalDialog } from '@/components/ApprovalDialog/ApprovalDialog';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
+import { EmptyState } from '@/components/UI/EmptyState';
+import { ErrorState } from '@/components/UI/ErrorState';
+import { MarkdownContent } from '@/components/UI/MarkdownContent';
+import { SearchBar } from '@/components/UI/SearchBar';
 import { PlanPreview } from '@/features/assistant/PlanPreview';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
@@ -11,6 +14,7 @@ import { websocketClient } from '@/services/websocket/websocket-client';
 import type {
   AIConfiguration,
   AIPlanItem,
+  AIProviderStatus,
   ApprovalItem,
   AutomationExecutionDetailItem,
   AutomationExecutionItem,
@@ -22,246 +26,446 @@ import type {
 import './Assistant.css';
 
 const SAMPLE_PROMPTS = [
-  'Check system information and current CPU/RAM usage',
-  'Search workspace files under artifacts/reports',
-  'Delete the old files.',
+  'Check system information and current disk space',
+  'Search for files inside the Downloads folder',
+  'Open a managed Chromium session to inspect https://example.com',
+  'What can you help me automate safely?',
 ];
 
 export function Assistant() {
   const { showToast } = useToast();
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
-
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [conversationSearch, setConversationSearch] = useState('');
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [plans, setPlans] = useState<AIPlanItem[]>([]);
   const [activePlan, setActivePlan] = useState<AIPlanItem | null>(null);
-  const [activeExecution, setActiveExecution] =
-    useState<AutomationExecutionDetailItem | null>(null);
-  const [executionLogs, setExecutionLogs] = useState<ExecutionLogItem[]>([]);
-  const [executionHistory, setExecutionHistory] = useState<AutomationExecutionItem[]>([]);
+
+  const [execution, setExecution] = useState<AutomationExecutionDetailItem | null>(null);
+  const [executionLogs, setExecutionLogs] = useState<AutomationExecutionItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<ExecutionLogItem[]>([]);
+
   const [aiConfig, setAiConfig] = useState<AIConfiguration | null>(null);
+  const [providers, setProviders] = useState<AIProviderStatus[]>([]);
 
   const [promptInput, setPromptInput] = useState('');
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isLoadingInitial, setIsLoadingInitial] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [stageMessage, setStageMessage] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+
   const [isPlanBusy, setIsPlanBusy] = useState(false);
   const [isExecutionBusy, setIsExecutionBusy] = useState(false);
+
+  const [pendingClearConfirm, setPendingClearConfirm] = useState(false);
+  const [pendingDeleteConfirm, setPendingDeleteConfirm] = useState<ConversationItem | null>(null);
+  const [pendingStartConfirm, setPendingStartConfirm] = useState<AIPlanItem | null>(null);
+  const [approvalModal, setApprovalModal] = useState<ApprovalItem | null>(null);
   const [isApprovalSubmitting, setIsApprovalSubmitting] = useState(false);
-  const [liveStage, setLiveStage] = useState<string>('Ready');
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [cancelPlanTarget, setCancelPlanTarget] = useState<string | null>(null);
-  const [cancelExecutionTarget, setCancelExecutionTarget] = useState<string | null>(null);
-  const [reviewApproval, setReviewApproval] = useState<ApprovalItem | null>(null);
 
-  const loadExecutionDetails = useCallback(async (executionId: string) => {
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const loadSidebarAndAI = useCallback(async () => {
+    setIsLoadingInitial(true);
+    setLoadError(null);
     try {
-      const [detail, logsRes] = await Promise.all([
-        apiClient.getExecution(executionId),
-        apiClient.listExecutionLogs(executionId, 30, 0),
-      ]);
-      setActiveExecution(detail);
-      setExecutionLogs(logsRes.items);
-    } catch {
-      // Keep UI responsive if execution log lookup is unavailable momentarily.
-    }
-  }, []);
-
-  const loadConversationThread = useCallback(
-    async (conversationId: string) => {
-      try {
-        const [msgRes, plansRes, execListRes] = await Promise.all([
-          apiClient.listConversationMessages(conversationId, 100, 0),
-          apiClient.listAIPlans(conversationId, 10, 0),
-          apiClient.listExecutions({ conversationId, limit: 20, offset: 0 }),
-        ]);
-        const latestPlan = plansRes.items[0] ?? null;
-        setMessages(msgRes.items);
-        setActivePlan(latestPlan);
-        setExecutionHistory(execListRes.items);
-
-        if (latestPlan) {
-          const matchingRun = execListRes.items.find((item) => item.plan_id === latestPlan.id);
-          if (matchingRun) {
-            await loadExecutionDetails(matchingRun.id);
-          } else {
-            setActiveExecution(null);
-            setExecutionLogs([]);
-          }
-        } else {
-          setActiveExecution(null);
-          setExecutionLogs([]);
-        }
-      } catch (error) {
-        const msg = error instanceof ApiError ? error.message : 'Failed to load conversation history.';
-        setErrorBanner(msg);
-      }
-    },
-    [loadExecutionDetails],
-  );
-
-  const loadWorkspaceData = useCallback(async () => {
-    try {
-      const [convRes, cfgRes] = await Promise.all([
-        apiClient.listConversations(30, 0),
+      const [convRes, cfgRes, provRes] = await Promise.all([
+        apiClient.listConversations(50, 0),
         apiClient.getAIConfiguration(),
+        apiClient.listAIProviders(),
       ]);
       setConversations(convRes.items);
       setAiConfig(cfgRes);
-
-      if (convRes.items.length > 0) {
-        const targetId = activeConversationId ?? convRes.items[0].id;
-        setActiveConversationId(targetId);
-        await loadConversationThread(targetId);
-      }
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to initialize AI Assistant.';
-      showToast({ title: 'Assistant Load Failed', message: msg, variant: 'critical' });
-    } finally {
-      setIsInitialLoading(false);
-    }
-  }, [activeConversationId, loadConversationThread, showToast]);
-
-  useEffect(() => {
-    void loadWorkspaceData();
-  }, [loadWorkspaceData]);
-
-  useEffect(() => {
-    const unsubscribe = websocketClient.subscribe((event) => {
-      switch (event.event_type) {
-        case 'ai.provider_request_started':
-          setLiveStage(`Contacting ${String(event.payload.provider_id ?? 'provider')}...`);
-          break;
-        case 'ai.intent_detected':
-          setLiveStage(`Intent: ${String(event.payload.intent ?? 'unknown')}`);
-          break;
-        case 'ai.clarification_required':
-          setLiveStage('Clarification needed');
-          break;
-        case 'ai.plan_generated':
-          setLiveStage('Plan proposed — validating...');
-          break;
-        case 'ai.plan_validation_completed':
-          setLiveStage(`Validation: ${String(event.payload.status ?? 'complete')}`);
-          break;
-        case 'ai.orchestration_failed':
-          setLiveStage(`Stopped (${String(event.payload.error_code ?? 'error')})`);
-          break;
-        case 'ai.provider_status_changed':
-        case 'ai.provider_quota_exhausted':
-        case 'ai.provider_connection_failed':
-          void apiClient.getAIConfiguration().then(setAiConfig).catch(() => {});
-          break;
-        case 'execution.created':
-        case 'execution.validation_started':
-        case 'execution.validation_completed':
-        case 'execution.started':
-        case 'execution.step_started':
-        case 'execution.step_completed':
-        case 'execution.step_failed':
-        case 'execution.step_skipped':
-        case 'execution.progress_updated':
-        case 'execution.awaiting_approval':
-        case 'execution.cancellation_requested':
-        case 'execution.cancelled':
-        case 'execution.completed':
-        case 'execution.partially_completed':
-        case 'execution.failed':
-        case 'execution.blocked': {
-          const eventExecId =
-            typeof event.payload.execution_id === 'string' ? event.payload.execution_id : null;
-          const eventPlanId =
-            typeof event.payload.plan_id === 'string' ? event.payload.plan_id : null;
-          const stepId = typeof event.payload.step_id === 'string' ? event.payload.step_id : null;
-          setLiveStage(
-            stepId ? `${event.event_type} (${stepId})` : String(event.event_type),
-          );
-          if (
-            eventExecId &&
-            (eventExecId === activeExecution?.id || (activePlan && eventPlanId === activePlan.id))
-          ) {
-            void loadExecutionDetails(eventExecId);
-          }
-          break;
+      setProviders(provRes);
+      setActiveConversationId((prev) => {
+        if (prev && convRes.items.some((c) => c.id === prev)) {
+          return prev;
         }
-        default:
-          break;
+        return convRes.items[0]?.id ?? null;
+      });
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Failed to load AI assistant state.';
+      setLoadError(msg);
+    } finally {
+      setIsLoadingInitial(false);
+    }
+  }, []);
+
+  const loadExecutionForPlan = useCallback(async (planId: string) => {
+    try {
+      const listRes = await apiClient.listExecutions({ planId, limit: 15, offset: 0 });
+      setExecutionLogs(listRes.items);
+      const latest = listRes.items[0];
+      if (!latest) {
+        setExecution(null);
+        setAuditLogs([]);
+        return;
+      }
+      const [detail, logsRes] = await Promise.all([
+        apiClient.getExecution(latest.id),
+        apiClient.listExecutionLogs(latest.id, 30, 0),
+      ]);
+      setExecution(detail);
+      setAuditLogs(logsRes.items);
+    } catch {
+      // Non-blocking secondary refresh
+    }
+  }, []);
+
+  const loadConversationContext = useCallback(
+    async (conversationId: string) => {
+      try {
+        const [msgRes, plansRes] = await Promise.all([
+          apiClient.listConversationMessages(conversationId, 100, 0),
+          apiClient.listAIPlans(conversationId, 20, 0),
+        ]);
+        setMessages(msgRes.items);
+        setPlans(plansRes.items);
+        const latestPlan = plansRes.items[0] ?? null;
+        setActivePlan(latestPlan);
+        if (latestPlan) {
+          await loadExecutionForPlan(latestPlan.id);
+        } else {
+          setExecution(null);
+          setExecutionLogs([]);
+          setAuditLogs([]);
+        }
+      } catch (error) {
+        const msg =
+          error instanceof ApiError ? error.message : 'Unable to load conversation messages.';
+        setErrorBanner(msg);
+      }
+    },
+    [loadExecutionForPlan],
+  );
+
+  useEffect(() => {
+    void loadSidebarAndAI();
+  }, [loadSidebarAndAI]);
+
+  useEffect(() => {
+    if (activeConversationId) {
+      void loadConversationContext(activeConversationId);
+    } else {
+      setMessages([]);
+      setPlans([]);
+      setActivePlan(null);
+      setExecution(null);
+      setExecutionLogs([]);
+      setAuditLogs([]);
+    }
+  }, [activeConversationId, loadConversationContext]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  useEffect(() => {
+    return websocketClient.subscribe((event) => {
+      if (event.event_type === 'ai.provider_request_started') {
+        setStageMessage('Classifying intent and requesting structured plan...');
+      } else if (event.event_type === 'ai.intent_detected') {
+        const intent = String(event.payload.intent ?? '');
+        setStageMessage(`Detected intent: ${intent}`);
+      } else if (event.event_type === 'ai.plan_validation_completed') {
+        setStageMessage('Validated plan against security policies');
+      } else if (event.event_type === 'ai.provider_status_changed') {
+        void apiClient.getAIConfiguration().then(setAiConfig).catch(() => {});
+        void apiClient.listAIProviders().then(setProviders).catch(() => {});
+      }
+
+      if (
+        event.event_type.startsWith('execution.') ||
+        event.event_type.startsWith('approval.') ||
+        event.event_type.startsWith('ai.plan_')
+      ) {
+        if (activePlan?.id) {
+          void loadExecutionForPlan(activePlan.id);
+        }
       }
     });
-    return () => unsubscribe();
-  }, [activeExecution?.id, activePlan, loadExecutionDetails]);
+  }, [activePlan?.id, loadExecutionForPlan]);
 
-  const handleSelectConversation = async (conversationId: string) => {
-    setErrorBanner(null);
-    setActiveConversationId(conversationId);
-    await loadConversationThread(conversationId);
-  };
+  const filteredConversations = useMemo(() => {
+    const q = conversationSearch.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((item) => item.title.toLowerCase().includes(q));
+  }, [conversations, conversationSearch]);
 
-  const handleNewConversation = () => {
-    setActiveConversationId(null);
-    setMessages([]);
-    setActivePlan(null);
-    setActiveExecution(null);
-    setExecutionLogs([]);
-    setExecutionHistory([]);
-    setErrorBanner(null);
-    setLiveStage('New session ready');
-    inputRef.current?.focus();
-  };
+  const activeConversation = useMemo(
+    () => conversations.find((item) => item.id === activeConversationId) ?? null,
+    [conversations, activeConversationId],
+  );
 
-  const handleSend = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = promptInput.trim();
-    if (!trimmed || isSending) {
-      return;
+  const ollamaProvider = useMemo(
+    () => providers.find((item) => item.provider_id === 'ollama') ?? null,
+    [providers],
+  );
+
+  const activeProvider = aiConfig?.active_provider ?? null;
+  const providerHasError =
+    activeProvider?.connection_status === 'error' ||
+    activeProvider?.connection_status === 'disconnected' ||
+    activeProvider?.connection_status === 'quota_exhausted';
+
+  const lastUserPrompt = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === 'user') {
+        return messages[i].content;
+      }
     }
+    return null;
+  }, [messages]);
+
+  const sendPrompt = async (text: string) => {
+    const clean = text.trim();
+    if (!clean || isSending) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setIsSending(true);
     setErrorBanner(null);
-    setLiveStage('Understanding request...');
+    setStageMessage('Sending instruction to AI orchestrator...');
 
     try {
-      const result = activeConversationId
-        ? await apiClient.aiContinueConversation(activeConversationId, trimmed)
-        : await apiClient.aiChat({ message: trimmed });
+      const response = activeConversationId
+        ? await apiClient.aiContinueConversation(activeConversationId, clean, controller.signal)
+        : await apiClient.aiChat({ message: clean }, controller.signal);
 
       setPromptInput('');
-      setActiveConversationId(result.conversation_id);
-      if (result.plan) {
-        setActivePlan(result.plan);
-        setActiveExecution(null);
-        setExecutionLogs([]);
-      }
-      const [convRes, msgRes, execListRes] = await Promise.all([
-        apiClient.listConversations(30, 0),
-        apiClient.listConversationMessages(result.conversation_id, 100, 0),
-        apiClient.listExecutions({ conversationId: result.conversation_id, limit: 20, offset: 0 }),
-      ]);
+      setActiveConversationId(response.conversation_id);
+      const convRes = await apiClient.listConversations(50, 0);
       setConversations(convRes.items);
-      setMessages(msgRes.items);
-      setExecutionHistory(execListRes.items);
-      setLiveStage(
-        result.plan
-          ? `Intent: ${result.classification.intent} (${result.plan.status})`
-          : `Intent: ${result.classification.intent}`,
-      );
+      await loadConversationContext(response.conversation_id);
+      if (response.plan) {
+        setActivePlan(response.plan);
+      }
     } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'AI orchestration failed.';
-      setErrorBanner(msg);
-      setLiveStage('Request failed');
-      showToast({ title: 'Assistant Error', message: msg, variant: 'critical' });
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setStageMessage('Generation cancelled by user.');
+        showToast({
+          title: 'Generation Stopped',
+          message: 'Aborted pending AI response request.',
+          variant: 'default',
+        });
+      } else {
+        const message = error instanceof ApiError ? error.message : 'AI request failed.';
+        setErrorBanner(message);
+        showToast({ title: 'AI Request Error', message, variant: 'critical' });
+      }
     } finally {
+      abortControllerRef.current = null;
       setIsSending(false);
+      setStageMessage(null);
+    }
+  };
+
+  const handleStopGeneration = () => {
+    abortControllerRef.current?.abort();
+  };
+
+  const handleNewConversation = async () => {
+    setIsPlanBusy(true);
+    try {
+      const created = await apiClient.createConversation('New Assistant Session');
+      setConversations((prev) => [created, ...prev]);
+      setActiveConversationId(created.id);
+      setMessages([]);
+      setPlans([]);
+      setActivePlan(null);
+      setExecution(null);
+      setErrorBanner(null);
+      composerRef.current?.focus();
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Unable to create conversation.';
+      showToast({ title: 'Create Failed', message: msg, variant: 'critical' });
+    } finally {
+      setIsPlanBusy(false);
+    }
+  };
+
+  const handleConfirmClear = async () => {
+    if (!activeConversationId) return;
+    setIsPlanBusy(true);
+    try {
+      await apiClient.clearConversation(activeConversationId);
+      setPendingClearConfirm(false);
+      await loadConversationContext(activeConversationId);
+      showToast({
+        title: 'Conversation Cleared',
+        message: 'Removed messages from this conversation thread.',
+        variant: 'default',
+      });
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Unable to clear conversation.';
+      showToast({ title: 'Clear Failed', message: msg, variant: 'critical' });
+    } finally {
+      setIsPlanBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteConversation = async () => {
+    if (!pendingDeleteConfirm) return;
+    setIsPlanBusy(true);
+    try {
+      const targetId = pendingDeleteConfirm.id;
+      const result = await apiClient.deleteConversation(targetId);
+      setPendingDeleteConfirm(null);
+      const convRes = await apiClient.listConversations(50, 0);
+      setConversations(convRes.items);
+      if (activeConversationId === targetId) {
+        setActiveConversationId(convRes.items[0]?.id ?? null);
+      }
+      showToast({
+        title: result.archived ? 'Conversation Archived' : 'Conversation Deleted',
+        message:
+          result.message ||
+          (result.archived
+            ? 'Execution audit history preserved; thread archived.'
+            : 'Conversation removed.'),
+        variant: 'default',
+      });
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Unable to delete conversation.';
+      showToast({ title: 'Delete Failed', message: msg, variant: 'critical' });
+    } finally {
+      setIsPlanBusy(false);
+    }
+  };
+
+  const handleCopyMessage = (message: MessageItem) => {
+    void navigator.clipboard
+      ?.writeText(message.content)
+      .then(() => {
+        setCopiedMessageId(message.id);
+        window.setTimeout(() => setCopiedMessageId(null), 1500);
+      })
+      .catch(() => {});
+  };
+
+  const handleStartExecutionConfirmed = async (planId: string) => {
+    setIsExecutionBusy(true);
+    try {
+      const created = await apiClient.createExecution({ plan_id: planId, dry_run: false });
+      setPendingStartConfirm(null);
+      setExecution(created);
+      await loadExecutionForPlan(planId);
+      showToast({
+        title: 'Execution Started',
+        message: `Execution status: ${created.status}`,
+        variant: created.status === 'FAILED' || created.status === 'BLOCKED' ? 'critical' : 'default',
+      });
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Unable to start execution.';
+      showToast({ title: 'Execution Start Failed', message: msg, variant: 'critical' });
+    } finally {
+      setIsExecutionBusy(false);
+    }
+  };
+
+  const handleCancelExecution = async (executionId: string) => {
+    setIsExecutionBusy(true);
+    try {
+      const updated = await apiClient.cancelExecution(executionId, 'Cancelled from AI Assistant');
+      setExecution(updated);
+      if (activePlan) {
+        await loadExecutionForPlan(activePlan.id);
+      }
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Cancellation failed.';
+      showToast({ title: 'Cancel Failed', message: msg, variant: 'critical' });
+    } finally {
+      setIsExecutionBusy(false);
+    }
+  };
+
+  const handleSelectHistoryExecution = async (executionId: string) => {
+    setIsExecutionBusy(true);
+    try {
+      const [detail, logs] = await Promise.all([
+        apiClient.getExecution(executionId),
+        apiClient.listExecutionLogs(executionId, 30, 0),
+      ]);
+      setExecution(detail);
+      setAuditLogs(logs.items);
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Failed to load execution.';
+      showToast({ title: 'Load Error', message: msg, variant: 'critical' });
+    } finally {
+      setIsExecutionBusy(false);
+    }
+  };
+
+  const handleReviewApproval = async (approvalId: string) => {
+    try {
+      const item = await apiClient.getApproval(approvalId);
+      setApprovalModal(item);
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Unable to load approval.';
+      showToast({ title: 'Approval Error', message: msg, variant: 'critical' });
+    }
+  };
+
+  const handleApproveFromModal = async (approvalId: string) => {
+    if (isApprovalSubmitting) return;
+    setIsApprovalSubmitting(true);
+    try {
+      await apiClient.approveRequest(approvalId);
+      setApprovalModal(null);
+      if (execution) {
+        const resumed = await apiClient.resumeExecution(execution.id);
+        setExecution(resumed);
+        if (activePlan) {
+          await loadExecutionForPlan(activePlan.id);
+        }
+      }
+      showToast({
+        title: 'Approved & Resumed',
+        message: 'Approval recorded and execution resumed through ToolRegistry.',
+        variant: 'default',
+      });
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Approval action failed.';
+      showToast({ title: 'Approval Error', message: msg, variant: 'critical' });
+    } finally {
+      setIsApprovalSubmitting(false);
+    }
+  };
+
+  const handleRejectFromModal = async (approvalId: string, reason?: string) => {
+    if (isApprovalSubmitting) return;
+    setIsApprovalSubmitting(true);
+    try {
+      await apiClient.rejectRequest(approvalId, reason);
+      setApprovalModal(null);
+      if (activePlan) {
+        await loadExecutionForPlan(activePlan.id);
+      }
+      showToast({
+        title: 'Approval Rejected',
+        message: reason || 'Step rejected by user.',
+        variant: 'critical',
+      });
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : 'Rejection failed.';
+      showToast({ title: 'Rejection Failed', message: msg, variant: 'critical' });
+    } finally {
+      setIsApprovalSubmitting(false);
     }
   };
 
   const handleRefreshPlan = async (planId: string) => {
     setIsPlanBusy(true);
     try {
-      const refreshed = await apiClient.getAIPlan(planId);
-      setActivePlan(refreshed);
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to refresh plan.';
-      showToast({ title: 'Refresh Failed', message: msg, variant: 'critical' });
+      const updated = await apiClient.getAIPlan(planId);
+      setActivePlan(updated);
+      await loadExecutionForPlan(planId);
     } finally {
       setIsPlanBusy(false);
     }
@@ -270,14 +474,12 @@ export function Assistant() {
   const handleValidatePlan = async (planId: string) => {
     setIsPlanBusy(true);
     try {
-      const validation = await apiClient.validateAIPlan(planId);
-      setActivePlan(validation.plan);
+      const res = await apiClient.validateAIPlan(planId);
+      setActivePlan(res.plan);
       showToast({
-        title: validation.is_valid ? 'Plan Validated' : 'Validation Issues Found',
-        message: validation.is_valid
-          ? `Plan status: ${validation.status}.`
-          : validation.errors.join(' ') || `Plan status: ${validation.status}.`,
-        variant: validation.is_valid ? 'default' : 'critical',
+        title: res.is_valid ? 'Plan Validated' : 'Validation Issues Detected',
+        message: res.errors.length > 0 ? res.errors.join('; ') : 'Policy validation passed.',
+        variant: res.is_valid ? 'default' : 'critical',
       });
     } catch (error) {
       const msg = error instanceof ApiError ? error.message : 'Plan validation failed.';
@@ -292,229 +494,160 @@ export function Assistant() {
     try {
       const cancelled = await apiClient.cancelAIPlan(planId);
       setActivePlan(cancelled);
-      setCancelPlanTarget(null);
       showToast({
-        title: 'Plan Cancelled',
-        message: `Cancelled plan '${cancelled.summary}'.`,
+        title: 'Plan Rejected / Cancelled',
+        message: 'Structured plan cancelled before execution.',
         variant: 'default',
       });
     } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Cancel failed.';
+      const msg = error instanceof ApiError ? error.message : 'Unable to cancel plan.';
       showToast({ title: 'Cancel Failed', message: msg, variant: 'critical' });
     } finally {
       setIsPlanBusy(false);
     }
   };
 
-  const syncExecutionAndHistory = useCallback(
-    async (execDetail: AutomationExecutionDetailItem) => {
-      setActiveExecution(execDetail);
-      const [logsRes, historyRes] = await Promise.all([
-        apiClient.listExecutionLogs(execDetail.id, 30, 0),
-        activeConversationId
-          ? apiClient.listExecutions({ conversationId: activeConversationId, limit: 20, offset: 0 })
-          : Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 }),
-      ]);
-      setExecutionLogs(logsRes.items);
-      if (activeConversationId) {
-        setExecutionHistory(historyRes.items);
-      }
-    },
-    [activeConversationId],
-  );
-
-  const handleStartExecution = async (planId: string) => {
-    setIsExecutionBusy(true);
-    try {
-      const execDetail = await apiClient.createExecution({ plan_id: planId, auto_start: true });
-      await syncExecutionAndHistory(execDetail);
-      showToast({
-        title: `Execution ${execDetail.status}`,
-        message:
-          execDetail.status === 'AWAITING_APPROVAL'
-            ? 'Review required approval to authorize protected steps.'
-            : `Completed ${execDetail.completed_steps}/${execDetail.total_steps} step(s).`,
-        variant: execDetail.status === 'FAILED' || execDetail.status === 'BLOCKED' ? 'critical' : 'default',
-      });
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to start execution.';
-      showToast({ title: 'Execution Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsExecutionBusy(false);
-    }
-  };
-
-  const handleResumeExecution = async (executionId: string) => {
-    setIsExecutionBusy(true);
-    try {
-      const execDetail = await apiClient.resumeExecution(executionId);
-      await syncExecutionAndHistory(execDetail);
-      showToast({
-        title: `Execution ${execDetail.status}`,
-        message: `Completed ${execDetail.completed_steps}/${execDetail.total_steps} step(s).`,
-        variant: execDetail.status === 'FAILED' || execDetail.status === 'BLOCKED' ? 'critical' : 'default',
-      });
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to resume execution.';
-      showToast({ title: 'Resume Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsExecutionBusy(false);
-    }
-  };
-
-  const handleCancelExecution = async (executionId: string) => {
-    setIsExecutionBusy(true);
-    try {
-      const cancelled = await apiClient.cancelExecution(executionId, 'Cancelled from Assistant UI.');
-      await syncExecutionAndHistory(cancelled);
-      setCancelExecutionTarget(null);
-      showToast({
-        title: 'Execution Cancelled',
-        message: `Status: ${cancelled.status}. Completed results remain preserved.`,
-        variant: 'default',
-      });
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to cancel execution.';
-      showToast({ title: 'Cancel Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsExecutionBusy(false);
-    }
-  };
-
-  const handleRetryExecution = async (executionId: string) => {
-    setIsExecutionBusy(true);
-    try {
-      const retried = await apiClient.retryExecution(executionId);
-      await syncExecutionAndHistory(retried);
-      showToast({
-        title: `Retry ${retried.status}`,
-        message: `Completed ${retried.completed_steps}/${retried.total_steps} step(s).`,
-        variant: retried.status === 'FAILED' || retried.status === 'BLOCKED' ? 'critical' : 'default',
-      });
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Retry rejected.';
-      showToast({ title: 'Retry Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsExecutionBusy(false);
-    }
-  };
-
-  const handleOpenApprovalReview = async (approvalId: string) => {
-    try {
-      const approval = await apiClient.getApproval(approvalId);
-      setReviewApproval(approval);
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to load approval snapshot.';
-      showToast({ title: 'Approval Load Error', message: msg, variant: 'critical' });
-    }
-  };
-
-  const handleApproveAndResume = async (approvalId: string) => {
-    setIsApprovalSubmitting(true);
-    try {
-      await apiClient.approveRequest(approvalId);
-      setReviewApproval(null);
-      if (activeExecution) {
-        const resumed = await apiClient.resumeExecution(activeExecution.id);
-        await syncExecutionAndHistory(resumed);
-        showToast({
-          title: `Execution ${resumed.status}`,
-          message: 'Single-use approval verified & consumed cleanly.',
-          variant: resumed.status === 'FAILED' || resumed.status === 'BLOCKED' ? 'critical' : 'default',
-        });
-      }
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Approval action failed.';
-      showToast({ title: 'Approval Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsApprovalSubmitting(false);
-    }
-  };
-
-  const handleRejectApproval = async (approvalId: string, reason?: string) => {
-    setIsApprovalSubmitting(true);
-    try {
-      await apiClient.rejectRequest(approvalId, reason);
-      setReviewApproval(null);
-      if (activeExecution) {
-        await loadExecutionDetails(activeExecution.id);
-      }
-      showToast({
-        title: 'Approval Rejected',
-        message: 'Step remains unauthorized until approved or cancelled.',
-        variant: 'critical',
-      });
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Rejection failed.';
-      showToast({ title: 'Rejection Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsApprovalSubmitting(false);
-    }
-  };
-
-  const handleSelectHistoryExecution = async (executionId: string) => {
-    setIsExecutionBusy(true);
-    try {
-      const execDetail = await apiClient.getExecution(executionId);
-      const matchingPlan = await apiClient.getAIPlan(execDetail.plan_id);
-      setActivePlan(matchingPlan);
-      await syncExecutionAndHistory(execDetail);
-    } catch (error) {
-      const msg = error instanceof ApiError ? error.message : 'Failed to load execution run.';
-      showToast({ title: 'History Load Error', message: msg, variant: 'critical' });
-    } finally {
-      setIsExecutionBusy(false);
-    }
-  };
-
-  if (isInitialLoading) {
-    return <LoadingScreen message="Loading AI Assistant & plan workspace..." />;
+  if (loadError) {
+    return (
+      <ErrorState
+        title="AI Assistant Workspace Unavailable"
+        message={loadError}
+        retryLabel="Reconnect Assistant"
+        onRetry={() => void loadSidebarAndAI()}
+      />
+    );
   }
-
-  const providerLabel = aiConfig
-    ? `${aiConfig.selected_provider_id}${aiConfig.selected_model_id ? ` / ${aiConfig.selected_model_id}` : ''}`
-    : 'ollama';
 
   return (
     <div className="assistant-page">
       <aside className="assistant-page__sidebar" aria-label="Conversations">
-        <button
-          type="button"
-          className="assistant-page__new-btn"
-          onClick={handleNewConversation}
-        >
-          + New Conversation
-        </button>
+        <div className="assistant-page__sidebar-actions">
+          <button
+            type="button"
+            className="assistant-page__new-btn"
+            disabled={isPlanBusy || isSending}
+            onClick={() => void handleNewConversation()}
+          >
+            + New Chat
+          </button>
+        </div>
+
+        <SearchBar
+          value={conversationSearch}
+          onChange={setConversationSearch}
+          placeholder="Search threads..."
+          ariaLabel="Search conversations"
+        />
+
         <div className="assistant-page__conv-list">
-          {conversations.length === 0 ? (
-            <p className="plan-preview__empty">No conversations saved yet.</p>
+          {filteredConversations.length === 0 ? (
+            <p className="assistant-page__conv-time">
+              {isLoadingInitial ? 'Loading chats...' : 'No matching conversations.'}
+            </p>
           ) : (
-            conversations.map((conv) => (
-              <button
-                key={conv.id}
-                type="button"
-                className={`assistant-page__conv-item ${
-                  conv.id === activeConversationId ? 'assistant-page__conv-item--active' : ''
-                }`}
-                onClick={() => void handleSelectConversation(conv.id)}
-              >
-                <span className="assistant-page__conv-title">{conv.title}</span>
-                <span className="assistant-page__conv-time mono">
-                  {new Date(conv.updated_at).toLocaleTimeString()}
-                </span>
-              </button>
+            filteredConversations.map((conv) => (
+              <div key={conv.id} className="assistant-page__conv-row">
+                <button
+                  type="button"
+                  className={`assistant-page__conv-item ${
+                    conv.id === activeConversationId ? 'assistant-page__conv-item--active' : ''
+                  }`}
+                  onClick={() => setActiveConversationId(conv.id)}
+                >
+                  <span className="assistant-page__conv-title">{conv.title}</span>
+                  <span className="assistant-page__conv-time mono">
+                    {new Date(conv.updated_at).toLocaleDateString()}
+                  </span>
+                </button>
+              </div>
             ))
           )}
         </div>
       </aside>
 
-      <section className="assistant-page__chat" aria-label="AI Chat & Orchestration">
+      <section className="assistant-page__chat" aria-label="Conversation panel">
         <header className="assistant-page__chat-header">
-          <span className="assistant-page__provider-badge mono">
-            Provider: {providerLabel}
-          </span>
-          <span className="assistant-page__stage mono">{liveStage}</span>
+          <div className="assistant-page__header-left">
+            <span
+              className={`assistant-page__provider-badge mono ${
+                providerHasError ? 'assistant-page__provider-badge--critical' : ''
+              }`}
+            >
+              {aiConfig?.selected_provider_id ?? 'ollama'} ·{' '}
+              {aiConfig?.selected_model_id ?? 'unselected'} (
+              {activeProvider?.connection_status ?? 'unknown'})
+            </span>
+            {ollamaProvider && aiConfig?.selected_provider_id !== 'ollama' && (
+              <span className="assistant-page__provider-badge mono">
+                Local Ollama: {ollamaProvider.connection_status}
+              </span>
+            )}
+            {stageMessage && <span className="assistant-page__stage mono">{stageMessage}</span>}
+          </div>
+
+          <div className="assistant-page__header-right">
+            {plans.length > 1 && (
+              <select
+                aria-label="Select plan version"
+                className="assistant-page__action-btn mono"
+                value={activePlan?.id ?? ''}
+                onChange={(e) => {
+                  const found = plans.find((item) => item.id === e.target.value) ?? null;
+                  setActivePlan(found);
+                  if (found) {
+                    void loadExecutionForPlan(found.id);
+                  }
+                }}
+              >
+                {plans.map((p, idx) => (
+                  <option key={p.id} value={p.id}>
+                    Plan #{plans.length - idx} ({p.status})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {lastUserPrompt && (
+              <button
+                type="button"
+                className="assistant-page__action-btn"
+                disabled={isSending}
+                onClick={() => void sendPrompt(lastUserPrompt)}
+              >
+                Regenerate
+              </button>
+            )}
+
+            {activeConversationId && (
+              <button
+                type="button"
+                className="assistant-page__action-btn"
+                disabled={isSending || isPlanBusy || messages.length === 0}
+                onClick={() => setPendingClearConfirm(true)}
+              >
+                Clear
+              </button>
+            )}
+
+            {activeConversation && (
+              <button
+                type="button"
+                className="assistant-page__action-btn assistant-page__action-btn--danger"
+                disabled={isSending || isPlanBusy}
+                onClick={() => setPendingDeleteConfirm(activeConversation)}
+              >
+                Delete Thread
+              </button>
+            )}
+          </div>
         </header>
+
+        {providerHasError && activeProvider?.connection_message && (
+          <div className="assistant-page__error" role="status">
+            <strong>Provider Status ({activeProvider.connection_status}):</strong>{' '}
+            {activeProvider.connection_message}
+          </div>
+        )}
 
         {errorBanner && (
           <div className="assistant-page__error" role="alert">
@@ -525,10 +658,10 @@ export function Assistant() {
         <div className="assistant-page__messages">
           {messages.length === 0 ? (
             <div className="assistant-page__empty">
-              <h3>Intent Understanding &amp; Safe Execution</h3>
+              <h3>Ready for Instruction</h3>
               <p>
-                Describe what you want to automate. The AI will classify intent, clarify missing
-                details, propose a policy-checked plan, and let you run approved steps securely.
+                Describe what you want automated. Plans are validated against security policies and
+                sensitive actions require your explicit approval.
               </p>
               <div className="assistant-page__chips">
                 {SAMPLE_PROMPTS.map((sample) => (
@@ -536,10 +669,7 @@ export function Assistant() {
                     key={sample}
                     type="button"
                     className="assistant-page__chip"
-                    onClick={() => {
-                      setPromptInput(sample);
-                      inputRef.current?.focus();
-                    }}
+                    onClick={() => void sendPrompt(sample)}
                   >
                     {sample}
                   </button>
@@ -550,104 +680,162 @@ export function Assistant() {
             messages.map((msg) => (
               <article
                 key={msg.id}
-                className={`assistant-page__bubble assistant-page__bubble--${
-                  msg.role === 'user' ? 'user' : 'assistant'
+                className={`assistant-page__bubble ${
+                  msg.role === 'user'
+                    ? 'assistant-page__bubble--user'
+                    : 'assistant-page__bubble--assistant'
                 }`}
               >
                 <div className="assistant-page__bubble-role mono">
-                  <span>{msg.role.toUpperCase()}</span>
                   <span>
-                    {typeof msg.metadata?.intent === 'string' ? `${msg.metadata.intent} · ` : ''}
-                    {new Date(msg.created_at).toLocaleTimeString()}
+                    {msg.role.toUpperCase()} · {new Date(msg.created_at).toLocaleTimeString()}
                   </span>
+                  <div className="assistant-page__bubble-actions">
+                    <button
+                      type="button"
+                      className="assistant-page__action-btn"
+                      onClick={() => handleCopyMessage(msg)}
+                    >
+                      {copiedMessageId === msg.id ? 'Copied' : 'Copy Response'}
+                    </button>
+                  </div>
                 </div>
-                <p className="assistant-page__bubble-content">{msg.content}</p>
+                <MarkdownContent content={msg.content} />
               </article>
             ))
           )}
+          <div ref={messagesEndRef} />
         </div>
 
-        <form className="assistant-page__composer" onSubmit={(e) => void handleSend(e)}>
+        <form
+          className="assistant-page__composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendPrompt(promptInput);
+          }}
+        >
           <textarea
-            ref={inputRef}
+            ref={composerRef}
             className="assistant-page__input"
-            aria-label="Natural-language instruction"
-            placeholder="Describe a task or answer a clarification question..."
+            aria-label="Message input"
+            placeholder="Describe a task, ask a question, or revise the active automation plan..."
             value={promptInput}
             onChange={(e) => setPromptInput(e.target.value)}
-            disabled={isSending}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void sendPrompt(promptInput);
+              }
+            }}
           />
-          <button
-            type="submit"
-            className="assistant-page__send-btn"
-            disabled={isSending || !promptInput.trim()}
-          >
-            {isSending ? 'Planning...' : 'Send'}
-          </button>
+          <div className="assistant-page__composer-btns">
+            {isSending && (
+              <button
+                type="button"
+                className="assistant-page__stop-btn"
+                onClick={handleStopGeneration}
+              >
+                Stop
+              </button>
+            )}
+            <button
+              type="submit"
+              className="assistant-page__send-btn"
+              disabled={isSending || !promptInput.trim()}
+            >
+              {isSending ? 'Planning...' : 'Send'}
+            </button>
+          </div>
         </form>
       </section>
 
-      <PlanPreview
-        plan={activePlan}
-        execution={activeExecution}
-        executionLogs={executionLogs}
-        executionHistory={executionHistory}
-        isBusy={isPlanBusy || isSending}
-        isExecutionBusy={isExecutionBusy}
-        onRefresh={(planId) => void handleRefreshPlan(planId)}
-        onValidate={(planId) => void handleValidatePlan(planId)}
-        onRequestClarification={(question) => {
-          if (question && !promptInput.trim()) {
-            setPromptInput('Clarification: ');
-          }
-          inputRef.current?.focus();
-        }}
-        onCancel={(planId) => setCancelPlanTarget(planId)}
-        onStartExecution={(planId) => void handleStartExecution(planId)}
-        onResumeExecution={(executionId) => void handleResumeExecution(executionId)}
-        onCancelExecution={(executionId) => setCancelExecutionTarget(executionId)}
-        onRetryExecution={(executionId) => void handleRetryExecution(executionId)}
-        onRefreshExecution={(executionId) => void loadExecutionDetails(executionId)}
-        onReviewApproval={(approvalId) => void handleOpenApprovalReview(approvalId)}
-        onSelectHistoryExecution={(executionId) => void handleSelectHistoryExecution(executionId)}
-      />
+      {activePlan ? (
+        <PlanPreview
+          plan={activePlan}
+          execution={execution}
+          executionLogs={auditLogs}
+          executionHistory={executionLogs}
+          isBusy={isPlanBusy}
+          isExecutionBusy={isExecutionBusy}
+          onRefresh={(id) => void handleRefreshPlan(id)}
+          onValidate={(id) => void handleValidatePlan(id)}
+          onCancel={(id) => void handleCancelPlan(id)}
+          onStartExecution={(planId) => {
+            if (activePlan.id === planId) {
+              setPendingStartConfirm(activePlan);
+            }
+          }}
+          onCancelExecution={(id) => void handleCancelExecution(id)}
+          onSelectHistoryExecution={(id) => void handleSelectHistoryExecution(id)}
+          onReviewApproval={(id) => void handleReviewApproval(id)}
+          onRequestClarification={(question) => {
+            setPromptInput(
+              question ? `Clarification: ` : 'Revise plan: ',
+            );
+            composerRef.current?.focus();
+          }}
+        />
+      ) : (
+        <aside className="assistant-page__chat" aria-label="Structured plan inspector">
+          <div className="assistant-page__messages">
+            <EmptyState
+              title="No Active Automation Plan"
+              description="Send a natural-language task instruction to generate a validated, policy-checked step plan here."
+            />
+          </div>
+        </aside>
+      )}
 
       <ConfirmDialog
-        open={cancelPlanTarget !== null}
-        title="Cancel active AI plan?"
-        description="Cancelling marks this structured plan inactive so it cannot be reviewed for execution."
-        confirmLabel="Cancel Plan"
+        open={pendingClearConfirm}
+        title="Clear Conversation Messages"
+        description="Remove all messages in this thread while preserving past execution audit logs?"
+        confirmLabel="Clear Messages"
         variant="danger"
         isSubmitting={isPlanBusy}
-        onConfirm={() => {
-          if (cancelPlanTarget) {
-            void handleCancelPlan(cancelPlanTarget);
-          }
-        }}
-        onCancel={() => setCancelPlanTarget(null)}
+        onConfirm={() => void handleConfirmClear()}
+        onCancel={() => setPendingClearConfirm(false)}
       />
 
       <ConfirmDialog
-        open={cancelExecutionTarget !== null}
-        title="Cancel running or waiting execution?"
-        description="Unstarted steps will be marked cancelled. Any already completed steps remain recorded and are not falsely rolled back."
-        confirmLabel="Cancel Execution"
+        open={pendingDeleteConfirm !== null}
+        title="Delete Conversation Thread"
+        description={
+          pendingDeleteConfirm
+            ? `Remove "${pendingDeleteConfirm.title}"? If executions exist, it will be archived safely to protect audit integrity.`
+            : ''
+        }
+        confirmLabel="Delete Thread"
         variant="danger"
+        isSubmitting={isPlanBusy}
+        onConfirm={() => void handleConfirmDeleteConversation()}
+        onCancel={() => setPendingDeleteConfirm(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingStartConfirm !== null}
+        title="Start Plan Execution"
+        description={
+          pendingStartConfirm
+            ? `Execute "${pendingStartConfirm.summary}" through AutomationEngine? Steps flagged for approval will pause automatically until explicitly approved.`
+            : ''
+        }
+        confirmLabel="Start Execution"
         isSubmitting={isExecutionBusy}
         onConfirm={() => {
-          if (cancelExecutionTarget) {
-            void handleCancelExecution(cancelExecutionTarget);
+          if (pendingStartConfirm) {
+            void handleStartExecutionConfirmed(pendingStartConfirm.id);
           }
         }}
-        onCancel={() => setCancelExecutionTarget(null)}
+        onCancel={() => setPendingStartConfirm(null)}
       />
 
       <ApprovalDialog
-        approval={reviewApproval}
+        approval={approvalModal}
         isSubmitting={isApprovalSubmitting}
-        onApprove={(id) => void handleApproveAndResume(id)}
-        onReject={(id, reason) => void handleRejectApproval(id, reason)}
-        onClose={() => setReviewApproval(null)}
+        onApprove={(id) => void handleApproveFromModal(id)}
+        onReject={(id, reason) => void handleRejectFromModal(id, reason)}
+        onClose={() => setApprovalModal(null)}
       />
     </div>
   );

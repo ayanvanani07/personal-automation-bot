@@ -1362,3 +1362,147 @@ export interface WorkflowRunResponse {
   completed_steps: number;
   requires_approval: boolean;
 }
+
+export interface TaskItem {
+  id: string;
+  conversation_id: string | null;
+  title: string;
+  description: string | null;
+  status: string;
+  priority: number;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface ConversationClearResponse {
+  cleared: boolean;
+  conversation_id: string;
+  deleted_messages: number;
+}
+
+export interface ConversationDeleteResponse {
+  deleted: boolean;
+  archived: boolean;
+  conversation_id: string;
+  message: string | null;
+}
+
+export interface GmailMessageSummaryItem {
+  id: string;
+  thread_id: string;
+  label_ids: string[];
+  subject: string;
+  sender: string;
+  snippet: string;
+  date_header: string | null;
+  unread: boolean;
+}
+
+export interface GmailMessageDetailItem extends GmailMessageSummaryItem {
+  recipients: string[];
+  body_text: string;
+  body_html_sanitized: string | null;
+  attachments: Array<{
+    attachment_id: string | null;
+    filename: string;
+    mime_type: string;
+    size_bytes: number;
+  }>;
+}
+
+export interface CalendarListEntry {
+  id: string;
+  summary: string;
+  time_zone: string;
+  primary: boolean;
+  access_role: string | null;
+}
+
+export interface CalendarEventEntry {
+  id: string;
+  calendar_id: string;
+  summary: string;
+  description: string | null;
+  location: string | null;
+  status: string;
+  start: string | null;
+  end: string | null;
+  time_zone: string | null;
+  html_link: string | null;
+  attendees: string[];
+}
+
+export interface GitHubRepositoryEntry {
+  id: number;
+  name: string;
+  full_name: string;
+  private: boolean;
+  description: string;
+  default_branch: string;
+  html_url: string;
+  open_issues_count: number;
+  stargazers_count: number;
+  updated_at: string | null;
+}
+
+export interface GitHubIssueEntry {
+  number: number;
+  title: string;
+  state: string;
+  body: string;
+  author: string;
+  labels: string[];
+  assignees: string[];
+  html_url: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface GitHubPullRequestEntry {
+  number: number;
+  title: string;
+  state: string;
+  body: string;
+  author: string;
+  draft: boolean;
+  head_ref: string;
+  base_ref: string;
+  changed_files_count: number | null;
+  html_url: string;
+}
+
+export type AppNotificationCategory =
+  | 'automation'
+  | 'approval'
+  | 'schedule'
+  | 'integration'
+  | 'memory'
+  | 'workflow'
+  | 'system';
+
+export interface AppNotificationItem {
+  id: string;
+  eventType: string;
+  category: AppNotificationCategory;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  severity: 'default' | 'critical';
+  route?:
+    | 'dashboard'
+    | 'assistant'
+    | 'automations'
+    | 'browser'
+    | 'scheduler'
+    | 'integrations'
+    | 'memory'
+    | 'workflow-intelligence'
+    | 'approvals'
+    | 'tools'
+    | 'history'
+    | 'settings';
+}

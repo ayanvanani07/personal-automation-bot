@@ -112,3 +112,38 @@ def list_conversation_messages(
         limit=pagination.limit,
         offset=pagination.offset,
     )
+
+
+@router.post(
+    "/{conversation_id}/clear",
+    summary="Clear conversation messages and unexecuted draft plans",
+)
+def clear_conversation_endpoint(
+    conversation_id: UUID,
+    db: Annotated[Session, Depends(get_db_session)],
+) -> dict[str, object]:
+    """Clear conversation chat timeline cleanly without destroying execution records."""
+    deleted_messages = conversation_service.clear_conversation(db, conversation_id)
+    return {
+        "cleared": True,
+        "conversation_id": str(conversation_id),
+        "deleted_messages": deleted_messages,
+    }
+
+
+@router.delete(
+    "/{conversation_id}",
+    summary="Delete or safely archive a conversation thread",
+)
+def delete_conversation_endpoint(
+    conversation_id: UUID,
+    db: Annotated[Session, Depends(get_db_session)],
+) -> dict[str, object]:
+    """Delete unexecuted conversation cleanly, or clear & archive when linked to execution history."""
+    deleted, archived, message = conversation_service.delete_conversation(db, conversation_id)
+    return {
+        "deleted": deleted,
+        "archived": archived,
+        "conversation_id": str(conversation_id),
+        "message": message,
+    }

@@ -55,8 +55,13 @@ export async function createMainWindow(): Promise<BrowserWindow> {
   });
 
   window.webContents.on('will-navigate', (event, targetUrl) => {
-    const allowedPrefix = devServerUrl ?? 'file://';
-    if (!targetUrl.startsWith(allowedPrefix)) {
+    const allowedPrefixes = [
+      ...(devServerUrl ? [devServerUrl] : []),
+      'http://127.0.0.1:5173',
+      'http://localhost:5173',
+      'file://',
+    ];
+    if (!allowedPrefixes.some((prefix) => targetUrl.startsWith(prefix))) {
       event.preventDefault();
     }
   });

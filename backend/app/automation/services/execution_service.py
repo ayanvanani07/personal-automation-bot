@@ -133,3 +133,13 @@ async def retry_execution(
     )
     sync_schedule_execution_from_automation(db, execution.id)
     return AutomationExecutionDetailResponse.model_validate(execution)
+
+
+def delete_execution(
+    db: Session,
+    engine: AutomationEngine,
+    execution_id: UUID,
+) -> dict[str, object]:
+    """Delete a terminal execution record while leaving audit logs intact."""
+    deleted_id = engine.manager.delete_terminal_execution(db, execution_id)
+    return {"deleted": True, "execution_id": str(deleted_id)}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { ApprovalDialog } from '@/components/ApprovalDialog/ApprovalDialog';
+import { EditScheduleModal } from '@/features/scheduler/EditScheduleModal';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
 import { useToast } from '@/hooks/useToast';
@@ -110,6 +111,7 @@ export function Scheduler() {
 
   // Dialogs
   const [confirmCancelTarget, setConfirmCancelTarget] = useState<ScheduleItem | null>(null);
+  const [editTarget, setEditTarget] = useState<ScheduleItem | null>(null);
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<ScheduleItem | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingExecutionApproval | null>(null);
   const [isApprovalSubmitting, setIsApprovalSubmitting] = useState(false);
@@ -490,6 +492,14 @@ export function Scheduler() {
           <span className="scheduler-page__kpi-value">{summary.paused_schedules}</span>
         </div>
         <div className="scheduler-page__kpi-card">
+          <span className="scheduler-page__kpi-label">Disabled</span>
+          <span className="scheduler-page__kpi-value">{summary.disabled_schedules}</span>
+        </div>
+        <div className="scheduler-page__kpi-card">
+          <span className="scheduler-page__kpi-label">Cancelled</span>
+          <span className="scheduler-page__kpi-value">{summary.cancelled_schedules}</span>
+        </div>
+        <div className="scheduler-page__kpi-card">
           <span className="scheduler-page__kpi-label">Completed</span>
           <span className="scheduler-page__kpi-value">{summary.completed_schedules}</span>
         </div>
@@ -718,6 +728,14 @@ export function Scheduler() {
                             Cancel
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="scheduler-page__btn"
+                          disabled={isBusy || sched.status === 'CANCELLED'}
+                          onClick={() => setEditTarget(sched)}
+                        >
+                          Edit
+                        </button>
                         <button
                           type="button"
                           className="scheduler-page__btn scheduler-page__btn--danger"
@@ -1305,6 +1323,15 @@ export function Scheduler() {
         onApprove={(id) => void handleApproveExecution(id)}
         onReject={(id, reason) => void handleRejectExecution(id, reason)}
         onClose={() => setPendingApproval(null)}
+      />
+
+      <EditScheduleModal
+        schedule={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSaved={(updated) => {
+          void loadOverview();
+          void loadScheduleDetail(updated);
+        }}
       />
     </div>
   );

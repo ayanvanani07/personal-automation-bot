@@ -11,7 +11,7 @@
 
 .approval-dialog__panel {
   width: 100%;
-  max-width: 540px;
+  max-width: 560px;
   padding: var(--space-5);
   border-radius: var(--radius-lg);
   background-color: var(--color-surface-elevated);
@@ -29,6 +29,10 @@
   gap: var(--space-3);
 }
 
+.approval-dialog__header h2 {
+  margin: 0;
+}
+
 .approval-dialog__badge {
   font-size: var(--text-xs);
   padding: 3px 10px;
@@ -36,6 +40,22 @@
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
+}
+
+.approval-dialog__badge--critical {
+  background-color: var(--color-danger-soft);
+  border-color: var(--color-danger-border);
+  color: var(--color-critical);
+}
+
+.approval-dialog__warning {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-danger-border);
+  background-color: var(--color-danger-soft);
+  color: var(--color-text-primary);
+  font-size: var(--text-xs);
+  line-height: var(--line-height-normal);
 }
 
 .approval-dialog__meta {
@@ -113,9 +133,15 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: var(--font-weight-medium);
+  cursor: pointer;
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast);
+}
+
+.approval-dialog__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .approval-dialog__btn--secondary {

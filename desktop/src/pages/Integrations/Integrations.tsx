@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
+import { CalendarConsole } from '@/features/integrations/CalendarConsole';
+import { GitHubConsole } from '@/features/integrations/GitHubConsole';
+import { GmailConsole } from '@/features/integrations/GmailConsole';
 import { LoadingScreen } from '@/components/LoadingScreen/LoadingScreen';
 import { useToast } from '@/hooks/useToast';
 import { apiClient } from '@/services/api/api-client';
@@ -502,6 +505,16 @@ export function Integrations() {
             </div>
           )}
         </section>
+      )}
+
+      {activeSummary?.provider === 'gmail' && (
+        <GmailConsole connections={activeSummary.connections} />
+      )}
+      {activeSummary?.provider === 'google_calendar' && (
+        <CalendarConsole connections={activeSummary.connections} />
+      )}
+      {activeSummary?.provider === 'github' && (
+        <GitHubConsole connections={activeSummary.connections} />
       )}
 
       <ConfirmDialog

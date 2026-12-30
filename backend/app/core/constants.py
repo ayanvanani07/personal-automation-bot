@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 APP_NAME = "Personal Automation Bot"
-APP_VERSION = "0.11.0"
+APP_VERSION = "0.12.0"
 API_V1_PREFIX = "/api/v1"
 
 DEFAULT_DATABASE_FILENAME = "personal_automation_bot.db"

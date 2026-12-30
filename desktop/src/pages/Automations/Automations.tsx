@@ -15,10 +15,11 @@ import type {
   WindowsApplicationItem,
   WindowsCatalogResponse,
 } from '@/types/api';
+import { AutomationRunsPanel } from '@/features/automations/AutomationRunsPanel';
 
 import './Automations.css';
 
-type DesktopTabId = 'applications' | 'windows' | 'system' | 'files';
+type DesktopTabId = 'applications' | 'windows' | 'system' | 'files' | 'runs';
 
 interface ProposedMoveItem {
   source: string;
@@ -303,7 +304,7 @@ export function Automations() {
           )}
         </div>
         <div className="automations-page__tabs" role="tablist" aria-label="Desktop and files panels">
-          {(['applications', 'windows', 'system', 'files'] as DesktopTabId[]).map((tab) => (
+          {(['applications', 'windows', 'system', 'files', 'runs'] as DesktopTabId[]).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -312,7 +313,9 @@ export function Automations() {
               className={`automations-page__tab ${activeTab === tab ? 'automations-page__tab--active' : ''}`}
               onClick={() => setActiveTab(tab)}
             >
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === 'runs'
+                ? 'Automation Runs'
+                : tab.charAt(0).toUpperCase() + tab.slice(1)}
             </button>
           ))}
         </div>
@@ -748,6 +751,8 @@ export function Automations() {
           )}
         </section>
       )}
+
+      {activeTab === 'runs' && <AutomationRunsPanel />}
 
       <ApprovalDialog
         approval={pendingAction?.approval ?? null}

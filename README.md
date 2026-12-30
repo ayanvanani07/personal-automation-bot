@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 11 (Memory System & Workflow Intelligence Complete)**
-> Phase 11 adds persistent, user-controlled **Memory Management** (`backend/app/memory/`) and grounded **Workflow Intelligence** (`backend/app/workflow_intelligence/`), storing structured preferences, project context, expiring temporary context, non-content access traces, detected execution patterns, workflow suggestions, and user feedback across `memories`, `memory_access_logs`, `workflow_patterns`, `workflow_recommendations`, and `workflow_feedback` (Alembic migration `4f5c5be70e7f`). Enforces zero-secret storage, untrusted external isolation, bounded instruction-prioritized `<memory_context_data>` / `<workflow_context_data>` injection in `AIOrchestrator`, `AutomationEngine`-validated reusable workflow launches, `/api/v1/memory/*` + `/api/v1/workflow-intelligence/*` routes, 12 `memory.*` / `workflow.*` WebSocket events, and monochrome **Memory** and **Intelligence** desktop workspaces alongside Phases 1–10.
+> **Current Status — Phase 12 (Complete UI Functionality & Desktop Experience Complete)**
+> Phase 12 completes the full **Electron + React 18 Desktop Control Center** across all 12 active monochrome workspaces (`Dashboard`, `Assistant`, `Desktop & Files`, `Browser`, `Scheduler`, `Integrations`, `Memory`, `Intelligence`, `Approvals`, `Tools`, `History`, `Settings`), adding a `Ctrl+K` Global Command Palette, `/ws`-fed `Ctrl+Shift+N` Notification Center with optional native desktop alerts, Markdown + code-copy & stop/regenerate controls in Assistant, interactive Gmail/Calendar/GitHub consoles, schedule editing, terminal history management (`POST /api/v1/conversations/{id}/clear`, `DELETE /api/v1/conversations/{id}`, `DELETE /api/v1/executions/{id}`), hardened Electron IPC origin validation, and automated Playwright Chromium E2E UI tests.
 
 ---
 
@@ -73,14 +73,14 @@ To stop background dev processes cleanly:
 - `GET /api/v1/health` — Backend health & SQLite connection check
 - `GET /api/v1/system/status` — Non-sensitive runtime status
 - `GET /api/v1/settings`, `GET /api/v1/settings/{key}`, `PUT /api/v1/settings/{key}` — Typed non-secret settings
-- `POST /api/v1/conversations`, `GET /api/v1/conversations`, `GET /api/v1/conversations/{id}`, `PATCH /api/v1/conversations/{id}`, `GET /api/v1/conversations/{id}/messages` — Conversation & chronological message persistence
+- `POST /api/v1/conversations`, `GET /api/v1/conversations`, `GET /api/v1/conversations/{id}`, `PATCH /api/v1/conversations/{id}`, `POST /api/v1/conversations/{id}/clear`, `DELETE /api/v1/conversations/{id}`, `GET /api/v1/conversations/{id}/messages` — Conversation & chronological message persistence, clearing, and audit-safe deletion/archiving
 - `GET /api/v1/tasks`, `POST /api/v1/tasks`, `GET /api/v1/tasks/{id}` — Task & ordered step persistence
 - `GET /api/v1/approvals`, `POST /api/v1/approvals`, `POST /api/v1/approvals/{id}/approve|reject` — Approval queue & snapshot verification
 - `GET /api/v1/tools`, `PATCH /api/v1/tools/{name}`, `POST /api/v1/tools/{name}/execute` — Tool registry & permission-gated execution
 - `GET /api/v1/settings/credentials`, `PUT|DELETE /api/v1/settings/credentials/{key}` — Write-only DPAPI encrypted credentials
 - `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/test-connection`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Zero-cost AI provider configuration, discovery, and test inference
 - `POST /api/v1/ai/understand`, `POST /api/v1/ai/plan`, `POST /api/v1/ai/chat`, `POST /api/v1/ai/conversations/{id}/continue`, `GET /api/v1/ai/plans`, `GET /api/v1/ai/plans/{id}`, `POST /api/v1/ai/plans/{id}/validate|cancel` — AI orchestration, clarification, and validated plan previews (no direct tool execution)
-- `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, and audit logs
+- `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `DELETE /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, terminal cleanup, and audit logs
 - `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
 - `GET|POST|DELETE /api/v1/browser/sessions*`, `POST|DELETE /api/v1/browser/sessions/{id}/pages*`, `GET /api/v1/browser/sessions/{id}/content`, `GET /api/v1/browser/artifacts*` — Isolated Playwright Chromium session lifecycle, untrusted-marked page inspection, and confined screenshot/download artifacts
 - `GET|POST /api/v1/schedules*`, `POST /api/v1/schedules/validate`, `POST /api/v1/schedules/propose|confirm`, `GET /api/v1/schedules/executions`, `POST /api/v1/schedules/{id}/pause|resume|enable|disable|cancel|trigger`, `GET /api/v1/schedules/{id}/next-run|executions` — Persistent APScheduler recurring/one-time workflows executed strictly via `AutomationEngine`
@@ -106,6 +106,7 @@ To stop background dev processes cleanly:
 - [Scheduler & Recurring Workflows Guide](docs/SCHEDULER_GUIDE.md)
 - [External Integrations Guide](docs/INTEGRATIONS_GUIDE.md)
 - [Memory & Workflow Intelligence Guide](docs/MEMORY_AND_WORKFLOW_INTELLIGENCE_GUIDE.md)
+- [Phase 12 UI Functionality Guide](docs/PHASE12_UI_FUNCTIONALITY_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

@@ -188,3 +188,16 @@ async def retry_execution_endpoint(
         payload,
         request_id=request_id_var.get(),
     )
+
+
+@router.delete(
+    "/{execution_id}",
+    summary="Delete a completed, failed, cancelled, or blocked execution record",
+)
+def delete_execution_endpoint(
+    execution_id: UUID,
+    db: Annotated[Session, Depends(get_db_session)],
+    engine: Annotated[AutomationEngine, Depends(get_automation_engine)],
+) -> dict[str, object]:
+    """Remove a terminal execution record while retaining Task & ExecutionLog history."""
+    return execution_service.delete_execution(db, engine, execution_id)

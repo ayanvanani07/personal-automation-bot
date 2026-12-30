@@ -2,11 +2,13 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.constants import ConversationStatus
 from app.core.exceptions import NotFoundError
+from app.models.ai_plan import AIPlan
+from app.models.automation_execution import AutomationExecution
 from app.models.conversation import Conversation
 from app.models.message import Message
 from app.schemas.conversation import (
@@ -134,3 +136,63 @@ def list_messages(
         ).all()
     )
     return items, int(total)
+
+
+def clear_conversation(db: Session, conversation_id: UUID) -> int:
+    """Clear conversation messages and unexecuted plans while preserving execution history."""
+    conversation = get_conversation(db, conversation_id)
+    executed_plan_ids = set(
+        db.scalars(
+            select(AutomationExecution.plan_id).where(
+                AutomationExecution.conversation_id == conversation.id
+            )
+        ).all()
+    )
+    if executed_plan_ids:
+        db.execute(
+            delete(AIPlan).where(
+                AIPlan.conversation_id == conversation.id,
+                AIPlan.id.not_in(executed_plan_ids),
+            )
+        )
+    else:
+        db.execute(delete(AIPlan).where(AIPlan.conversation_id == conversation.id))
+
+    res = db.execute(delete(Message).where(Message.conversation_id == conversation.id))
+    conversation.updated_at = utc_now()
+    db.commit()
+    return int(res.rowcount or 0)
+
+
+def delete_conversation(db: Session, conversation_id: UUID) -> tuple[bool, bool, str | None]:
+    """Delete unexecuted conversation cleanly or clear+archive if tied to execution records."""
+    conversation = get_conversation(db, conversation_id)
+    plan_ids = list(
+        db.scalars(select(AIPlan.id).where(AIPlan.conversation_id == conversation.id)).all()
+    )
+    has_executions = False
+    if plan_ids:
+        exec_count = int(
+            db.scalar(
+                select(func.count())
+                .select_from(AutomationExecution)
+                .where(AutomationExecution.plan_id.in_(plan_ids))
+            )
+            or 0
+        )
+        has_executions = exec_count > 0
+
+    clear_conversation(db, conversation.id)
+    if has_executions:
+        conversation.status = ConversationStatus.ARCHIVED.value
+        conversation.updated_at = utc_now()
+        db.commit()
+        return (
+            False,
+            True,
+            "Conversation messages cleared and archived cleanly because execution history references prior plans.",
+        )
+
+    db.delete(conversation)
+    db.commit()
+    return True, False, None

@@ -18,7 +18,11 @@ import type {
   BrowserPageContentItem,
   BrowserPageInfoItem,
   BrowserSessionItem,
+  CalendarEventEntry,
+  CalendarListEntry,
   ChatOrchestrationResponse,
+  ConversationClearResponse,
+  ConversationDeleteResponse,
   ConversationItem,
   CredentialItem,
   CustomApplicationPayload,
@@ -27,6 +31,11 @@ import type {
   ExecutionLogItem,
   ExecutionStatus,
   FilesystemSummaryItem,
+  GitHubIssueEntry,
+  GitHubPullRequestEntry,
+  GitHubRepositoryEntry,
+  GmailMessageDetailItem,
+  GmailMessageSummaryItem,
   HealthResponse,
   IntegrationConnectionItem,
   IntegrationDisconnectResponse,
@@ -69,6 +78,7 @@ import type {
   SettingItem,
   SettingPutPayload,
   SystemStatusResponse,
+  TaskItem,
   ToolExecuteResponse,
   ToolItem,
   WindowInfoItem,
@@ -94,6 +104,14 @@ async function requestJson<T>(
 ): Promise<T> {
   const controller = new AbortController();
   const effectiveTimeout = timeoutOverrideMs ?? API_CONFIG.timeoutMs;
+  const externalSignal = init?.signal;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+  }
   const timeoutHandle = window.setTimeout(() => controller.abort(), effectiveTimeout);
 
   try {
@@ -340,9 +358,13 @@ export const apiClient = {
     }
   },
 
-  listConversations: (limit = 30, offset = 0): Promise<PaginatedResponse<ConversationItem>> =>
+  listConversations: (
+    limit = 30,
+    offset = 0,
+    status: 'active' | 'archived' = 'active',
+  ): Promise<PaginatedResponse<ConversationItem>> =>
     requestJson<PaginatedResponse<ConversationItem>>(
-      `${API_CONFIG.endpoints.conversations}?limit=${limit}&offset=${offset}`,
+      `${API_CONFIG.endpoints.conversations}?status=${encodeURIComponent(status)}&limit=${limit}&offset=${offset}`,
     ),
 
   createConversation: (title: string): Promise<ConversationItem> =>
@@ -350,6 +372,21 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ title }),
     }),
+
+  clearConversation: (conversationId: string): Promise<ConversationClearResponse> =>
+    requestJson<ConversationClearResponse>(
+      `${API_CONFIG.endpoints.conversations}/${encodeURIComponent(conversationId)}/clear`,
+      { method: 'POST' },
+    ),
+
+  deleteConversation: (conversationId: string): Promise<ConversationDeleteResponse> =>
+    requestJson<ConversationDeleteResponse>(
+      `${API_CONFIG.endpoints.conversations}/${encodeURIComponent(conversationId)}`,
+      { method: 'DELETE' },
+    ),
+
+  listTasks: (limit = 50, offset = 0): Promise<PaginatedResponse<TaskItem>> =>
+    requestJson<PaginatedResponse<TaskItem>>(`/tasks?limit=${limit}&offset=${offset}`),
 
   listConversationMessages: (
     conversationId: string,
@@ -360,16 +397,20 @@ export const apiClient = {
       `${API_CONFIG.endpoints.conversations}/${encodeURIComponent(conversationId)}/messages?limit=${limit}&offset=${offset}`,
     ),
 
-  aiChat: (payload: {
-    message: string;
-    conversation_id?: string | null;
-    title?: string | null;
-  }): Promise<ChatOrchestrationResponse> =>
+  aiChat: (
+    payload: {
+      message: string;
+      conversation_id?: string | null;
+      title?: string | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<ChatOrchestrationResponse> =>
     requestJson<ChatOrchestrationResponse>(
       `${API_CONFIG.endpoints.ai}/chat`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
+        signal,
       },
       125000,
     ),
@@ -377,12 +418,14 @@ export const apiClient = {
   aiContinueConversation: (
     conversationId: string,
     message: string,
+    signal?: AbortSignal,
   ): Promise<ChatOrchestrationResponse> =>
     requestJson<ChatOrchestrationResponse>(
       `${API_CONFIG.endpoints.ai}/conversations/${encodeURIComponent(conversationId)}/continue`,
       {
         method: 'POST',
         body: JSON.stringify({ message }),
+        signal,
       },
       125000,
     ),
@@ -506,6 +549,14 @@ export const apiClient = {
   ): Promise<PaginatedResponse<ExecutionLogItem>> =>
     requestJson<PaginatedResponse<ExecutionLogItem>>(
       `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}/logs?limit=${limit}&offset=${offset}`,
+    ),
+
+  deleteExecution: (
+    executionId: string,
+  ): Promise<{ deleted: boolean; execution_id: string }> =>
+    requestJson<{ deleted: boolean; execution_id: string }>(
+      `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}`,
+      { method: 'DELETE' },
     ),
 
   getDesktopSession: (): Promise<DesktopSessionStatusItem> =>
@@ -831,6 +882,130 @@ export const apiClient = {
       `${API_CONFIG.endpoints.integrations}/${encodeURIComponent(provider)}/connections/${encodeURIComponent(connectionId)}`,
       { method: 'DELETE' },
     ),
+
+  listGmailMessages: (params?: {
+    connectionId?: string;
+    unreadOnly?: boolean;
+    q?: string;
+    maxResults?: number;
+  }): Promise<{ messages: GmailMessageSummaryItem[]; untrusted_source: boolean }> => {
+    const query = new URLSearchParams({
+      max_results: String(params?.maxResults ?? 15),
+    });
+    if (params?.connectionId) {
+      query.set('connection_id', params.connectionId);
+    }
+    if (params?.q && params.q.trim()) {
+      query.set('q', params.q.trim());
+      return requestJson<{ messages: GmailMessageSummaryItem[]; untrusted_source: boolean }>(
+        `${API_CONFIG.endpoints.integrations}/gmail/messages/search?${query.toString()}`,
+      );
+    }
+    if (params?.unreadOnly) {
+      query.set('unread_only', 'true');
+    }
+    return requestJson<{ messages: GmailMessageSummaryItem[]; untrusted_source: boolean }>(
+      `${API_CONFIG.endpoints.integrations}/gmail/messages?${query.toString()}`,
+    );
+  },
+
+  getGmailMessage: (
+    messageId: string,
+    connectionId?: string,
+  ): Promise<{ message: GmailMessageDetailItem; untrusted_source: boolean }> => {
+    const qs = connectionId ? `?connection_id=${encodeURIComponent(connectionId)}` : '';
+    return requestJson<{ message: GmailMessageDetailItem; untrusted_source: boolean }>(
+      `${API_CONFIG.endpoints.integrations}/gmail/messages/${encodeURIComponent(messageId)}${qs}`,
+    );
+  },
+
+  createGmailDraft: (payload: {
+    to: string[];
+    subject: string;
+    body_text: string;
+    connection_id?: string | null;
+  }): Promise<{ draft_id: string }> =>
+    requestJson<{ draft_id: string }>(`${API_CONFIG.endpoints.integrations}/gmail/drafts`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listCalendarCalendars: (
+    connectionId?: string,
+  ): Promise<{ calendars: CalendarListEntry[] }> => {
+    const qs = connectionId ? `?connection_id=${encodeURIComponent(connectionId)}` : '';
+    return requestJson<{ calendars: CalendarListEntry[] }>(
+      `${API_CONFIG.endpoints.integrations}/google_calendar/calendars${qs}`,
+    );
+  },
+
+  listCalendarEvents: (params?: {
+    connectionId?: string;
+    calendarId?: string;
+    q?: string;
+    maxResults?: number;
+  }): Promise<{ events: CalendarEventEntry[]; untrusted_source: boolean }> => {
+    const query = new URLSearchParams({
+      calendar_id: params?.calendarId ?? 'primary',
+      max_results: String(params?.maxResults ?? 20),
+    });
+    if (params?.connectionId) {
+      query.set('connection_id', params.connectionId);
+    }
+    if (params?.q && params.q.trim()) {
+      query.set('q', params.q.trim());
+    }
+    return requestJson<{ events: CalendarEventEntry[]; untrusted_source: boolean }>(
+      `${API_CONFIG.endpoints.integrations}/google_calendar/events?${query.toString()}`,
+    );
+  },
+
+  listGitHubRepositories: (params?: {
+    connectionId?: string;
+    q?: string;
+    perPage?: number;
+  }): Promise<{ repositories: GitHubRepositoryEntry[]; untrusted_source: boolean }> => {
+    const query = new URLSearchParams({ per_page: String(params?.perPage ?? 20) });
+    if (params?.connectionId) {
+      query.set('connection_id', params.connectionId);
+    }
+    if (params?.q && params.q.trim()) {
+      query.set('q', params.q.trim());
+    }
+    return requestJson<{ repositories: GitHubRepositoryEntry[]; untrusted_source: boolean }>(
+      `${API_CONFIG.endpoints.integrations}/github/repositories?${query.toString()}`,
+    );
+  },
+
+  listGitHubIssues: (
+    repositorySlug: string,
+    state: 'open' | 'closed' | 'all' = 'open',
+    connectionId?: string,
+  ): Promise<{ issues: GitHubIssueEntry[]; untrusted_source: boolean }> => {
+    const [owner, repo] = repositorySlug.split('/');
+    const query = new URLSearchParams({ state });
+    if (connectionId) {
+      query.set('connection_id', connectionId);
+    }
+    return requestJson<{ issues: GitHubIssueEntry[]; untrusted_source: boolean }>(
+      `${API_CONFIG.endpoints.integrations}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues?${query.toString()}`,
+    );
+  },
+
+  listGitHubPullRequests: (
+    repositorySlug: string,
+    state: 'open' | 'closed' | 'all' = 'open',
+    connectionId?: string,
+  ): Promise<{ pull_requests: GitHubPullRequestEntry[]; untrusted_source: boolean }> => {
+    const [owner, repo] = repositorySlug.split('/');
+    const query = new URLSearchParams({ state });
+    if (connectionId) {
+      query.set('connection_id', connectionId);
+    }
+    return requestJson<{ pull_requests: GitHubPullRequestEntry[]; untrusted_source: boolean }>(
+      `${API_CONFIG.endpoints.integrations}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?${query.toString()}`,
+    );
+  },
 
   listMemories: (params?: {
     category?: MemoryCategory;

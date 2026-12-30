@@ -22,11 +22,34 @@ export interface PlatformInfo {
   nodeVersion: string;
 }
 
+export interface DesktopNotificationRequest {
+  title: string;
+  body: string;
+}
+
+export type ElectronMenuCommand =
+  | 'command:palette'
+  | 'command:notifications'
+  | 'nav:dashboard'
+  | 'nav:assistant'
+  | 'nav:automations'
+  | 'nav:browser'
+  | 'nav:scheduler'
+  | 'nav:integrations'
+  | 'nav:memory'
+  | 'nav:workflow-intelligence'
+  | 'nav:approvals'
+  | 'nav:tools'
+  | 'nav:history'
+  | 'nav:settings';
+
 export interface ElectronAPI {
   getAppInfo: () => Promise<AppInfo>;
   getBackendStatus: () => Promise<BackendStatus>;
   checkBackendHealth: () => Promise<BackendStatus>;
   getPlatformInfo: () => Promise<PlatformInfo>;
+  showNotification: (payload: DesktopNotificationRequest) => Promise<boolean>;
+  onMenuCommand: (listener: (command: ElectronMenuCommand) => void) => () => void;
 }
 
 declare global {
