@@ -1,4 +1,4 @@
-export type ActiveRouteId = 'dashboard' | 'approvals' | 'tools' | 'settings';
+export type ActiveRouteId = 'dashboard' | 'assistant' | 'approvals' | 'tools' | 'settings';
 
 export interface NavItem {
   id: string;
@@ -12,11 +12,11 @@ export const APP_SUBTITLE = 'Desktop Control Center';
 
 export const NAVIGATION_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', active: true },
-  { id: 'assistant', label: 'Assistant', active: false, phaseBadge: 'Phase 4' },
-  { id: 'automations', label: 'Automations', active: false, phaseBadge: 'Phase 4' },
+  { id: 'assistant', label: 'Assistant', active: true },
+  { id: 'automations', label: 'Automations', active: false, phaseBadge: 'Phase 6' },
   { id: 'approvals', label: 'Approvals', active: true },
   { id: 'tools', label: 'Tools', active: true },
-  { id: 'integrations', label: 'Integrations', active: false, phaseBadge: 'Phase 5' },
-  { id: 'history', label: 'History', active: false, phaseBadge: 'Phase 4' },
+  { id: 'integrations', label: 'Integrations', active: false, phaseBadge: 'Phase 6+' },
+  { id: 'history', label: 'History', active: false, phaseBadge: 'Phase 6' },
   { id: 'settings', label: 'Settings', active: true },
 ];

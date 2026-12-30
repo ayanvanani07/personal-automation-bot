@@ -34,7 +34,7 @@
 
 ---
 
-## Phase 4 — Free AI Providers & Provider Abstraction *(Current — Complete)*
+## Phase 4 — Free AI Providers & Provider Abstraction *(Complete)*
 
 - Implemented provider-independent abstraction layer in `backend/app/ai/` (`base.py`, `models.py`, `schemas.py`, `exceptions.py`, `configuration.py`, `response_normalizer.py`, `provider_registry.py`, `provider_factory.py`, `provider_manager.py`)
 - Implemented local **Ollama** adapter (`providers/ollama/`) with `psutil` hardware-aware model advice, local-only tag enforcement, explicit-consent model pulls, unary/streaming chat, and JSON schema outputs
@@ -43,10 +43,26 @@
 
 ---
 
-## Phase 5 — AI Assistant Orchestration, Workflow Engine, Tools & Integrations
+## Phase 5 — AI Orchestration, Intent Understanding & Structured Planning *(Complete)*
 
-- Implement assistant orchestration (`orchestrator.py`, `planner.py`, `context_manager.py`, `memory/`)
-- Implement `backend/app/automation/` (`engine.py`, `executor.py`, `workflow.py`, `state_machine.py`, `dependency_resolver.py`, `retry_manager.py`, `cancellation.py`)
+- Implemented modular AI orchestration layer in `backend/app/ai/orchestration/` (`orchestrator.py`, `intent_classifier.py`, `context_builder.py`, `prompt_manager.py`, `planner.py`, `plan_validator.py`, `response_generator.py`, `model_router.py`, `conversation_manager.py`, `tool_discovery.py`, `ports.py`, `schemas.py`, `exceptions.py`)
+- Connected read-only orchestration ports (`backend/app/services/orchestration_ports.py`) to `ToolRegistry` and `PermissionManager` (`RiskClassifier` + `PolicyEngine`) so risks and approval policies are always recalculated server-side with zero execution access
+- Added `AIPlan` (`ai_plans`) and `AIPlanStep` (`ai_plan_steps`) ORM models + Alembic migration `1281803e2bc4`, orchestration REST endpoints (`/understand`, `/plan`, `/chat`, `/conversations/{id}/continue`, `/plans/*`), and `ai.*` orchestration WebSocket events
+- Built monochrome desktop **Assistant** and **PlanPreview** workspace (`desktop/src/pages/Assistant/` & `desktop/src/features/assistant/`) and documented in [AI_ORCHESTRATION_GUIDE.md](AI_ORCHESTRATION_GUIDE.md)
+
+---
+
+## Phase 6 — Secure Automation Execution Engine *(Current — Complete)*
+
+- Implemented `backend/app/automation/` (`engine.py`, `execution_manager.py`, `execution_scheduler.py`, `step_executor.py`, `execution_validator.py`, `execution_context.py`, `execution_state.py`, `execution_cancellation.py`, `execution_events.py`, `execution_result.py`, `exceptions.py`, and `services/`)
+- Enforced strict Phase 3.1 security boundaries (`PermissionManager.authorize_tool_execution`, atomic single-use `Approval` verification + consumption tied to exact execution tasks/steps, `ToolRegistry.execute_authorized`, per-step revalidation, and safe dependency-only `{{step_id.path}}` output passing)
+- Added `AutomationExecution` (`automation_executions`) and `AutomationExecutionStep` (`automation_execution_steps`) ORM models + Alembic migration `a6a013358e0e`, startup crash recovery (`recover_interrupted_executions`), `/api/v1/executions/*` API endpoints, and `execution.*` WebSocket events
+- Extended monochrome desktop **Assistant** & **PlanPreview** workspace with backend-gated **Start Execution**, inline `ApprovalDialog` review + resume, step progress/timing/output inspection, cooperative cancellation, safe retry controls, audit logs, and execution history; documented in [AUTOMATION_EXECUTION_GUIDE.md](AUTOMATION_EXECUTION_GUIDE.md)
+
+---
+
+## Future Phases — Browser Control, Desktop Actions, Integrations & Scheduling
+
 - Implement Playwright browser tools (`tools/browser/`) and Windows desktop automation (`tools/desktop/`)
-- Implement external integrations (`integrations/gmail/`, `google_calendar/`, `github/`) and APScheduler (`scheduler/`)
-- Build desktop `Assistant`, `Automations`, `History`, and `Integrations` pages and packaging configuration (`docs/DEPLOYMENT.md`)
+- Implement external integrations (`integrations/gmail/`, `google_calendar/`, `github/`), APScheduler (`scheduler/`), and long-term memory (`memory/`)
+- Build desktop `Automations`, `History`, and `Integrations` pages plus installer packaging (`docs/DEPLOYMENT.md`)

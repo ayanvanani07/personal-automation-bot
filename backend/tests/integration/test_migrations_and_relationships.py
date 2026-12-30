@@ -28,10 +28,14 @@ from app.schemas.task import TaskCreate, TaskStepCreate
 from app.services import conversation_service, task_service
 
 EXPECTED_TABLES = {
+    "ai_plan_steps",
+    "ai_plans",
     "ai_provider_configs",
     "alembic_version",
     "app_settings",
     "approvals",
+    "automation_execution_steps",
+    "automation_executions",
     "conversations",
     "execution_logs",
     "messages",
@@ -54,6 +58,26 @@ def test_alembic_upgrade_downgrade_roundtrip(tmp_path: Path) -> None:
     try:
         tables_after_upgrade = set(inspect(engine).get_table_names())
         assert EXPECTED_TABLES.issubset(tables_after_upgrade)
+    finally:
+        engine.dispose()
+
+    command.downgrade(cfg, "-1")
+    engine = create_engine(db_url)
+    try:
+        tables_after_step_down = set(inspect(engine).get_table_names())
+        assert "automation_executions" not in tables_after_step_down
+        assert "automation_execution_steps" not in tables_after_step_down
+        assert "ai_plans" in tables_after_step_down
+    finally:
+        engine.dispose()
+
+    command.downgrade(cfg, "-1")
+    engine = create_engine(db_url)
+    try:
+        tables_after_step_down = set(inspect(engine).get_table_names())
+        assert "ai_plans" not in tables_after_step_down
+        assert "ai_plan_steps" not in tables_after_step_down
+        assert "ai_provider_configs" in tables_after_step_down
     finally:
         engine.dispose()
 

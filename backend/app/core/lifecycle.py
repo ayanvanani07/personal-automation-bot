@@ -13,6 +13,8 @@ from app.ai import (
     AIProviderManager,
     build_default_ai_provider_registry,
 )
+from app.ai.orchestration import AIOrchestrator
+from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.database.initialization import initialize_database
@@ -22,6 +24,12 @@ from app.security.credential_manager import (
     CredentialManager,
     InMemoryCredentialStore,
     WindowsDPAPICredentialStore,
+)
+from app.security.permission_manager import PermissionManager
+from app.security.policy_engine import PolicyEngine
+from app.services.orchestration_ports import (
+    PermissionSecurityEvaluator,
+    RegistryToolCatalogAdapter,
 )
 from app.tools.registry import build_default_tool_registry
 from app.utils.datetime_utils import utc_now
@@ -75,6 +83,37 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     with session_scope() as db:
         ai_manager.sync_providers_to_db(db)
     app.state.ai_provider_manager = ai_manager
+
+    permission_manager = getattr(app.state, "permission_manager", None) or PermissionManager(
+        policy_engine=PolicyEngine(
+            require_approval_for_high_risk=settings.require_approval_for_high_risk
+        )
+    )
+    app.state.permission_manager = permission_manager
+
+    ai_orchestrator = getattr(app.state, "ai_orchestrator", None) or AIOrchestrator(
+        provider_manager=ai_manager,
+        tool_catalog=RegistryToolCatalogAdapter(tool_registry),
+        security_evaluator=PermissionSecurityEvaluator(permission_manager),
+        settings=settings,
+        event_manager=event_manager,
+    )
+    app.state.ai_orchestrator = ai_orchestrator
+
+    automation_engine = getattr(app.state, "automation_engine", None) or AutomationEngine(
+        tool_registry=tool_registry,
+        permission_manager=permission_manager,
+        settings=settings,
+        event_manager=event_manager,
+    )
+    with session_scope() as db:
+        recovered = automation_engine.recover_interrupted_executions(db)
+        if recovered:
+            logger.warning(
+                "Recovered %d interrupted execution(s) during startup",
+                len(recovered),
+            )
+    app.state.automation_engine = automation_engine
 
     logger.info(
         "%s v%s started in %s mode",

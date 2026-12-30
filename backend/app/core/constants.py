@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 APP_NAME = "Personal Automation Bot"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.6.0"
 API_V1_PREFIX = "/api/v1"
 
 DEFAULT_DATABASE_FILENAME = "personal_automation_bot.db"
@@ -222,4 +222,268 @@ class AIErrorCode(StrEnum):
     INVALID_RESPONSE = "INVALID_RESPONSE"
     UNSUPPORTED_CAPABILITY = "UNSUPPORTED_CAPABILITY"
     PAID_PROVIDER_BLOCKED = "PAID_PROVIDER_BLOCKED"
+
+
+class OrchestrationIntent(StrEnum):
+    """Normalized natural-language user intent categories."""
+
+    GENERAL_QUESTION = "GENERAL_QUESTION"
+    OPEN_APPLICATION = "OPEN_APPLICATION"
+    FILE_OPERATION = "FILE_OPERATION"
+    DIRECTORY_OPERATION = "DIRECTORY_OPERATION"
+    SYSTEM_INFORMATION = "SYSTEM_INFORMATION"
+    PROCESS_INFORMATION = "PROCESS_INFORMATION"
+    BROWSER_TASK = "BROWSER_TASK"
+    EMAIL_TASK = "EMAIL_TASK"
+    CALENDAR_TASK = "CALENDAR_TASK"
+    REMINDER_TASK = "REMINDER_TASK"
+    WORKFLOW_REQUEST = "WORKFLOW_REQUEST"
+    MULTI_STEP_TASK = "MULTI_STEP_TASK"
+    CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED"
+    UNSUPPORTED_REQUEST = "UNSUPPORTED_REQUEST"
+
+
+class AIPlanStatus(StrEnum):
+    """Lifecycle states for structured AI plans (execution excluded from Phase 5)."""
+
+    PROPOSED = "proposed"
+    CLARIFICATION_REQUIRED = "clarification_required"
+    VALIDATED = "validated"
+    AWAITING_APPROVAL = "awaiting_approval"
+    BLOCKED = "blocked"
+    VALIDATION_FAILED = "validation_failed"
+    CANCELLED = "cancelled"
+
+
+class PlanComplexity(StrEnum):
+    """Estimated execution complexity tier for a proposed plan."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+class OrchestrationErrorCode(StrEnum):
+    """Normalized error codes surfaced by AI orchestration endpoints."""
+
+    INVALID_USER_REQUEST = "INVALID_USER_REQUEST"
+    INTENT_CLASSIFICATION_FAILED = "INTENT_CLASSIFICATION_FAILED"
+    CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED"
+    CONTEXT_BUILD_FAILED = "CONTEXT_BUILD_FAILED"
+    PLAN_GENERATION_FAILED = "PLAN_GENERATION_FAILED"
+    PLAN_VALIDATION_FAILED = "PLAN_VALIDATION_FAILED"
+    UNKNOWN_TOOL = "UNKNOWN_TOOL"
+    TOOL_DISABLED = "TOOL_DISABLED"
+    INVALID_TOOL_PARAMETERS = "INVALID_TOOL_PARAMETERS"
+    INVALID_PLAN_DEPENDENCY = "INVALID_PLAN_DEPENDENCY"
+    PLAN_TOO_LARGE = "PLAN_TOO_LARGE"
+    PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
+    PROVIDER_QUOTA_EXHAUSTED = "PROVIDER_QUOTA_EXHAUSTED"
+    REQUEST_TIMEOUT = "REQUEST_TIMEOUT"
+    UNSUPPORTED_INTENT = "UNSUPPORTED_INTENT"
+
+
+class ExecutionStatus(StrEnum):
+    """Lifecycle states for automation plan executions."""
+
+    CREATED = "CREATED"
+    VALIDATING = "VALIDATING"
+    AWAITING_APPROVAL = "AWAITING_APPROVAL"
+    READY = "READY"
+    RUNNING = "RUNNING"
+    PAUSED = "PAUSED"
+    CANCELLING = "CANCELLING"
+    CANCELLED = "CANCELLED"
+    COMPLETED = "COMPLETED"
+    PARTIALLY_COMPLETED = "PARTIALLY_COMPLETED"
+    FAILED = "FAILED"
+    BLOCKED = "BLOCKED"
+
+
+TERMINAL_EXECUTION_STATUSES: frozenset[ExecutionStatus] = frozenset(
+    {
+        ExecutionStatus.CANCELLED,
+        ExecutionStatus.COMPLETED,
+        ExecutionStatus.PARTIALLY_COMPLETED,
+        ExecutionStatus.FAILED,
+        ExecutionStatus.BLOCKED,
+    }
+)
+
+
+ALLOWED_EXECUTION_TRANSITIONS: dict[ExecutionStatus, frozenset[ExecutionStatus]] = {
+    ExecutionStatus.CREATED: frozenset(
+        {
+            ExecutionStatus.VALIDATING,
+            ExecutionStatus.CANCELLING,
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.BLOCKED,
+            ExecutionStatus.FAILED,
+        }
+    ),
+    ExecutionStatus.VALIDATING: frozenset(
+        {
+            ExecutionStatus.READY,
+            ExecutionStatus.AWAITING_APPROVAL,
+            ExecutionStatus.BLOCKED,
+            ExecutionStatus.FAILED,
+            ExecutionStatus.CANCELLING,
+            ExecutionStatus.CANCELLED,
+        }
+    ),
+    ExecutionStatus.AWAITING_APPROVAL: frozenset(
+        {
+            ExecutionStatus.VALIDATING,
+            ExecutionStatus.READY,
+            ExecutionStatus.RUNNING,
+            ExecutionStatus.BLOCKED,
+            ExecutionStatus.CANCELLING,
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.FAILED,
+        }
+    ),
+    ExecutionStatus.READY: frozenset(
+        {
+            ExecutionStatus.RUNNING,
+            ExecutionStatus.AWAITING_APPROVAL,
+            ExecutionStatus.BLOCKED,
+            ExecutionStatus.CANCELLING,
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.FAILED,
+        }
+    ),
+    ExecutionStatus.RUNNING: frozenset(
+        {
+            ExecutionStatus.AWAITING_APPROVAL,
+            ExecutionStatus.PAUSED,
+            ExecutionStatus.CANCELLING,
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.COMPLETED,
+            ExecutionStatus.PARTIALLY_COMPLETED,
+            ExecutionStatus.FAILED,
+            ExecutionStatus.BLOCKED,
+        }
+    ),
+    ExecutionStatus.PAUSED: frozenset(
+        {
+            ExecutionStatus.VALIDATING,
+            ExecutionStatus.READY,
+            ExecutionStatus.RUNNING,
+            ExecutionStatus.CANCELLING,
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.FAILED,
+        }
+    ),
+    ExecutionStatus.CANCELLING: frozenset(
+        {
+            ExecutionStatus.CANCELLED,
+            ExecutionStatus.PARTIALLY_COMPLETED,
+            ExecutionStatus.FAILED,
+        }
+    ),
+    ExecutionStatus.CANCELLED: frozenset(),
+    ExecutionStatus.COMPLETED: frozenset(),
+    ExecutionStatus.PARTIALLY_COMPLETED: frozenset({ExecutionStatus.VALIDATING, ExecutionStatus.RUNNING}),
+    ExecutionStatus.FAILED: frozenset({ExecutionStatus.VALIDATING, ExecutionStatus.RUNNING}),
+    ExecutionStatus.BLOCKED: frozenset(),
+}
+
+
+class ExecutionStepStatus(StrEnum):
+    """Lifecycle states for individual automation execution steps."""
+
+    PENDING = "PENDING"
+    VALIDATING = "VALIDATING"
+    AWAITING_APPROVAL = "AWAITING_APPROVAL"
+    READY = "READY"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+    BLOCKED = "BLOCKED"
+    CANCELLED = "CANCELLED"
+
+
+ALLOWED_EXECUTION_STEP_TRANSITIONS: dict[
+    ExecutionStepStatus, frozenset[ExecutionStepStatus]
+] = {
+    ExecutionStepStatus.PENDING: frozenset(
+        {
+            ExecutionStepStatus.VALIDATING,
+            ExecutionStepStatus.AWAITING_APPROVAL,
+            ExecutionStepStatus.READY,
+            ExecutionStepStatus.SKIPPED,
+            ExecutionStepStatus.BLOCKED,
+            ExecutionStepStatus.CANCELLED,
+            ExecutionStepStatus.FAILED,
+        }
+    ),
+    ExecutionStepStatus.VALIDATING: frozenset(
+        {
+            ExecutionStepStatus.AWAITING_APPROVAL,
+            ExecutionStepStatus.READY,
+            ExecutionStepStatus.BLOCKED,
+            ExecutionStepStatus.FAILED,
+            ExecutionStepStatus.CANCELLED,
+        }
+    ),
+    ExecutionStepStatus.AWAITING_APPROVAL: frozenset(
+        {
+            ExecutionStepStatus.VALIDATING,
+            ExecutionStepStatus.READY,
+            ExecutionStepStatus.RUNNING,
+            ExecutionStepStatus.BLOCKED,
+            ExecutionStepStatus.CANCELLED,
+            ExecutionStepStatus.FAILED,
+        }
+    ),
+    ExecutionStepStatus.READY: frozenset(
+        {
+            ExecutionStepStatus.RUNNING,
+            ExecutionStepStatus.AWAITING_APPROVAL,
+            ExecutionStepStatus.BLOCKED,
+            ExecutionStepStatus.CANCELLED,
+            ExecutionStepStatus.FAILED,
+            ExecutionStepStatus.SKIPPED,
+        }
+    ),
+    ExecutionStepStatus.RUNNING: frozenset(
+        {
+            ExecutionStepStatus.SUCCEEDED,
+            ExecutionStepStatus.FAILED,
+            ExecutionStepStatus.BLOCKED,
+            ExecutionStepStatus.CANCELLED,
+        }
+    ),
+    ExecutionStepStatus.SUCCEEDED: frozenset(),
+    ExecutionStepStatus.FAILED: frozenset({ExecutionStepStatus.VALIDATING, ExecutionStepStatus.READY}),
+    ExecutionStepStatus.SKIPPED: frozenset(),
+    ExecutionStepStatus.BLOCKED: frozenset(),
+    ExecutionStepStatus.CANCELLED: frozenset(),
+}
+
+
+class ExecutionErrorCode(StrEnum):
+    """Normalized execution error codes."""
+
+    EXECUTION_NOT_FOUND = "EXECUTION_NOT_FOUND"
+    PLAN_NOT_FOUND = "PLAN_NOT_FOUND"
+    PLAN_NOT_VALIDATED = "PLAN_NOT_VALIDATED"
+    PLAN_ALREADY_RUNNING = "PLAN_ALREADY_RUNNING"
+    EXECUTION_ALREADY_EXISTS = "EXECUTION_ALREADY_EXISTS"
+    INVALID_EXECUTION_STATE = "INVALID_EXECUTION_STATE"
+    TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
+    TOOL_DISABLED = "TOOL_DISABLED"
+    AUTHORIZATION_FAILED = "AUTHORIZATION_FAILED"
+    APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    APPROVAL_INVALID = "APPROVAL_INVALID"
+    APPROVAL_ALREADY_CONSUMED = "APPROVAL_ALREADY_CONSUMED"
+    PARAMETER_VALIDATION_FAILED = "PARAMETER_VALIDATION_FAILED"
+    DEPENDENCY_FAILED = "DEPENDENCY_FAILED"
+    STEP_EXECUTION_FAILED = "STEP_EXECUTION_FAILED"
+    EXECUTION_TIMEOUT = "EXECUTION_TIMEOUT"
+    EXECUTION_CANCELLED = "EXECUTION_CANCELLED"
+    EXECUTION_INTERRUPTED = "EXECUTION_INTERRUPTED"
+    RETRY_NOT_ALLOWED = "RETRY_NOT_ALLOWED"
+    POLICY_BLOCKED = "POLICY_BLOCKED"
 

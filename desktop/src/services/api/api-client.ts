@@ -6,15 +6,24 @@ import type {
   AIGenerateResponse,
   AIModelsListResponse,
   AIOllamaModelPullResponse,
+  AIPlanItem,
   AIProviderPatchPayload,
   AIProviderStatus,
   AIStreamEventFrame,
   ApprovalItem,
   ApprovalStatus,
+  AutomationExecutionDetailItem,
+  AutomationExecutionItem,
+  ChatOrchestrationResponse,
+  ConversationItem,
   CredentialItem,
+  ExecutionCreatePayload,
   ExecutionLogItem,
+  ExecutionStatus,
   HealthResponse,
+  MessageItem,
   PaginatedResponse,
+  PlanValidationResponse,
   SettingItem,
   SettingPutPayload,
   SystemStatusResponse,
@@ -277,4 +286,172 @@ export const apiClient = {
       }
     }
   },
+
+  listConversations: (limit = 30, offset = 0): Promise<PaginatedResponse<ConversationItem>> =>
+    requestJson<PaginatedResponse<ConversationItem>>(
+      `${API_CONFIG.endpoints.conversations}?limit=${limit}&offset=${offset}`,
+    ),
+
+  createConversation: (title: string): Promise<ConversationItem> =>
+    requestJson<ConversationItem>(API_CONFIG.endpoints.conversations, {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    }),
+
+  listConversationMessages: (
+    conversationId: string,
+    limit = 100,
+    offset = 0,
+  ): Promise<PaginatedResponse<MessageItem>> =>
+    requestJson<PaginatedResponse<MessageItem>>(
+      `${API_CONFIG.endpoints.conversations}/${encodeURIComponent(conversationId)}/messages?limit=${limit}&offset=${offset}`,
+    ),
+
+  aiChat: (payload: {
+    message: string;
+    conversation_id?: string | null;
+    title?: string | null;
+  }): Promise<ChatOrchestrationResponse> =>
+    requestJson<ChatOrchestrationResponse>(
+      `${API_CONFIG.endpoints.ai}/chat`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      125000,
+    ),
+
+  aiContinueConversation: (
+    conversationId: string,
+    message: string,
+  ): Promise<ChatOrchestrationResponse> =>
+    requestJson<ChatOrchestrationResponse>(
+      `${API_CONFIG.endpoints.ai}/conversations/${encodeURIComponent(conversationId)}/continue`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ message }),
+      },
+      125000,
+    ),
+
+  listAIPlans: (
+    conversationId?: string,
+    limit = 20,
+    offset = 0,
+  ): Promise<PaginatedResponse<AIPlanItem>> => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (conversationId) {
+      params.set('conversation_id', conversationId);
+    }
+    return requestJson<PaginatedResponse<AIPlanItem>>(
+      `${API_CONFIG.endpoints.ai}/plans?${params.toString()}`,
+    );
+  },
+
+  getAIPlan: (planId: string): Promise<AIPlanItem> =>
+    requestJson<AIPlanItem>(`${API_CONFIG.endpoints.ai}/plans/${encodeURIComponent(planId)}`),
+
+  validateAIPlan: (planId: string): Promise<PlanValidationResponse> =>
+    requestJson<PlanValidationResponse>(
+      `${API_CONFIG.endpoints.ai}/plans/${encodeURIComponent(planId)}/validate`,
+      { method: 'POST' },
+    ),
+
+  cancelAIPlan: (planId: string): Promise<AIPlanItem> =>
+    requestJson<AIPlanItem>(
+      `${API_CONFIG.endpoints.ai}/plans/${encodeURIComponent(planId)}/cancel`,
+      { method: 'POST' },
+    ),
+
+  createExecution: (
+    payload: ExecutionCreatePayload,
+  ): Promise<AutomationExecutionDetailItem> =>
+    requestJson<AutomationExecutionDetailItem>(
+      API_CONFIG.endpoints.executions,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      125000,
+    ),
+
+  listExecutions: (params?: {
+    status?: ExecutionStatus;
+    conversationId?: string;
+    planId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<PaginatedResponse<AutomationExecutionItem>> => {
+    const query = new URLSearchParams({
+      limit: String(params?.limit ?? 20),
+      offset: String(params?.offset ?? 0),
+    });
+    if (params?.status) {
+      query.set('status', params.status);
+    }
+    if (params?.conversationId) {
+      query.set('conversation_id', params.conversationId);
+    }
+    if (params?.planId) {
+      query.set('plan_id', params.planId);
+    }
+    return requestJson<PaginatedResponse<AutomationExecutionItem>>(
+      `${API_CONFIG.endpoints.executions}?${query.toString()}`,
+    );
+  },
+
+  getExecution: (executionId: string): Promise<AutomationExecutionDetailItem> =>
+    requestJson<AutomationExecutionDetailItem>(
+      `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}`,
+    ),
+
+  resumeExecution: (
+    executionId: string,
+    approvalIds: Record<string, string> = {},
+  ): Promise<AutomationExecutionDetailItem> =>
+    requestJson<AutomationExecutionDetailItem>(
+      `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}/resume`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ approval_ids: approvalIds }),
+      },
+      125000,
+    ),
+
+  cancelExecution: (
+    executionId: string,
+    reason?: string,
+  ): Promise<AutomationExecutionDetailItem> =>
+    requestJson<AutomationExecutionDetailItem>(
+      `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason ?? null }),
+      },
+    ),
+
+  retryExecution: (
+    executionId: string,
+    stepIds?: string[],
+  ): Promise<AutomationExecutionDetailItem> =>
+    requestJson<AutomationExecutionDetailItem>(
+      `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}/retry`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          step_ids: stepIds ?? null,
+          confirm_safe_retry: true,
+        }),
+      },
+      125000,
+    ),
+
+  listExecutionLogs: (
+    executionId: string,
+    limit = 30,
+    offset = 0,
+  ): Promise<PaginatedResponse<ExecutionLogItem>> =>
+    requestJson<PaginatedResponse<ExecutionLogItem>>(
+      `${API_CONFIG.endpoints.executions}/${encodeURIComponent(executionId)}/logs?limit=${limit}&offset=${offset}`,
+    ),
 };

@@ -16,6 +16,10 @@ const ROUTE_HEADERS: Record<ActiveRouteId, { title: string; subtitle: string }> 
     title: 'System Dashboard',
     subtitle: 'Local runtime diagnostics, API connectivity, and database readiness',
   },
+  assistant: {
+    title: 'AI Assistant & Structured Planning',
+    subtitle: 'Understand natural-language instructions, ask clarifications, and validate safe plans',
+  },
   approvals: {
     title: 'Security Approvals',
     subtitle: 'Inspect, approve, or reject high-risk tool operations and review audit logs',

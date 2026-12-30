@@ -39,7 +39,7 @@ Returns `200 OK` when SQLite is reachable (`503` if disconnected):
 {
   "status": "ok",
   "service": "Personal Automation Bot",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "environment": "development",
   "database": "connected",
   "timestamp": "2026-12-30T02:15:00Z"
@@ -186,7 +186,7 @@ Returns task metadata along with its ordered `steps`, or `404` if missing.
 ## 7. Audit Log & WebSocket Endpoints
 
 - `GET /api/v1/logs?level=INFO&limit=30&offset=0`: Lists sanitized `ExecutionLog` entries newest-first.
-- `WS /ws`: Emits `connected`, `pong` (on `"ping"`), `approval.requested`, `approval.decided`, `tool.executed`, `tool.updated`, `setting.updated`, `ai.provider_status_changed`, `ai.model_availability_changed`, `ai.provider_connection_failed`, and `ai.provider_quota_exhausted` JSON events.
+- `WS /ws`: Emits `connected`, `pong` (on `"ping"`), `approval.requested`, `approval.decided`, `tool.executed`, `tool.updated`, `setting.updated`, `ai.provider_status_changed`, `ai.model_availability_changed`, `ai.provider_connection_failed`, `ai.provider_quota_exhausted`, `ai.intent_detected`, `ai.plan_generated`, `ai.plan_validation_completed`, `ai.clarification_required`, `ai.orchestration_failed`, `ai.provider_request_started`, `ai.provider_request_completed`, and `execution.*` (`execution.created`, `execution.validation_started`, `execution.validation_completed`, `execution.awaiting_approval`, `execution.started`, `execution.step_started`, `execution.step_completed`, `execution.step_failed`, `execution.step_skipped`, `execution.progress_updated`, `execution.cancellation_requested`, `execution.cancelled`, `execution.completed`, `execution.partially_completed`, `execution.failed`, `execution.blocked`) JSON events.
 
 ---
 
@@ -206,4 +206,38 @@ All AI endpoints enforce the zero-cost eligibility policy (`FREE_LOCAL` / verifi
 - `POST /api/v1/ai/generate/stream`: Streams normalized chunks via Server-Sent Events (`text/event-stream`).
 
 Normalized error codes (`ErrorResponse.error`): `PROVIDER_NOT_FOUND`, `PROVIDER_DISABLED`, `PROVIDER_NOT_CONFIGURED`, `PROVIDER_UNAVAILABLE`, `CONNECTION_FAILED`, `AUTHENTICATION_FAILED`, `MODEL_NOT_FOUND`, `MODEL_NOT_AVAILABLE`, `RATE_LIMIT_EXCEEDED`, `FREE_QUOTA_EXHAUSTED`, `REQUEST_TIMEOUT`, `INVALID_RESPONSE`, `UNSUPPORTED_CAPABILITY`, and `PAID_PROVIDER_BLOCKED`.
+
+---
+
+## 9. AI Orchestration, Intent Understanding & Structured Planning (`/api/v1/ai`)
+
+All orchestration endpoints run over the active zero-cost provider without directly executing tools (`Execution` remains outside Phase 5):
+
+- `POST /api/v1/ai/understand`: Classifies natural-language instructions (`OrchestrationIntent`), extracts entities, detects clarification needs, and reports relevant enabled tools.
+- `POST /api/v1/ai/plan`: Generates, deterministically validates (schemas, DAG dependencies, `RiskClassifier`, `PolicyEngine`), and persists an `AIPlan` (`422`/`403` on invalid schemas/dependencies/unknown or disabled tools/unsupported intents).
+- `POST /api/v1/ai/chat`: Persists user message in `Conversation`, classifies intent, handles dialogue/clarification or plan generation, and saves assistant reply.
+- `POST /api/v1/ai/conversations/{conversation_id}/continue`: Continues an existing conversation while preserving collected parameters and answering clarifications.
+- `GET /api/v1/ai/plans`: Paginated listing of persisted `AIPlan` records filtered optionally by `conversation_id` or `status`.
+- `GET /api/v1/ai/plans/{plan_id}`: Retrieves a structured `AIPlan` and its ordered validated steps.
+- `POST /api/v1/ai/plans/{plan_id}/validate`: Deterministically re-validates a persisted plan against live `ToolRegistry` enablement and policies without calling the LLM again.
+- `POST /api/v1/ai/plans/{plan_id}/cancel`: Marks a plan `cancelled` safely.
+
+Normalized orchestration error codes (`ErrorResponse.error`): `INVALID_USER_REQUEST`, `INTENT_CLASSIFICATION_FAILED`, `CLARIFICATION_REQUIRED`, `CONTEXT_BUILD_FAILED`, `PLAN_GENERATION_FAILED`, `PLAN_VALIDATION_FAILED`, `UNKNOWN_TOOL`, `TOOL_DISABLED`, `INVALID_TOOL_PARAMETERS`, `INVALID_PLAN_DEPENDENCY`, `PLAN_TOO_LARGE`, `PROVIDER_UNAVAILABLE`, `PROVIDER_QUOTA_EXHAUSTED`, `REQUEST_TIMEOUT`, and `UNSUPPORTED_INTENT`.
+
+---
+
+## 10. Plan-Driven Automation Executions (`/api/v1/executions`)
+
+All execution endpoints require a validated persisted `AIPlan` (`plan_id`) and prohibit raw `{tool_name, parameters}` bypass payloads (`extra="forbid"`):
+
+- `POST /api/v1/executions` (`201 Created`): Creates an `AutomationExecution` tied 1:1 to a validated `AIPlan` (rejecting duplicate runs with `409 EXECUTION_ALREADY_EXISTS`) and optionally starts eligible steps (`auto_start=true`).
+- `GET /api/v1/executions`: Lists persisted executions with optional `status`, `conversation_id`, and `plan_id` filters and pagination.
+- `GET /api/v1/executions/{execution_id}`: Returns execution summary metadata and ordered step records (`AutomationExecutionDetailResponse`).
+- `GET /api/v1/executions/{execution_id}/steps`: Returns ordered `AutomationExecutionStepResponse` records including sanitized timing and bounded outputs.
+- `POST /api/v1/executions/{execution_id}/resume`: Starts a `READY` run or resumes `AWAITING_APPROVAL` / `PAUSED` runs once approvals are decided.
+- `POST /api/v1/executions/{execution_id}/cancel`: Requests cooperative cancellation, cancels unstarted steps, and preserves completed step outputs cleanly without fabricated rollbacks.
+- `GET /api/v1/executions/{execution_id}/logs`: Returns paginated sanitized `ExecutionLog` entries associated with the execution's `task_id`.
+- `POST /api/v1/executions/{execution_id}/retry`: Re-runs eligible non-destructive `FAILED` steps while blocking destructive, approval-gated, or policy-blocked operations with `403 RETRY_NOT_ALLOWED`.
+
+Normalized execution error codes (`ErrorResponse.error`): `EXECUTION_NOT_FOUND`, `PLAN_NOT_FOUND`, `PLAN_NOT_VALIDATED`, `PLAN_ALREADY_RUNNING`, `EXECUTION_ALREADY_EXISTS`, `INVALID_EXECUTION_STATE`, `TOOL_NOT_FOUND`, `TOOL_DISABLED`, `AUTHORIZATION_FAILED`, `APPROVAL_REQUIRED`, `APPROVAL_INVALID`, `APPROVAL_ALREADY_CONSUMED`, `PARAMETER_VALIDATION_FAILED`, `DEPENDENCY_FAILED`, `STEP_EXECUTION_FAILED`, `EXECUTION_TIMEOUT`, `EXECUTION_CANCELLED`, `EXECUTION_INTERRUPTED`, `RETRY_NOT_ALLOWED`, and `POLICY_BLOCKED`.
 

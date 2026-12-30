@@ -125,7 +125,30 @@ export type RealtimeEventType =
   | 'ai.provider_status_changed'
   | 'ai.model_availability_changed'
   | 'ai.provider_connection_failed'
-  | 'ai.provider_quota_exhausted';
+  | 'ai.provider_quota_exhausted'
+  | 'ai.intent_detected'
+  | 'ai.plan_generated'
+  | 'ai.plan_validation_completed'
+  | 'ai.clarification_required'
+  | 'ai.orchestration_failed'
+  | 'ai.provider_request_started'
+  | 'ai.provider_request_completed'
+  | 'execution.created'
+  | 'execution.validation_started'
+  | 'execution.validation_completed'
+  | 'execution.awaiting_approval'
+  | 'execution.started'
+  | 'execution.step_started'
+  | 'execution.step_completed'
+  | 'execution.step_failed'
+  | 'execution.step_skipped'
+  | 'execution.progress_updated'
+  | 'execution.cancellation_requested'
+  | 'execution.cancelled'
+  | 'execution.completed'
+  | 'execution.partially_completed'
+  | 'execution.failed'
+  | 'execution.blocked';
 
 export interface RealtimeEventMessage {
   event_type: RealtimeEventType;
@@ -296,4 +319,215 @@ export interface AIStreamEventFrame {
   finish_reason?: string | null;
   error?: string;
   message?: string;
+}
+
+export type ConversationStatus = 'active' | 'archived';
+export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
+
+export interface ConversationItem {
+  id: string;
+  title: string;
+  status: ConversationStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MessageItem {
+  id: string;
+  conversation_id: string;
+  role: MessageRole;
+  content: string;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export type OrchestrationIntent =
+  | 'GENERAL_QUESTION'
+  | 'OPEN_APPLICATION'
+  | 'FILE_OPERATION'
+  | 'DIRECTORY_OPERATION'
+  | 'SYSTEM_INFORMATION'
+  | 'PROCESS_INFORMATION'
+  | 'BROWSER_TASK'
+  | 'EMAIL_TASK'
+  | 'CALENDAR_TASK'
+  | 'REMINDER_TASK'
+  | 'WORKFLOW_REQUEST'
+  | 'MULTI_STEP_TASK'
+  | 'CLARIFICATION_REQUIRED'
+  | 'UNSUPPORTED_REQUEST';
+
+export type AIPlanStatus =
+  | 'proposed'
+  | 'clarification_required'
+  | 'validated'
+  | 'awaiting_approval'
+  | 'blocked'
+  | 'validation_failed'
+  | 'cancelled';
+
+export type PlanComplexity = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface IntentClassificationResult {
+  intent: OrchestrationIntent;
+  confidence: number;
+  entities: Record<string, unknown>;
+  required_parameters: string[];
+  missing_parameters: string[];
+  requires_clarification: boolean;
+  clarification_question: string | null;
+  reasoning: string;
+}
+
+export interface AIPlanStepItem {
+  id: string;
+  plan_id: string;
+  step_id: string;
+  sequence: number;
+  tool_name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  depends_on: string[];
+  risk_level: RiskLevel;
+  policy_decision: PolicyDecision;
+  requires_approval: boolean;
+  policy_reason: string | null;
+  validation_status: 'valid' | 'blocked' | 'invalid';
+  created_at: string;
+}
+
+export interface AIPlanItem {
+  id: string;
+  conversation_id: string;
+  intent: OrchestrationIntent;
+  confidence: number;
+  user_request: string;
+  summary: string;
+  user_explanation: string;
+  status: AIPlanStatus;
+  estimated_complexity: PlanComplexity;
+  requires_clarification: boolean;
+  clarification_question: string | null;
+  collected_parameters: Record<string, unknown> | null;
+  missing_parameters: string[] | null;
+  validation_errors: string[] | null;
+  provider_id: string | null;
+  model_id: string | null;
+  is_validated: boolean;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+  steps: AIPlanStepItem[];
+}
+
+export interface PlanValidationResponse {
+  plan_id: string;
+  is_valid: boolean;
+  status: AIPlanStatus;
+  has_approval_required_steps: boolean;
+  has_blocked_steps: boolean;
+  errors: string[];
+  plan: AIPlanItem;
+}
+
+export interface ChatOrchestrationResponse {
+  conversation_id: string;
+  user_message_id: string;
+  assistant_message_id: string;
+  assistant_message: string;
+  classification: IntentClassificationResult;
+  plan: AIPlanItem | null;
+  provider_id: string;
+  model_id: string | null;
+}
+
+export type ExecutionStatus =
+  | 'CREATED'
+  | 'VALIDATING'
+  | 'AWAITING_APPROVAL'
+  | 'READY'
+  | 'RUNNING'
+  | 'PAUSED'
+  | 'CANCELLING'
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'PARTIALLY_COMPLETED'
+  | 'FAILED'
+  | 'BLOCKED';
+
+export type ExecutionStepStatus =
+  | 'PENDING'
+  | 'VALIDATING'
+  | 'AWAITING_APPROVAL'
+  | 'READY'
+  | 'RUNNING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'SKIPPED'
+  | 'BLOCKED'
+  | 'CANCELLED';
+
+export interface AutomationExecutionStepItem {
+  id: string;
+  execution_id: string;
+  plan_step_id: string;
+  task_step_id: string;
+  approval_id: string | null;
+  step_id: string;
+  sequence: number;
+  tool_name: string;
+  description: string;
+  raw_parameters: Record<string, unknown>;
+  resolved_parameters: Record<string, unknown> | null;
+  depends_on: string[];
+  status: ExecutionStepStatus;
+  risk_level: RiskLevel;
+  policy_decision: PolicyDecision;
+  requires_approval: boolean;
+  is_destructive: boolean;
+  approval_consumed: boolean;
+  retry_count: number;
+  result_summary: string | null;
+  output_data: Record<string, unknown> | unknown[] | null;
+  error_code: string | null;
+  error_message: string | null;
+  duration_ms: number | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AutomationExecutionItem {
+  id: string;
+  plan_id: string;
+  conversation_id: string | null;
+  task_id: string;
+  status: ExecutionStatus;
+  current_step_id: string | null;
+  total_steps: number;
+  completed_steps: number;
+  failed_steps: number;
+  skipped_steps: number;
+  dry_run: boolean;
+  request_id: string | null;
+  latest_event: string | null;
+  error_message: string | null;
+  recovery_note: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AutomationExecutionDetailItem extends AutomationExecutionItem {
+  steps: AutomationExecutionStepItem[];
+}
+
+export interface ExecutionCreatePayload {
+  plan_id: string;
+  dry_run?: boolean;
+  auto_start?: boolean;
+  approval_ids?: Record<string, string>;
 }

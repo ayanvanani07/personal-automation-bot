@@ -9,6 +9,7 @@ from app.core.constants import ConversationStatus
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
+    from app.models.ai_plan import AIPlan
     from app.models.message import Message
     from app.models.task import Task
 
@@ -39,4 +40,10 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         "Task",
         back_populates="conversation",
         passive_deletes=True,
+    )
+    plans: Mapped[list["AIPlan"]] = relationship(
+        "AIPlan",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="AIPlan.created_at.desc()",
     )

@@ -6,6 +6,7 @@ from app.api.routes import (
     ai,
     approvals,
     conversations,
+    executions,
     health,
     logs,
     settings,
@@ -24,3 +25,4 @@ api_router.include_router(approvals.router, prefix="/approvals", tags=["approval
 api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
 api_router.include_router(logs.router, prefix="/logs", tags=["logs"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
+api_router.include_router(executions.router, prefix="/executions", tags=["executions"])

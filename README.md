@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 4 (Free AI Providers & Provider Abstraction Complete)**
-> Phase 4 integrates provider-independent zero-cost AI support (`AIProvider`, `AIProviderRegistry`, `AIProviderFactory`, `AIProviderManager`) prioritizing local **Ollama** inference (`FREE_LOCAL`) alongside optional verified **Google Gemini Free Tier** inference (`FREE_CLOUD_LIMITED`) encrypted via Windows DPAPI, host hardware model recommendations, explicit-consent local pulls, real-time `ai.*` WebSocket events, and monochrome **AI Provider Settings** in the desktop app. Full assistant chat orchestration, workflow planning, Playwright browser control, Windows desktop automation, and external integrations remain reserved for Phase 5+.
+> **Current Status — Phase 6 (Secure Automation Execution Engine Complete)**
+> Phase 6 implements the deterministic automation execution engine (`AutomationEngine`, `ExecutionManager`, `ExecutionScheduler`, `StepExecutor`, `ExecutionValidator`, `SafeExecutionContext`, `ExecutionCancellationRegistry`, `ExecutionEventManager`), persistent `automation_executions` + `automation_execution_steps` tables (linked 1:1 with `AIPlan` and `Task`/`TaskStep`), `/api/v1/executions` endpoints, startup crash recovery, `execution.*` WebSocket events, and live execution controls + `ApprovalDialog` integration inside the monochrome **Assistant** workspace. Playwright browser actions, Windows desktop UI actions, external integrations, APScheduler cron triggers, long-term memory, and installers remain reserved for future phases.
 
 ---
 
@@ -79,6 +79,8 @@ To stop background dev processes cleanly:
 - `GET /api/v1/tools`, `PATCH /api/v1/tools/{name}`, `POST /api/v1/tools/{name}/execute` — Tool registry & permission-gated execution
 - `GET /api/v1/settings/credentials`, `PUT|DELETE /api/v1/settings/credentials/{key}` — Write-only DPAPI encrypted credentials
 - `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/test-connection`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Zero-cost AI provider configuration, discovery, and test inference
+- `POST /api/v1/ai/understand`, `POST /api/v1/ai/plan`, `POST /api/v1/ai/chat`, `POST /api/v1/ai/conversations/{id}/continue`, `GET /api/v1/ai/plans`, `GET /api/v1/ai/plans/{id}`, `POST /api/v1/ai/plans/{id}/validate|cancel` — AI orchestration, clarification, and validated plan previews (no direct tool execution)
+- `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, and audit logs
 - `GET /api/v1/logs`, `WS /ws` — Audit logs and real-time event streaming
 
 ---
@@ -91,6 +93,8 @@ To stop background dev processes cleanly:
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [Security Baseline](docs/SECURITY.md)
 - [AI Provider Guide](docs/AI_PROVIDER_GUIDE.md)
+- [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
+- [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
 - [Development Guide](docs/DEVELOPMENT.md)
 - [Implementation Roadmap](docs/ROADMAP.md)
 

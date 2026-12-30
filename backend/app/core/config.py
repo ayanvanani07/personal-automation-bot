@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     ai_ollama_base_url: str = "http://localhost:11434"
     ai_request_timeout_seconds: float = 60.0
     ai_allow_cloud_providers: bool = True
+    execution_step_timeout_seconds: float = 30.0
 
     @field_validator("allowed_filesystem_roots", mode="before")
     @classmethod

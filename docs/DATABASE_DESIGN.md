@@ -19,6 +19,11 @@ Personal Automation Bot uses **SQLAlchemy 2.x** typed ORM (`Mapped`, `mapped_col
 ```text
 conversations ──< messages          (ondelete: CASCADE)
 conversations ──< tasks             (ondelete: SET NULL — preserves task history)
+conversations ──< ai_plans          (ondelete: CASCADE)
+ai_plans      ──< ai_plan_steps     (ondelete: CASCADE, unique(plan_id, sequence), unique(plan_id, step_id))
+ai_plans      ──  automation_executions (1:1 via unique plan_id, ondelete: RESTRICT)
+tasks         ──  automation_executions (1:1 via unique task_id, ondelete: RESTRICT)
+automation_executions ──< automation_execution_steps (ondelete: CASCADE, unique(execution_id, sequence), unique(execution_id, step_id))
 tasks         ──< task_steps        (ondelete: RESTRICT, unique(task_id, sequence))
 tasks         ──< approvals         (ondelete: RESTRICT)
 task_steps    ──< approvals         (ondelete: RESTRICT, nullable)
@@ -45,6 +50,10 @@ ai_provider_configs                 (standalone non-secret AI provider state)
 9. **`Workflow` (`workflows`)**: `id`, `name` (unique), `description`, `definition` (JSON), `enabled`, `created_at`, `updated_at`.
 10. **`Schedule` (`schedules`)**: `id`, `workflow_id` (FK), `name` (unique), `trigger_type` (`cron|interval|date`), `trigger_configuration` (JSON), `enabled`, `next_run_at`, `created_at`, `updated_at`.
 11. **`AIProviderConfig` (`ai_provider_configs`)**: `id`, `provider_id` (unique, indexed), `provider_name`, `provider_type` (`local|cloud`), `pricing_category` (`free_local|free_cloud_limited|paid|trial_only|unknown`), `requires_api_key`, `requires_payment_method`, `requires_billing_account`, `supports_streaming`, `supports_structured_output`, `is_enabled`, `is_available`, `connection_status`, `connection_message`, `selected_model`, `configuration` (JSON, non-secret endpoint/timeout overrides only — never plaintext API keys), `free_tier_verified_at`, `free_tier_notes`, `last_tested_at`, `created_at`, `updated_at`.
+12. **`AIPlan` (`ai_plans`)**: `id`, `conversation_id` (FK `ondelete: CASCADE`, indexed), `intent`, `confidence`, `user_request`, `summary`, `user_explanation`, `status` (`proposed|clarification_required|validated|awaiting_approval|blocked|validation_failed|cancelled`), `estimated_complexity` (`LOW|MEDIUM|HIGH`), `requires_clarification`, `clarification_question`, `collected_parameters` (JSON, sanitized), `missing_parameters` (JSON), `validation_errors` (JSON), `provider_id`, `model_id`, `is_validated`, `cancelled_at`, `created_at`, `updated_at`. Composite index on `(conversation_id, created_at)`.
+13. **`AIPlanStep` (`ai_plan_steps`)**: `id`, `plan_id` (FK `ondelete: CASCADE`, indexed), `step_id`, `sequence` (`>= 1`, unique per plan), `tool_name` (indexed), `description`, `parameters` (JSON, sanitized), `depends_on` (JSON), `risk_level` (`low|medium|high|critical` — server-calculated), `policy_decision` (`allow|require_approval|deny` — server-calculated), `requires_approval`, `policy_reason`, `validation_status` (`valid|blocked|invalid`), `created_at`.
+14. **`AutomationExecution` (`automation_executions`)**: `id`, `plan_id` (unique FK `ai_plans.id`), `conversation_id` (nullable FK `conversations.id`), `task_id` (unique FK `tasks.id`), `status` (`CREATED|VALIDATING|AWAITING_APPROVAL|READY|RUNNING|PAUSED|CANCELLING|CANCELLED|COMPLETED|PARTIALLY_COMPLETED|FAILED|BLOCKED`), `current_step_id`, `total_steps`, `completed_steps`, `failed_steps`, `skipped_steps`, `dry_run`, `active_lock_token`, `request_id`, `latest_event`, `error_message`, `recovery_note`, `started_at`, `completed_at`, `cancelled_at`, `created_at`, `updated_at`.
+15. **`AutomationExecutionStep` (`automation_execution_steps`)**: `id`, `execution_id` (FK `ondelete: CASCADE`), `plan_step_id` (FK `ai_plan_steps.id`), `task_step_id` (unique FK `task_steps.id`), `approval_id` (nullable FK `approvals.id`), `step_id`, `sequence`, `tool_name`, `description`, `raw_parameters` (JSON), `resolved_parameters` (JSON), `depends_on` (JSON), `status` (`PENDING|VALIDATING|AWAITING_APPROVAL|READY|RUNNING|SUCCEEDED|FAILED|SKIPPED|BLOCKED|CANCELLED`), `risk_level`, `policy_decision`, `requires_approval`, `is_destructive`, `approval_consumed`, `retry_count`, `result_summary`, `output_data` (JSON, bounded/redacted), `error_code`, `error_message`, `duration_ms`, `started_at`, `completed_at`, `created_at`, `updated_at`.
 
 ---
 

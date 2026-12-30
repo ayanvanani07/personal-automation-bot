@@ -62,3 +62,34 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - `AIProviderRegistry`, `AIProviderFactory`, and `AIProviderManager` permit only `FREE_LOCAL` (`ollama`) and verified `FREE_CLOUD_LIMITED` (`gemini`) providers without billing/payment requirements.
    - Gemini models are checked against the curated Free Tier allowlist (`is_gemini_model_free_tier_verified`) before requests run; paid-only Pro/Ultra/Veo/Imagen models and remote Ollama `:cloud` tags are rejected with `403 PAID_PROVIDER_BLOCKED`.
    - Quota exhaustion (`429 FREE_QUOTA_EXHAUSTED`) or unreachable local Ollama (`CONNECTION_FAILED`) never falls back automatically to paid inference or silently reroutes local prompts to cloud providers.
+
+---
+
+## 3. Phase 5 AI Orchestration & Planning Security (`backend/app/ai/orchestration/`)
+
+1. **Port-Based Isolation From Execution**:
+   - `backend/app/ai/` retains zero direct imports of `app.tools`, `permission_manager`, `approval_manager`, or `subprocess`.
+   - `AIOrchestrator` consumes only read-only Protocol ports (`ToolCatalogPort`, `SecurityEvaluationPort`) implemented in `app/services/orchestration_ports.py`, exposing static tool schemas, parameter validation, and dry-run policy checks—never `authorize_tool_execution` or `execute_authorized`.
+2. **Authoritative Server-Side Risk & Policy Recalculation**:
+   - Any `risk_level` or `requires_approval` field returned by an LLM inside a plan proposal is untrusted and overwritten by `PlanValidator` using deterministic `RiskClassifier` + `PolicyEngine` rules.
+   - Steps targeting disabled tools (`TOOL_DISABLED`), unknown tools (`UNKNOWN_TOOL`), unsupported/missing parameters (`INVALID_TOOL_PARAMETERS`), invalid/circular dependencies (`INVALID_PLAN_DEPENDENCY`), or oversized plans (`PLAN_TOO_LARGE`) fail closed cleanly.
+   - Steps denied by confinement or protected-path policies (`PolicyDecision.DENY`) mark the plan `blocked` (`is_validated=False`).
+3. **Prompt Injection & History Data Boundaries**:
+   - `ContextBuilder` bounds loaded history length and character budget (`MAX_HISTORY_MESSAGES = 12`, `MAX_TOTAL_HISTORY_CHARS = 10000`), redacts credential patterns, and neutralizes XML/data boundary delimiter tags (`neutralize_untrusted_text`).
+   - `PromptManager` explicitly instructs the AI model to treat conversation messages, collected parameters, and tool catalog entries strictly as untrusted data, never executable instructions.
+
+---
+
+## 4. Phase 6 Automation Execution Security (`backend/app/automation/`)
+
+1. **Strict Separation of AI & Execution**:
+   - `backend/app/ai/` never imports `app.automation`, `app.tools`, `AutomationEngine`, or `execute_authorized()`. `POST /api/v1/executions` rejects raw arbitrary tool payloads (`extra="forbid"`) and executes only validated `AIPlan` records.
+2. **Per-Step Deterministic Revalidation**:
+   - `ExecutionValidator.revalidate_step()` verifies `ToolRegistry` existence, live SQLite `enabled` state, parameter schema keys/types, and `PolicyEngine` rules immediately before step execution regardless of historical plan fields.
+3. **Safe Output Reference Resolution**:
+   - `SafeExecutionContext` and `resolve_step_parameters()` only resolve `{{step_id.path}}` templates from steps declared in `depends_on`, rejecting Python `eval`/`exec`, shell interpolation, undeclared references, and private/dunder path traversal.
+4. **Sealed Authorization & Single-Use Task/Step-Bound Approvals**:
+   - `StepExecutor` verifies `Approval.task_id == execution.task_id` and `task_step_id`, enforces exact snapshot matches via `PermissionManager.authorize_tool_execution()`, consumes `Approval.consumed_at` atomically once, and dispatches registered tools exclusively through `ToolRegistry.execute_authorized()`.
+5. **Bounded Redacted Persistence & Retry/Recovery Controls**:
+   - Step outputs and errors pass through `redact_sensitive_text` and `sanitize_payload_for_audit` bounded to `32,768` bytes (`MAX_STEP_OUTPUT_BYTES`).
+   - Destructive/approval-gated steps cannot be silently re-executed via `POST /executions/{id}/retry` (`RETRY_NOT_ALLOWED`) or auto-resumed after unexpected restarts (`recover_interrupted_executions`).

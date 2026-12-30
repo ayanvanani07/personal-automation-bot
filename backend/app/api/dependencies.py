@@ -6,6 +6,8 @@ from fastapi import Query, Request
 from sqlalchemy.orm import Session
 
 from app.ai import AIProviderManager
+from app.ai.orchestration import AIOrchestrator
+from app.automation.engine import AutomationEngine
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.events.event_manager import EventManager
@@ -51,3 +53,13 @@ def get_credential_manager(request: Request) -> CredentialManager:
 def get_ai_provider_manager(request: Request) -> AIProviderManager:
     """Return the active AIProviderManager attached to application state."""
     return request.app.state.ai_provider_manager
+
+
+def get_ai_orchestrator(request: Request) -> AIOrchestrator:
+    """Return the active AIOrchestrator attached to application state."""
+    return request.app.state.ai_orchestrator
+
+
+def get_automation_engine(request: Request) -> AutomationEngine:
+    """Return the active AutomationEngine attached to application state."""
+    return request.app.state.automation_engine

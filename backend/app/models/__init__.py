@@ -1,8 +1,10 @@
 """SQLAlchemy ORM models package exporting all persistence models."""
 
+from app.models.ai_plan import AIPlan, AIPlanStep
 from app.models.ai_provider import AIProviderConfig
 from app.models.app_setting import AppSetting
 from app.models.approval import Approval
+from app.models.automation_execution import AutomationExecution, AutomationExecutionStep
 from app.models.conversation import Conversation
 from app.models.execution_log import ExecutionLog
 from app.models.message import Message
@@ -13,9 +15,13 @@ from app.models.tool import Tool
 from app.models.workflow import Workflow
 
 __all__ = [
+    "AIPlan",
+    "AIPlanStep",
     "AIProviderConfig",
     "AppSetting",
     "Approval",
+    "AutomationExecution",
+    "AutomationExecutionStep",
     "Conversation",
     "ExecutionLog",
     "Message",

@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
@@ -10,6 +11,17 @@ from sqlalchemy.orm import Session
 
 from app.ai import AIProviderError, AIProviderManager
 from app.ai.models import AIStreamChunk
+from app.ai.orchestration import AIOrchestrator
+from app.ai.orchestration.schemas import (
+    AIPlanResponse,
+    ChatOrchestrationRequest,
+    ChatOrchestrationResponse,
+    ContinueConversationRequest,
+    PlanRequest,
+    PlanValidationResponse,
+    UnderstandRequest,
+    UnderstandResponse,
+)
 from app.ai.schemas import (
     AIConfigurationResponse,
     AIConfigurationUpdateRequest,
@@ -29,11 +41,15 @@ from app.ai.services import (
     provider_status_service,
 )
 from app.api.dependencies import (
+    get_ai_orchestrator,
     get_ai_provider_manager,
     get_db_session,
     get_event_manager,
+    get_pagination_params,
 )
+from app.core.constants import AIPlanStatus
 from app.events.event_manager import EventManager
+from app.schemas.common import PaginatedResponse, PaginationParams
 
 router = APIRouter()
 
@@ -288,3 +304,130 @@ async def generate_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post(
+    "/understand",
+    response_model=UnderstandResponse,
+    summary="Classify natural-language user intent and discover relevant tools",
+)
+async def understand_request(
+    payload: UnderstandRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> UnderstandResponse:
+    """Classify user intent, extract entities, and detect missing clarification details."""
+    return await orchestrator.understand(db, payload)
+
+
+@router.post(
+    "/plan",
+    response_model=AIPlanResponse,
+    summary="Generate and validate a structured AI automation plan without executing tools",
+)
+async def create_plan(
+    payload: PlanRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> AIPlanResponse:
+    """Generate a structured plan and evaluate every step via RiskClassifier and PolicyEngine."""
+    return await orchestrator.generate_plan(db, payload)
+
+
+@router.post(
+    "/chat",
+    response_model=ChatOrchestrationResponse,
+    summary="Process natural-language assistant chat, clarification, and validated planning",
+)
+async def chat_with_assistant(
+    payload: ChatOrchestrationRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> ChatOrchestrationResponse:
+    """Persist user message, understand intent, propose/validate any plan, and reply."""
+    return await orchestrator.chat(db, payload)
+
+
+@router.post(
+    "/conversations/{conversation_id}/continue",
+    response_model=ChatOrchestrationResponse,
+    summary="Continue an existing conversation or answer a clarification question",
+)
+async def continue_conversation(
+    conversation_id: UUID,
+    payload: ContinueConversationRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> ChatOrchestrationResponse:
+    """Continue conversation context and refine clarifications/plans cleanly."""
+    return await orchestrator.continue_conversation(db, conversation_id, payload)
+
+
+@router.get(
+    "/plans",
+    response_model=PaginatedResponse[AIPlanResponse],
+    summary="List persisted structured AI plans",
+)
+def list_plans(
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+    pagination: Annotated[PaginationParams, Depends(get_pagination_params)],
+    conversation_id: Annotated[UUID | None, Query()] = None,
+    plan_status: Annotated[AIPlanStatus | None, Query(alias="status")] = None,
+) -> PaginatedResponse[AIPlanResponse]:
+    """Retrieve persisted plans ordered newest-first with optional filters."""
+    items, total = orchestrator.list_plans(
+        db,
+        conversation_id=conversation_id,
+        status=plan_status,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
+    return PaginatedResponse[AIPlanResponse](
+        items=items,
+        total=total,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
+
+
+@router.get(
+    "/plans/{plan_id}",
+    response_model=AIPlanResponse,
+    summary="Get a persisted structured AI plan by ID",
+)
+def get_plan(
+    plan_id: UUID,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> AIPlanResponse:
+    """Retrieve a structured AI plan along with ordered validated steps."""
+    return orchestrator.get_plan(db, plan_id)
+
+
+@router.post(
+    "/plans/{plan_id}/validate",
+    response_model=PlanValidationResponse,
+    summary="Re-validate an existing AI plan against live ToolRegistry and security policies",
+)
+def validate_plan(
+    plan_id: UUID,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> PlanValidationResponse:
+    """Deterministically re-validate plan steps, schemas, dependencies, risks, and policies."""
+    return orchestrator.validate_plan(db, plan_id)
+
+
+@router.post(
+    "/plans/{plan_id}/cancel",
+    response_model=AIPlanResponse,
+    summary="Cancel a proposed or validated AI plan",
+)
+def cancel_plan(
+    plan_id: UUID,
+    db: Annotated[Session, Depends(get_db_session)],
+    orchestrator: Annotated[AIOrchestrator, Depends(get_ai_orchestrator)],
+) -> AIPlanResponse:
+    """Mark a structured plan as cancelled cleanly."""
+    return orchestrator.cancel_plan(db, plan_id)

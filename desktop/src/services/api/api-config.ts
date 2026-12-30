@@ -10,9 +10,11 @@ export const API_CONFIG = {
     systemStatus: '/system/status',
     settings: '/settings',
     credentials: '/settings/credentials',
+    conversations: '/conversations',
     approvals: '/approvals',
     tools: '/tools',
     logs: '/logs',
     ai: '/ai',
+    executions: '/executions',
   },
 } as const;
