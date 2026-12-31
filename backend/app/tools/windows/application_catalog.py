@@ -429,7 +429,11 @@ class ApplicationCatalogService:
             exe_names = tuple(
                 entry.executable_name for entry in entries if entry.executable_name
             )
-            running_procs = find_matching_processes(executable_names=exe_names, limit=200)
+            running_procs = find_matching_processes(
+                executable_names=exe_names,
+                limit=200,
+                include_details=False,
+            )
             pids_by_exe: dict[str, list[int]] = {}
             for proc in running_procs:
                 key = str(proc["name"]).lower()

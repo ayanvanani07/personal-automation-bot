@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from app.core.constants import BrowserErrorCode
 from app.tools.browser.browser_firewall import ConnectionFirewallProxy
@@ -31,6 +31,8 @@ class IsolatedBrowserContext:
         self._timeout_ms = operation_timeout_ms
         self._last_route_error: BrowserAutomationError | None = None
         self._redirect_hops: int = 0
+        self._allow_local_override: bool = True
+        self._fallback_pinned_host_ips: dict[str, frozenset[str]] = {}
 
     @property
     def raw(self) -> Any:
@@ -41,14 +43,33 @@ class IsolatedBrowserContext:
         return self._firewall
 
     @property
+    def pinned_host_ips(self) -> dict[str, frozenset[str]]:
+        if self._firewall is not None:
+            return self._firewall.pinned_host_ips
+        return self._fallback_pinned_host_ips
+
+    @property
     def last_route_error(self) -> BrowserAutomationError | None:
         return self._last_route_error or (self._firewall.last_error if self._firewall else None)
 
-    def clear_last_route_error(self) -> None:
+    def _sync_allow_local(self, allowed: bool) -> None:
+        self._allow_local_override = bool(allowed)
+        if self._firewall is not None:
+            self._firewall.set_allow_local_override(self._allow_local_override)
+
+    def begin_navigation(self, raw_url: str) -> None:
+        """Reset per-navigation DNS pinning and scope local-host opt-in cleanly to initial origin."""
+        host = (urlsplit(raw_url.strip()).hostname or "").strip().lower().rstrip(".")
+        is_local = self._security.is_local_host_allowed(host)
+        self.clear_last_route_error(allow_local_override=is_local)
+
+    def clear_last_route_error(self, *, allow_local_override: bool = True) -> None:
         self._last_route_error = None
         self._redirect_hops = 0
+        self._allow_local_override = bool(allow_local_override)
+        self._fallback_pinned_host_ips.clear()
         if self._firewall is not None:
-            self._firewall.clear_last_error()
+            self._firewall.clear_last_error(allow_local_override=self._allow_local_override)
 
     @classmethod
     async def create(
@@ -100,11 +121,21 @@ class IsolatedBrowserContext:
                 return
 
             try:
-                self._security.validate_navigation_url(url, is_redirect=is_redirect)
+                self._security.validate_navigation_url(
+                    url,
+                    is_redirect=is_redirect,
+                    allow_local_override=self._allow_local_override,
+                    pinned_host_ips=self.pinned_host_ips,
+                )
             except BrowserAutomationError as exc:
                 self._last_route_error = exc
                 await route.abort("accessdenied")
                 return
+
+            req_host = (urlsplit(url).hostname or "").strip().lower().rstrip(".")
+            if self._allow_local_override and req_host and not self._security.is_local_host_allowed(req_host):
+                # Once any request enters public internet space, revoke local override for redirects/resources
+                self._sync_allow_local(False)
 
             await route.continue_()
 
@@ -134,7 +165,11 @@ class IsolatedBrowserContext:
                     target,
                     is_redirect=True,
                     resolve_dns=False,
+                    allow_local_override=self._allow_local_override,
                 )
+                target_host = (urlsplit(target).hostname or "").strip().lower().rstrip(".")
+                if self._allow_local_override and target_host and not self._security.is_local_host_allowed(target_host):
+                    self._sync_allow_local(False)
             except BrowserAutomationError as exc:
                 self._last_route_error = exc
 
@@ -150,7 +185,12 @@ class IsolatedBrowserContext:
                     return
                 cur_url = str(page.url or "")
                 if cur_url and not cur_url.startswith(("about:blank", "chrome-error://")):
-                    self._security.validate_navigation_url(cur_url, is_redirect=True)
+                    self._security.validate_navigation_url(
+                        cur_url,
+                        is_redirect=True,
+                        allow_local_override=self._allow_local_override,
+                        pinned_host_ips=self.pinned_host_ips,
+                    )
             except BrowserAutomationError as exc:
                 self._last_route_error = exc
                 try:

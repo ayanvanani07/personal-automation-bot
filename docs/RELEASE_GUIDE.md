@@ -8,7 +8,7 @@ This guide documents building, verifying, and releasing Personal Automation Bot 
 
 Prerequisites:
 - Python 3.13 virtual environment (`backend\.venv` with `pyinstaller` and `backend\requirements-dev.txt`)
-- Node.js 20+ with `desktop\node_modules` (`npm ci`)
+- Node.js 22+ with `desktop\node_modules` (`npm ci`)
 
 Run the end-to-end build & packaging pipeline:
 
@@ -36,7 +36,7 @@ Run full validation before cutting any release tag:
 
 ```powershell
 .\scripts\test.ps1
-Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/unit/test_phase13_production_readiness.py tests/unit/test_phase15_security_audit.py tests/e2e/test_native_electron_app.py -v; Pop-Location
+Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/unit/test_phase13_production_readiness.py tests/unit/test_phase15_security_audit.py tests/unit/test_phase15_1_browser_ssrf.py tests/e2e/test_native_electron_app.py -v; Pop-Location
 npm --prefix desktop audit --omit=dev
 ```
 

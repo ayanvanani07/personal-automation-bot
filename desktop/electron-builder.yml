@@ -19,7 +19,7 @@ win:
         - x64
   icon: public/icon.ico
   artifactName: Personal-Automation-Bot-Setup.exe
-  signAndEditExecutable: false
+  signExecutable: false
 nsis:
   oneClick: false
   perMachine: false

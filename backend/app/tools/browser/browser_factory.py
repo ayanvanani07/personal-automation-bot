@@ -142,6 +142,7 @@ class BrowserFactory:
             "--disable-extensions",
             "--no-first-run",
             "--no-default-browser-check",
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
             "--proxy-bypass-list=<-loopback>",
             "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
         ]

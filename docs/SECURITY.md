@@ -220,6 +220,19 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
 4. **Threat Model & Regression Coverage**:
    - Full threat model, dependency/supply-chain audit, and regression suite documented in [THREAT_MODEL.md](THREAT_MODEL.md), [PHASE15_SECURITY_AUDIT_REPORT.md](PHASE15_SECURITY_AUDIT_REPORT.md), and [SECURITY_TESTING_GUIDE.md](SECURITY_TESTING_GUIDE.md).
 
+---
+
+## Phase 15.1 Security Remediation Controls (`0.14.0-rc.1`)
+
+1. **Build & Desktop Dependency Remediation (`desktop/package.json`)**:
+   - Upgraded `electron` (`34.5.8 -> 45.8.3`), `electron-builder` (`25.1.8 -> 26.18.1`), `esbuild` (`0.24.2 -> 0.25.12`), pinned transitive `tar@^8.2.3` via npm `overrides`, and updated CI Node version to `22`, eliminating **all** critical (`1 -> 0`) and high (`13 -> 0`) dev/build vulnerabilities while preserving `0` production runtime vulnerabilities (`npm audit --omit=dev`).
+   - Added `font-src 'self' data:` to `desktop/index.html` strict CSP and switched `desktop/electron-builder.yml` from `signAndEditExecutable: false` to `signExecutable: false` to keep PE metadata/icon intact.
+2. **Browser Local-Host & DNS-Rebinding Hardening (`browser_security.py`, `browser_context.py`, `browser_firewall.py`, `browser_factory.py`, `navigation.py`)**:
+   - Narrowed `browser_allowed_local_hosts` via `normalize_allowed_local_hosts()` (rejecting wildcards, URIs, ports, LAN/CGNAT IPs, metadata endpoints, and `::ffff:` aliases).
+   - Required every DNS record returned for opted-in local hosts to validate strictly as loopback (`_is_strict_loopback_ip`), blocking poisoned mixed or external public records.
+   - Enforced navigation-scoped `pinned_host_ips` (detecting mid-navigation DNS shifts across preflight, Chromium route interception, and SOCKS5 `connect()`), cross-boundary `public -> private/local` redirect blocking even with local overrides enabled, `local -> public -> local` redirect bounce blocking, and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`.
+   - Documented with 6 new regression tests (`test_phase15_1_browser_ssrf.py`) in [BROWSER_SSRF_REMEDIATION.md](BROWSER_SSRF_REMEDIATION.md) and [DEPENDENCY_SECURITY_REMEDIATION.md](DEPENDENCY_SECURITY_REMEDIATION.md).
+
 
 
 

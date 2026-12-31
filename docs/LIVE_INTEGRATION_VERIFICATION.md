@@ -1,5 +1,7 @@
 # Live External Integration Verification Report & Procedure
 
+*(Re-verified host preconditions during Phase 15.1 on `2026-12-31`: `OllamaPath=False`, `GoogleOAuth=False`, `GitHubOAuth=False`.)*
+
 | Integration / Service | Audit Status | Host Precondition Observed |
 | --- | --- | --- |
 | **Google OAuth 2.0 (Gmail + Google Calendar)** | **BLOCKED** | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` not configured in host environment; no live test Google account credentials present. |

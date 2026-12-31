@@ -9,7 +9,10 @@ import psutil
 
 from app.core.constants import WindowsErrorCode
 from app.tools.windows.exceptions import WindowsAutomationError
-from app.tools.windows.process_inspector import is_protected_process
+from app.tools.windows.process_inspector import (
+    get_protected_host_pids,
+    is_protected_process,
+)
 from app.tools.windows.schemas import WindowBounds, WindowInfo
 
 _PROTECTED_WINDOW_CLASSES: frozenset[str] = frozenset(
@@ -97,6 +100,7 @@ class _Win32WindowBackend:
 
         user32 = ctypes.windll.user32  # type: ignore[attr-defined]
         fg_hwnd = self.get_foreground_hwnd()
+        protected_host_pids = get_protected_host_pids()
         windows: list[WindowInfo] = []
         proc_name_cache: dict[int, str] = {}
 
@@ -150,7 +154,11 @@ class _Win32WindowBackend:
                 )
 
             elevated = self._is_pid_elevated(pid_int)
-            proc_protected, _ = is_protected_process(pid_int, proc_name)
+            proc_protected, _ = is_protected_process(
+                pid_int,
+                proc_name,
+                protected_host_pids=protected_host_pids,
+            )
             is_prot = proc_protected or (class_name in _PROTECTED_WINDOW_CLASSES)
 
             windows.append(

@@ -4,14 +4,14 @@
 | --- | --- | --- |
 | **Host Code-Signing Certificate** | **BLOCKED** | Zero certificates found in `Cert:\CurrentUser\My` and `Cert:\LocalMachine\My` |
 | **Windows SDK `signtool.exe`** | **BLOCKED** | Not installed in `C:\Program Files (x86)\Windows Kits\10\bin\` on host |
-| **Installer Signature Status** | **NOT SIGNED (`NotSigned`)** | `Get-AuthenticodeSignature` reports `NotSigned` (expected until CI/release cert is supplied) |
-| **Packaging Hook Readiness** | **PARTIAL (Documented & Isolated)** | `desktop/electron-builder.yml` explicitly sets `signAndEditExecutable: false` when unsigned; CI workflow `.github/workflows/windows-release.yml` ready for optional CSC secret wiring |
+| **Installer Signature Status** | **NOT SIGNED (`NotSigned`)** | `Get-AuthenticodeSignature` reports `NotSigned` (`184,082,727` bytes, SHA-256 `BE130A2A77293790C7BBC2986BDD832351FE89CF89F16FB0693B081CBDBFA4D8`) |
+| **Packaging Hook Readiness** | **PARTIAL (Documented & Isolated)** | `desktop/electron-builder.yml` sets `signExecutable: false` (`electron-builder` v26) to keep PE icon & `VersionInfo` metadata applied cleanly while skipping signing; CI workflow `.github/workflows/windows-release.yml` ready for optional CSC secret wiring |
 
 ---
 
 ## 1. Current Packaging Configuration (`desktop/electron-builder.yml`)
 
-Currently `win.signAndEditExecutable: false` is configured so unauthenticated local builds and PR checks complete cleanly without failing on missing Windows CSC certificates. End-users running an unsigned `Personal-Automation-Bot-Setup.exe` will receive a standard Windows Defender SmartScreen warning (*Unknown Publisher*).
+Currently `win.signExecutable: false` is configured so unauthenticated local builds and PR checks apply EXE resources (`ProductName`, `FileVersion`, icon) cleanly without failing on missing Windows CSC certificates. End-users running an unsigned `Personal-Automation-Bot-Setup.exe` will receive a standard Windows Defender SmartScreen warning (*Unknown Publisher*).
 
 ---
 
@@ -27,7 +27,7 @@ When an organization **Authenticode Code Signing Certificate** (OV or EV `.pfx` 
      ```powershell
      signtool.exe sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f cert.pfx /p $env:WIN_CSC_KEY_PASSWORD backend\dist\pab-backend\pab-backend.exe
      ```
-   - Enable `CSC_LINK` / `CSC_KEY_PASSWORD` (or `signAndEditExecutable: true` / custom `win.signtoolOptions`) in `desktop/electron-builder.yml` so Electron Builder automatically signs `Personal Automation Bot.exe` and `Personal-Automation-Bot-Setup.exe`.
+   - Enable `CSC_LINK` / `CSC_KEY_PASSWORD` and remove `signExecutable: false` (or set `signExecutable: true` / `win.signtoolOptions`) in `desktop/electron-builder.yml` so Electron Builder automatically signs `Personal Automation Bot.exe` and `Personal-Automation-Bot-Setup.exe`.
 3. **Post-Build Signature Verification Gate**:
    ```powershell
    Get-AuthenticodeSignature desktop\release\win-unpacked\"Personal Automation Bot.exe", `

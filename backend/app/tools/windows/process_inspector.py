@@ -55,13 +55,19 @@ def get_protected_host_pids() -> set[int]:
     return pids
 
 
-def is_protected_process(pid: int, name: str | None) -> tuple[bool, str | None]:
+def is_protected_process(
+    pid: int,
+    name: str | None,
+    *,
+    protected_host_pids: set[int] | None = None,
+) -> tuple[bool, str | None]:
     """Return (is_protected, reason) before any process/window termination attempt."""
     if pid <= 4:
         return True, f"PID {pid} is a critical OS system process."
     if pid == os.getpid():
         return True, "Terminating the active backend process is denied."
-    if pid in get_protected_host_pids():
+    host_pids = get_protected_host_pids() if protected_host_pids is None else protected_host_pids
+    if pid in host_pids:
         return True, f"PID {pid} belongs to a protected host or desktop shell process."
     normalized = (name or "").strip().lower()
     if normalized in PROTECTED_PROCESS_NAMES:
@@ -119,13 +125,21 @@ def find_matching_processes(
     executable_names: tuple[str, ...] = (),
     name_filter: str | None = None,
     limit: int = 50,
+    include_details: bool = True,
 ) -> list[dict[str, Any]]:
     """List processes optionally matching executable names or substring filter without opening secrets."""
     exe_targets = {item.strip().lower() for item in executable_names if item.strip()}
     sub_filter = name_filter.strip().lower() if name_filter and name_filter.strip() else None
     results: list[dict[str, Any]] = []
+    # Hoist the parent-process tree walk out of the loop so scanning hundreds of host PIDs is O(1) instead of O(N).
+    host_pids = get_protected_host_pids() if include_details else set()
 
-    for proc in psutil.process_iter(["pid", "name", "status", "memory_percent", "exe"]):
+    attrs = (
+        ["pid", "name"]
+        if (not include_details or exe_targets or sub_filter)
+        else ["pid", "name", "status", "memory_percent", "exe"]
+    )
+    for proc in psutil.process_iter(attrs):
         try:
             info = proc.info
             pid = int(info["pid"])
@@ -135,21 +149,48 @@ def find_matching_processes(
                 continue
             if sub_filter and sub_filter not in low_name:
                 continue
-            raw_exe = info.get("exe")
+
+            if not include_details:
+                results.append(
+                    {
+                        "pid": pid,
+                        "name": proc_name,
+                        "status": "unknown",
+                        "memory_percent": 0.0,
+                        "executable_name": proc_name,
+                        "is_protected": pid <= 4 or low_name in PROTECTED_PROCESS_NAMES,
+                    }
+                )
+                continue
+
+            if exe_targets or sub_filter:
+                with proc.oneshot():
+                    proc_status = proc.status() or "unknown"
+                    mem_pct = round(float(proc.memory_percent() or 0.0), 2)
+                    try:
+                        raw_exe = proc.exe()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                        raw_exe = None
+            else:
+                proc_status = info.get("status") or "unknown"
+                mem_pct = round(float(info.get("memory_percent") or 0.0), 2)
+                raw_exe = info.get("exe")
+
             exe_name = Path(raw_exe).name if isinstance(raw_exe, str) and raw_exe else None
-            protected, _ = is_protected_process(pid, proc_name)
+            protected, _ = is_protected_process(pid, proc_name, protected_host_pids=host_pids)
             results.append(
                 {
                     "pid": pid,
                     "name": proc_name,
-                    "status": info.get("status") or "unknown",
-                    "memory_percent": round(float(info.get("memory_percent") or 0.0), 2),
+                    "status": proc_status,
+                    "memory_percent": mem_pct,
                     "executable_name": exe_name,
                     "is_protected": protected,
                 }
             )
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
 
-    results.sort(key=lambda item: item["memory_percent"], reverse=True)
+    if include_details:
+        results.sort(key=lambda item: item["memory_percent"], reverse=True)
     return results[:limit]

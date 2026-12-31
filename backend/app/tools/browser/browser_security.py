@@ -99,6 +99,62 @@ def _is_non_public_ip(raw_ip: str) -> tuple[bool, str | None]:
     return False, None
 
 
+_METADATA_OR_UNSPECIFIED_HOSTS: frozenset[str] = frozenset(
+    {
+        "169.254.169.254",
+        "metadata",
+        "metadata.google.internal",
+        "100.100.100.200",
+        "fd00:ec2::254",
+        "0.0.0.0",
+        "::",
+    }
+)
+
+
+def _is_strict_loopback_ip(raw_ip: str) -> bool:
+    """Return True strictly for direct IPv4 127.0.0.0/8 or IPv6 ::1 (blocks mapped/private/public)."""
+    try:
+        ip_obj = ipaddress.ip_address(raw_ip.split("%", 1)[0])
+    except ValueError:
+        return False
+    if getattr(ip_obj, "ipv4_mapped", None) is not None:
+        return False
+    return bool(ip_obj.is_loopback)
+
+
+def normalize_allowed_local_hosts(entries: tuple[str, ...] | list[str]) -> frozenset[str]:
+    """Validate and narrow configured local-host exceptions (no wildcards, URIs, metadata, or LAN IPs)."""
+    normalized: set[str] = set()
+    for raw in entries:
+        cleaned = str(raw or "").strip().lower().strip("[]").rstrip(".")
+        if not cleaned or cleaned in _METADATA_OR_UNSPECIFIED_HOSTS:
+            continue
+        if cleaned.startswith(".") or "*" in cleaned or any(ch in cleaned for ch in ("/", "?", "#", "@", " ")):
+            continue
+        if ":" in cleaned:
+            # Permit valid IPv6 loopback literal (e.g. '::1'), never host:port shortcuts
+            try:
+                ip_obj = ipaddress.ip_address(cleaned)
+            except ValueError:
+                continue
+            if getattr(ip_obj, "ipv4_mapped", None) is not None or not ip_obj.is_loopback:
+                continue
+            normalized.add(str(ip_obj))
+            continue
+
+        literal_ip = _try_parse_literal_ip(cleaned)
+        if literal_ip is not None:
+            # Only canonical loopback literals (e.g. '127.0.0.1') may be opted in, never RFC1918/hex/octal
+            if literal_ip != cleaned or not _is_strict_loopback_ip(literal_ip):
+                continue
+            normalized.add(literal_ip)
+            continue
+
+        normalized.add(cleaned)
+    return frozenset(normalized)
+
+
 def _try_parse_literal_ip(hostname: str) -> str | None:
     """Detect standard IPv4/IPv6, IPv4-mapped IPv6, integer, hex, octal, and short IPv4 forms."""
     try:
@@ -154,8 +210,24 @@ class BrowserSecurityService:
         allowed_local_hosts: tuple[str, ...] | list[str] = (),
         dns_resolver: Callable[[str, int], list[str]] | None = None,
     ) -> None:
-        self._allowed_local_hosts = frozenset(h.strip().lower() for h in allowed_local_hosts if h.strip())
+        self._allowed_local_hosts = normalize_allowed_local_hosts(allowed_local_hosts)
         self._dns_resolver = dns_resolver or _default_dns_resolver
+
+    @property
+    def allowed_local_hosts(self) -> frozenset[str]:
+        return self._allowed_local_hosts
+
+    def is_local_host_allowed(self, raw_host: str) -> bool:
+        """Return True only when host explicitly matches a narrowed loopback opt-in entry."""
+        clean_host = (raw_host or "").strip().strip("[]").lower().rstrip(".")
+        if not clean_host or clean_host in _METADATA_OR_UNSPECIFIED_HOSTS:
+            return False
+        if clean_host not in self._allowed_local_hosts:
+            return False
+        canonical_literal = _try_parse_literal_ip(clean_host)
+        if canonical_literal is not None:
+            return canonical_literal == clean_host and _is_strict_loopback_ip(canonical_literal)
+        return True
 
     def _raise_blocked(self, code: BrowserErrorCode, message: str, *, url: str) -> None:
         raise BrowserAutomationError(
@@ -170,8 +242,10 @@ class BrowserSecurityService:
         *,
         is_redirect: bool = False,
         resolve_dns: bool = True,
+        allow_local_override: bool = True,
+        pinned_host_ips: dict[str, frozenset[str]] | None = None,
     ) -> str:
-        """Strictly validate protocol, host, DNS resolution, and non-public IP safety."""
+        """Strictly validate protocol, host, DNS resolution, pinning, and non-public IP safety."""
         if not isinstance(raw_url, str) or not raw_url.strip():
             raise BrowserAutomationError(
                 BrowserErrorCode.INVALID_URL,
@@ -222,6 +296,8 @@ class BrowserSecurityService:
             display_url=stripped,
             is_redirect=is_redirect,
             resolve_dns=resolve_dns,
+            allow_local_override=allow_local_override,
+            pinned_host_ips=pinned_host_ips,
         )
         return stripped
 
@@ -231,6 +307,8 @@ class BrowserSecurityService:
         port: int,
         *,
         is_redirect: bool = False,
+        allow_local_override: bool = True,
+        pinned_host_ips: dict[str, frozenset[str]] | None = None,
     ) -> str:
         """Resolve a host ONCE at TCP connect() time and return a safe pinned IP literal."""
         clean_host = (host or "").strip().strip("[]").lower().rstrip(".")
@@ -245,6 +323,8 @@ class BrowserSecurityService:
             display_url=f"tcp://{clean_host}:{port}",
             is_redirect=is_redirect,
             resolve_dns=True,
+            allow_local_override=allow_local_override,
+            pinned_host_ips=pinned_host_ips,
         )
 
     def _validate_host_and_resolve(
@@ -255,14 +335,11 @@ class BrowserSecurityService:
         display_url: str,
         is_redirect: bool,
         resolve_dns: bool,
+        allow_local_override: bool = True,
+        pinned_host_ips: dict[str, frozenset[str]] | None = None,
     ) -> str:
-        # Explicitly permitted user-configured local dev host (never allows cloud metadata IP)
-        is_explicit_local = hostname in self._allowed_local_hosts and hostname not in {
-            "169.254.169.254",
-            "metadata.google.internal",
-            "100.100.100.200",
-            "fd00:ec2::254",
-        }
+        # Explicitly permitted user-configured local dev host (never allows cloud metadata or public cross-bounce)
+        is_explicit_local = allow_local_override and self.is_local_host_allowed(hostname)
 
         if not is_explicit_local and (
             hostname in _BLOCKED_EXACT_HOSTS
@@ -282,7 +359,7 @@ class BrowserSecurityService:
             canonical_opt_in = (
                 is_explicit_local
                 and canonical_literal == hostname
-                and ipaddress.ip_address(canonical_literal).is_loopback
+                and _is_strict_loopback_ip(canonical_literal)
             )
             if blocked and not canonical_opt_in:
                 code = (
@@ -291,24 +368,17 @@ class BrowserSecurityService:
                     else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
                 )
                 self._raise_blocked(code, reason or "Non-public IP blocked.", url=display_url)
+            if pinned_host_ips is not None:
+                pinned = pinned_host_ips.get(hostname)
+                if pinned is not None and canonical_literal not in pinned:
+                    code = BrowserErrorCode.REDIRECT_BLOCKED if is_redirect else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
+                    self._raise_blocked(code, f"Host '{hostname}' IP binding changed unexpectedly.", url=display_url)
+                pinned_host_ips.setdefault(hostname, frozenset({canonical_literal}))
             return canonical_literal
 
         if not resolve_dns:
             return hostname
 
-        if is_explicit_local:
-            resolved_ips = self._dns_resolver(hostname, port)
-            for ip_val in resolved_ips:
-                blocked, _r = _is_non_public_ip(ip_val)
-                if not blocked or ipaddress.ip_address(ip_val).is_loopback:
-                    return ip_val
-            self._raise_blocked(
-                BrowserErrorCode.REDIRECT_BLOCKED if is_redirect else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED,
-                f"Configured local host '{hostname}' resolved only to restricted non-loopback address.",
-                url=display_url,
-            )
-
-        # Resolve DNS to defeat DNS rebinding against internal/loopback/metadata ranges
         try:
             resolved_ips = self._dns_resolver(hostname, port)
         except OSError as exc:
@@ -325,7 +395,38 @@ class BrowserSecurityService:
                 details={"hostname": hostname},
             )
 
-        for ip_val in resolved_ips:
+        normalized_resolved = tuple(ip_val.split("%", 1)[0] for ip_val in resolved_ips)
+        resolved_set = frozenset(normalized_resolved)
+
+        if is_explicit_local:
+            # Configured local host MUST resolve STRICTLY to loopback on ALL returned records (no mixed/public rebind!)
+            for ip_val in normalized_resolved:
+                if not _is_strict_loopback_ip(ip_val):
+                    code = (
+                        BrowserErrorCode.REDIRECT_BLOCKED
+                        if is_redirect
+                        else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
+                    )
+                    self._raise_blocked(
+                        code,
+                        f"Configured local host '{hostname}' resolved to non-loopback address '{ip_val}'.",
+                        url=display_url,
+                    )
+            if pinned_host_ips is not None:
+                pinned = pinned_host_ips.get(hostname)
+                if pinned is not None and not resolved_set.issubset(pinned):
+                    code = BrowserErrorCode.REDIRECT_BLOCKED if is_redirect else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
+                    self._raise_blocked(
+                        code,
+                        f"DNS resolution for configured local host '{hostname}' changed mid-navigation.",
+                        url=display_url,
+                    )
+                pinned_host_ips.setdefault(hostname, resolved_set)
+            # Prefer IPv4 loopback first when dual-stack loopback addresses are present
+            return next((ip for ip in normalized_resolved if ":" not in ip), normalized_resolved[0])
+
+        # Public host path: reject ANY non-public IP across all answers AND enforce DNS pin against shifts
+        for ip_val in normalized_resolved:
             blocked, reason = _is_non_public_ip(ip_val)
             if blocked:
                 code = (
@@ -339,4 +440,15 @@ class BrowserSecurityService:
                     url=display_url,
                 )
 
-        return resolved_ips[0]
+        if pinned_host_ips is not None:
+            pinned = pinned_host_ips.get(hostname)
+            if pinned is not None and not resolved_set.issubset(pinned):
+                code = BrowserErrorCode.REDIRECT_BLOCKED if is_redirect else BrowserErrorCode.PRIVATE_NETWORK_BLOCKED
+                self._raise_blocked(
+                    code,
+                    f"DNS resolution for '{hostname}' changed mid-navigation (possible DNS rebinding).",
+                    url=display_url,
+                )
+            pinned_host_ips.setdefault(hostname, resolved_set)
+
+        return normalized_resolved[0]

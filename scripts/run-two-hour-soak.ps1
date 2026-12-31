@@ -37,6 +37,37 @@ function Get-FreeLoopbackPort {
     return $port
 }
 
+function Test-WebSocketConnectivity {
+    param([int]$Port)
+    $ws = [System.Net.WebSockets.ClientWebSocket]::new()
+    $cts = [System.Threading.CancellationTokenSource]::new(5000)
+    try {
+        $uri = [Uri]("ws://127.0.0.1:$Port/ws")
+        $null = $ws.ConnectAsync($uri, $cts.Token).GetAwaiter().GetResult()
+        $recvBuf = [byte[]]::new(4096)
+        $seg = [System.ArraySegment[byte]]::new($recvBuf)
+        $res1 = $ws.ReceiveAsync($seg, $cts.Token).GetAwaiter().GetResult()
+        $msg1 = [System.Text.Encoding]::UTF8.GetString($recvBuf, 0, $res1.Count)
+        if ($msg1 -notlike '*"connected"*') {
+            return $false
+        }
+        $pingBytes = [System.Text.Encoding]::UTF8.GetBytes("ping")
+        $pingSeg = [System.ArraySegment[byte]]::new($pingBytes)
+        $null = $ws.SendAsync($pingSeg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
+        $res2 = $ws.ReceiveAsync($seg, $cts.Token).GetAwaiter().GetResult()
+        $msg2 = [System.Text.Encoding]::UTF8.GetString($recvBuf, 0, $res2.Count)
+        return [bool]($msg2 -like '*"pong"*')
+    } catch {
+        return $false
+    } finally {
+        if ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+            try { $null = $ws.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "ok", [System.Threading.CancellationToken]::None).GetAwaiter().GetResult() } catch {}
+        }
+        $ws.Dispose()
+        $cts.Dispose()
+    }
+}
+
 function Get-IsolatedSoakProcesses {
     param([string]$ProcessName, [datetime]$LaunchedAfterLocal)
     $matches = @(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Where-Object {
@@ -126,7 +157,7 @@ try {
         }
     }
 
-    "timestamp_utc,elapsed_seconds,health_ok,integrity_ok,latency_ms,electron_rss_mb,backend_rss_mb,backend_handles,backend_threads,error" | Set-Content -Path $CsvPath -Encoding UTF8
+    "timestamp_utc,elapsed_seconds,health_ok,integrity_ok,ws_ok,latency_ms,electron_rss_mb,electron_cpu_s,electron_procs,backend_rss_mb,backend_cpu_s,backend_procs,backend_handles,backend_threads,db_size_bytes,error" | Set-Content -Path $CsvPath -Encoding UTF8
 
     $SampleIndex = 0
     $ConvCreated = $null
@@ -136,11 +167,17 @@ try {
         $ElapsedSeconds = [math]::Round(($NowUtc - $StartTime).TotalSeconds, 1)
         $HealthOk = $false
         $IntegrityOk = $false
+        $WsOk = $false
         $LatencyMs = -1.0
         $ElectronRssMb = 0.0
+        $ElectronCpuSec = 0.0
+        $ElectronProcCount = 0
         $BackendRssMb = 0.0
+        $BackendCpuSec = 0.0
+        $BackendProcCount = 0
         $BackendHandles = 0
         $BackendThreads = 0
+        $DbSizeBytes = 0
         $SampleError = ""
 
         try {
@@ -151,12 +188,18 @@ try {
                     $SampleError = "Electron exited unexpectedly"
                 } else {
                     $electronFamily = @(Get-IsolatedSoakProcesses -ProcessName "Personal Automation Bot" -LaunchedAfterLocal $LaunchWindowStartLocal)
+                    $ElectronProcCount = $electronFamily.Count
                     foreach ($ep in $electronFamily) {
                         $ElectronRssMb = [math]::Round($ElectronRssMb + ($ep.WorkingSet64 / 1MB), 2)
+                        if ($ep.CPU -ne $null) {
+                            $ElectronCpuSec = [math]::Round($ElectronCpuSec + [double]$ep.CPU, 2)
+                        }
                     }
                 }
             }
 
+            $backendFamily = @(Get-IsolatedSoakProcesses -ProcessName "pab-backend" -LaunchedAfterLocal $LaunchWindowStartLocal)
+            $BackendProcCount = $backendFamily.Count
             if ($BackendProc) {
                 $bInfo = Get-Process -Id $BackendProc.Id -ErrorAction SilentlyContinue
                 if (-not $bInfo -or $bInfo.HasExited) {
@@ -164,19 +207,26 @@ try {
                     $SampleError = "Backend exited unexpectedly"
                 } else {
                     $BackendRssMb = [math]::Round($bInfo.WorkingSet64 / 1MB, 2)
+                    $BackendCpuSec = if ($bInfo.CPU -ne $null) { [math]::Round([double]$bInfo.CPU, 2) } else { 0.0 }
                     $BackendHandles = [int]$bInfo.HandleCount
                     $BackendThreads = [int]$bInfo.Threads.Count
                 }
+            }
+            if ($BackendProcCount -gt 1) {
+                $CrashOrRestartEvents += "Unexpected duplicate pab-backend processes ($BackendProcCount) at ${ElapsedSeconds}s."
+                $Failures += "Sample $SampleIndex (${ElapsedSeconds}s): Duplicate pab-backend count=$BackendProcCount"
             }
 
             $Sw = [System.Diagnostics.Stopwatch]::StartNew()
             $HealthRes = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/v1/health" -TimeoutSec 5
             $DiagRes = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/v1/system/diagnostics" -TimeoutSec 5
+            $WsOk = Test-WebSocketConnectivity -Port $Port
             $Sw.Stop()
 
             $LatencyMs = [math]::Round($Sw.Elapsed.TotalMilliseconds, 1)
             $HealthOk = ($HealthRes.status -eq "ok")
             $IntegrityOk = [bool]$DiagRes.database.integrity_ok
+            $DbSizeBytes = if ($DiagRes.database.size_bytes) { [long]$DiagRes.database.size_bytes } else { 0 }
 
             # Periodic real SQLite write/read workload every 5 samples + first sample
             if ($SampleIndex -eq 0 -or ($SampleIndex % 5 -eq 0)) {
@@ -188,8 +238,8 @@ try {
                 $null = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/v1/schedules?limit=5" -TimeoutSec 5
             }
 
-            if (-not $HealthOk -or -not $IntegrityOk) {
-                $SampleError = "Health=$HealthOk Integrity=$IntegrityOk"
+            if (-not $HealthOk -or -not $IntegrityOk -or -not $WsOk) {
+                $SampleError = "Health=$HealthOk Integrity=$IntegrityOk WS=$WsOk"
                 $Failures += "Sample $SampleIndex (${ElapsedSeconds}s): $SampleError"
             }
         } catch {
@@ -198,22 +248,28 @@ try {
         }
 
         $RowObj = [PSCustomObject]@{
-            timestamp_utc    = $NowUtc.ToString("o")
-            elapsed_seconds  = $ElapsedSeconds
-            health_ok        = $HealthOk
-            integrity_ok     = $IntegrityOk
-            latency_ms       = $LatencyMs
-            electron_rss_mb  = $ElectronRssMb
-            backend_rss_mb   = $BackendRssMb
-            backend_handles  = $BackendHandles
-            backend_threads  = $BackendThreads
-            error            = $SampleError
+            timestamp_utc          = $NowUtc.ToString("o")
+            elapsed_seconds        = $ElapsedSeconds
+            health_ok              = $HealthOk
+            integrity_ok           = $IntegrityOk
+            ws_ok                  = $WsOk
+            latency_ms             = $LatencyMs
+            electron_rss_mb        = $ElectronRssMb
+            electron_cpu_seconds   = $ElectronCpuSec
+            electron_process_count = $ElectronProcCount
+            backend_rss_mb         = $BackendRssMb
+            backend_cpu_seconds    = $BackendCpuSec
+            backend_process_count  = $BackendProcCount
+            backend_handles        = $BackendHandles
+            backend_threads        = $BackendThreads
+            db_size_bytes          = $DbSizeBytes
+            error                  = $SampleError
         }
         $Samples += $RowObj
-        "$($RowObj.timestamp_utc),$ElapsedSeconds,$HealthOk,$IntegrityOk,$LatencyMs,$ElectronRssMb,$BackendRssMb,$BackendHandles,$BackendThreads,`"$SampleError`"" | Add-Content -Path $CsvPath -Encoding UTF8
+        "$($RowObj.timestamp_utc),$ElapsedSeconds,$HealthOk,$IntegrityOk,$WsOk,$LatencyMs,$ElectronRssMb,$ElectronCpuSec,$ElectronProcCount,$BackendRssMb,$BackendCpuSec,$BackendProcCount,$BackendHandles,$BackendThreads,$DbSizeBytes,`"$SampleError`"" | Add-Content -Path $CsvPath -Encoding UTF8
 
         $SampleIndex += 1
-        Write-Host ("[{0}] elapsed={1}s health={2} integrity={3} latency={4}ms electronRss={5}MB backendRss={6}MB" -f $RowObj.timestamp_utc, $ElapsedSeconds, $HealthOk, $IntegrityOk, $LatencyMs, $ElectronRssMb, $BackendRssMb)
+        Write-Host ("[{0}] elapsed={1}s health={2} integrity={3} ws={4} latency={5}ms electronRss={6}MB backendRss={7}MB dbBytes={8}" -f $RowObj.timestamp_utc, $ElapsedSeconds, $HealthOk, $IntegrityOk, $WsOk, $LatencyMs, $ElectronRssMb, $BackendRssMb, $DbSizeBytes)
 
         if ([DateTime]::UtcNow -ge $TargetEndTime) {
             break

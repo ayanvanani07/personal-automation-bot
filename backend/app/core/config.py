@@ -126,10 +126,20 @@ class Settings(BaseSettings):
             if not stripped:
                 return []
             if not stripped.startswith("["):
-                return [item.strip().lower() for item in stripped.split(",") if item.strip()]
-        if isinstance(value, list):
-            return [str(item).strip().lower() for item in value if str(item).strip()]
-        return [str(item).strip().lower() for item in list(value) if str(item).strip()]  # type: ignore[arg-type]
+                raw_items = [item.strip() for item in stripped.split(",") if item.strip()]
+            else:
+                raw_items = [stripped]
+        elif isinstance(value, list):
+            raw_items = [str(item).strip() for item in value if str(item).strip()]
+        else:
+            raw_items = [str(item).strip() for item in list(value) if str(item).strip()]  # type: ignore[arg-type]
+
+        normalized: list[str] = []
+        for item in raw_items:
+            cleaned = item.strip().lower().strip("[]").rstrip(".")
+            if cleaned and cleaned not in normalized:
+                normalized.append(cleaned)
+        return normalized
 
     @field_validator("app_env")
     @classmethod

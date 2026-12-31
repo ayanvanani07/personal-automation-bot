@@ -16,7 +16,7 @@
 ## Installing via Setup Wizard
 
 1. Download `Personal-Automation-Bot-Setup.exe` (`0.14.0-rc.1`).
-2. Verify the installer hash (optional): `Get-FileHash Personal-Automation-Bot-Setup.exe -Algorithm SHA256`.
+2. Verify the installer hash (`BE130A2A77293790C7BBC2986BDD832351FE89CF89F16FB0693B081CBDBFA4D8` for the Phase 15.1 RC binary): `Get-FileHash Personal-Automation-Bot-Setup.exe -Algorithm SHA256`.
 3. Double-click `Personal-Automation-Bot-Setup.exe` to launch the NSIS installer (if unsigned, click *More info -> Run anyway* on the SmartScreen prompt).
 4. Choose the installation directory (defaults to a per-user Windows location such as `%LOCALAPPDATA%\Programs\Personal Automation Bot` so administrator elevation is not required).
 5. Complete installation. Desktop and Start Menu shortcuts (`Personal Automation Bot`) are created automatically.

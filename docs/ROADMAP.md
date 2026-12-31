@@ -140,12 +140,20 @@
 
 ---
 
-## Phase 15 — Independent Security Audit, Hardening & Release Verification *(Current — 0.14.0-rc.1)*
+## Phase 15 — Independent Security Audit, Hardening & Release Verification *(Complete — 0.14.0-rc.1)*
 
 - Published formal Windows 11 desktop security threat model and audit reports ([THREAT_MODEL.md](THREAT_MODEL.md), [PHASE15_SECURITY_AUDIT_REPORT.md](PHASE15_SECURITY_AUDIT_REPORT.md), [SECURITY_TESTING_GUIDE.md](SECURITY_TESTING_GUIDE.md))
 - Implemented targeted hardening fixes without rewriting existing subsystems: `LocalHostAndBodyLimitMiddleware` (`16 MiB` request body cap + loopback `Host` header validation), `/ws` CSWSH origin allowlist + `65,536`-char frame cap + `WebSocketManager` max connection bound (`32`), atomic crash-safe DPAPI vault `os.replace()` + `RLock`, formatted log argument + Bearer/API token prefix redaction, and exact packaged `file:///.../dist/index.html` + `URL.origin` validation in Electron
 - Verified 0 production frontend vulnerabilities (`npm audit --omit=dev`), zero leaked `.env`/`.db`/`.vault` files in packaged artifacts, rebuilt `Personal-Automation-Bot-Setup.exe` (`143,890,597` bytes, SHA-256 `86E0E1D0B0D5DCA07BD6C74DBEAA0362301ABCEAB02A825F41FD26D4CEFCFEB7`), added 12 Phase 15 security regression tests (`test_phase15_security_audit.py`), and verified live packaged Electron E2E + short soak telemetry (`scripts/run-two-hour-soak.ps1`)
 - Documented remaining environment-blocked GA release gates honestly: Clean Windows 11 VM validation ([CLEAN_WINDOWS11_VM_VERIFICATION.md](CLEAN_WINDOWS11_VM_VERIFICATION.md)), Live OAuth/Ollama tests ([LIVE_INTEGRATION_VERIFICATION.md](LIVE_INTEGRATION_VERIFICATION.md)), Full 2-Hour unattended soak ([TWO_HOUR_STABILITY_TEST_REPORT.md](TWO_HOUR_STABILITY_TEST_REPORT.md)), and Authenticode code signing ([AUTHENTICODE_SIGNING_READINESS.md](AUTHENTICODE_SIGNING_READINESS.md))
+
+---
+
+## Phase 15.1 — Security Remediation & Release Verification Closure *(Current — 0.14.0-rc.1)*
+
+- Eliminated all critical (`1 -> 0`) and high (`13 -> 0`) desktop build advisories by upgrading `electron` (`34.5.8 -> 45.8.3`), `electron-builder` (`25.1.8 -> 26.18.1`), `esbuild` (`0.24.2 -> 0.25.12`), pinning `tar@^8.2.3` via npm `overrides`, updating CI Node.js to `22` (`.github/workflows/windows-release.yml`), adding `font-src 'self' data:` to CSP (`desktop/index.html`), and setting `signExecutable: false` (`desktop/electron-builder.yml`), documented in [DEPENDENCY_SECURITY_REMEDIATION.md](DEPENDENCY_SECURITY_REMEDIATION.md)
+- Hardened the browser DNS-rebinding & `browser_allowed_local_hosts` security boundary (`browser_security.py`, `browser_context.py`, `browser_firewall.py`, `navigation.py`, `browser_factory.py`, `core/config.py`) with strict loopback-only resolution checks across all returned IPs, navigation-scoped host-to-IP pinning, cross-boundary `public -> private/local` and `local -> public -> local` redirect isolation, `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, and 6 new tests in `test_phase15_1_browser_ssrf.py`, documented in [BROWSER_SSRF_REMEDIATION.md](BROWSER_SSRF_REMEDIATION.md)
+- Enhanced `scripts/run-two-hour-soak.ps1` with CPU, WebSocket (`ws_ok`), process count, and SQLite size monitoring and verified a clean `123.5s` Electron `45.8.3` soak check; hoisted host-process parent lookups in `process_inspector.py`, `application_catalog.py`, and `window_inspector.py` (with regression test coverage in `tests/unit/test_windows_automation.py`); rebuilt `Personal-Automation-Bot-Setup.exe` (`184,082,727` bytes, SHA-256 `BE130A2A77293790C7BBC2986BDD832351FE89CF89F16FB0693B081CBDBFA4D8`, `LeakedCount=0`); and tracked remaining external release gates in [PHASE15_1_SECURITY_REMEDIATION_REPORT.md](PHASE15_1_SECURITY_REMEDIATION_REPORT.md)
 
 ---
 

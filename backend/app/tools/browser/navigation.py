@@ -49,8 +49,12 @@ class BrowserNavigationService:
         wait_until: str = "load",
     ) -> dict[str, object]:
         managed = session.get_page(page_id)
-        safe_url = self._security.validate_navigation_url(url, is_redirect=False)
-        session.isolated_context.clear_last_route_error()
+        session.isolated_context.begin_navigation(url)
+        safe_url = self._security.validate_navigation_url(
+            url,
+            is_redirect=False,
+            pinned_host_ips=session.isolated_context.pinned_host_ips,
+        )
         managed.is_loading = True
         self._events.emit(
             EventType.BROWSER_NAVIGATION_STARTED,

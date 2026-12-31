@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 15 Security Audit & Hardening Complete (`0.14.0-rc.1`)**
-> Phase 15 completes the independent security audit & targeted hardening of Personal Automation Bot (`THREAT_MODEL.md`, HTTP Host/body-size limits, anti-CSWSH WebSocket origin/frame/connection guards, atomic crash-safe DPAPI writes, `%`-formatted log argument scrubbing, exact Electron URL/file origin validation, `test_phase15_security_audit.py`), alongside automated `scripts/run-two-hour-soak.ps1` soak instrumentation and honest external release-gate documentation while preserving all Phase 1–14 capabilities.
+> **Current Status — Phase 15.1 Security Remediation & Release Verification Closure Complete (`0.14.0-rc.1`)**
+> Phase 15.1 eliminates all critical/high desktop build advisories (`electron@45.8.3`, `electron-builder@26.18.1`, `esbuild@0.25.12`, `tar@8.2.3` override -> `0` prod / `0` crit / `0` high vulnerabilities), closes the browser DNS-rebinding & `public->local` redirect boundary around `browser_allowed_local_hosts` (`test_phase15_1_browser_ssrf.py`), upgrades `scripts/run-two-hour-soak.ps1` with CPU/WS/DB telemetry, rebuilds `Personal-Automation-Bot-Setup.exe`, and maintains strict verified status reporting across external release gates on top of all Phase 1–15 capabilities.
 
 ---
 
@@ -100,6 +100,9 @@ To stop background dev processes cleanly:
 - [Security Baseline](docs/SECURITY.md)
 - [Threat Model](docs/THREAT_MODEL.md)
 - [Phase 15 Security Audit Report](docs/PHASE15_SECURITY_AUDIT_REPORT.md)
+- [Phase 15.1 Security Remediation Report](docs/PHASE15_1_SECURITY_REMEDIATION_REPORT.md)
+- [Dependency Security Remediation](docs/DEPENDENCY_SECURITY_REMEDIATION.md)
+- [Browser SSRF Remediation](docs/BROWSER_SSRF_REMEDIATION.md)
 - [Security Testing Guide](docs/SECURITY_TESTING_GUIDE.md)
 - [Two-Hour Stability Test Report](docs/TWO_HOUR_STABILITY_TEST_REPORT.md)
 - [Clean Windows 11 VM Verification](docs/CLEAN_WINDOWS11_VM_VERIFICATION.md)

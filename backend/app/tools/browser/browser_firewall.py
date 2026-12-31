@@ -35,6 +35,8 @@ class ConnectionFirewallProxy:
         self._last_error: BrowserAutomationError | None = None
         self._relay_tasks: set[asyncio.Task[None]] = set()
         self._saw_redirect: bool = False
+        self._allow_local_override: bool = True
+        self._pinned_host_ips: dict[str, frozenset[str]] = {}
 
     @property
     def port(self) -> int:
@@ -50,12 +52,21 @@ class ConnectionFirewallProxy:
     def last_error(self) -> BrowserAutomationError | None:
         return self._last_error
 
+    @property
+    def pinned_host_ips(self) -> dict[str, frozenset[str]]:
+        return self._pinned_host_ips
+
+    def set_allow_local_override(self, allowed: bool) -> None:
+        self._allow_local_override = bool(allowed)
+
     def mark_redirect_seen(self) -> None:
         self._saw_redirect = True
 
-    def clear_last_error(self) -> None:
+    def clear_last_error(self, *, allow_local_override: bool = True) -> None:
         self._last_error = None
         self._saw_redirect = False
+        self._allow_local_override = bool(allow_local_override)
+        self._pinned_host_ips.clear()
 
     async def start(self) -> None:
         if self._server is not None:
@@ -110,6 +121,8 @@ class ConnectionFirewallProxy:
                     host,
                     port,
                     is_redirect=self._saw_redirect,
+                    allow_local_override=self._allow_local_override,
+                    pinned_host_ips=self._pinned_host_ips,
                 )
             except BrowserAutomationError as exc:
                 self._last_error = exc
@@ -117,6 +130,10 @@ class ConnectionFirewallProxy:
                 await writer.drain()
                 writer.close()
                 return
+
+            if self._allow_local_override and not self._security.is_local_host_allowed(host):
+                # Connecting externally disables local-host opt-in to block public->private bounce-back
+                self._allow_local_override = False
 
             # Dial exact resolved IP literal directly so OS/Chromium cannot re-resolve stale DNS.
             remote_reader, remote_writer = await asyncio.open_connection(validated_ip, port)

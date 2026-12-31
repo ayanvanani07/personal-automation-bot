@@ -26,7 +26,10 @@ from app.tools.windows.exceptions import WindowsAutomationError
 from app.tools.windows.explorer_manager import ExplorerManagerService
 from app.tools.windows.keyboard_controller import KeyboardControllerService
 from app.tools.windows.mouse_controller import MouseControllerService
-from app.tools.windows.process_inspector import verify_process_identity_for_termination
+from app.tools.windows.process_inspector import (
+    find_matching_processes,
+    verify_process_identity_for_termination,
+)
 from app.tools.windows.schemas import (
     ApplicationCatalogEntry,
     CustomApplicationCreate,
@@ -540,3 +543,37 @@ def test_expanded_system_tools_process_guards_and_no_shell_security(tmp_path: Pa
                         raise AssertionError(f"shell=True call detected in {py_file}")
         assert "SetWindowsHookEx" not in content
         assert "GetAsyncKeyState" not in content
+
+
+@pytest.mark.unit
+def test_find_matching_processes_hoists_protected_host_lookup() -> None:
+    """Verify host parent-tree lookup runs at most once per scan regardless of process count."""
+
+    class _FakeProc:
+        def __init__(self, pid: int, name: str, mem: float) -> None:
+            self.info = {
+                "pid": pid,
+                "name": name,
+                "status": "running",
+                "memory_percent": mem,
+                "exe": f"C:\\Tools\\{name}",
+            }
+
+    fake_procs = [_FakeProc(1000 + idx, f"worker{idx}.exe", float(idx)) for idx in range(5)]
+
+    with (
+        patch("app.tools.windows.process_inspector.psutil.process_iter", return_value=fake_procs),
+        patch(
+            "app.tools.windows.process_inspector.get_protected_host_pids",
+            return_value={0, 4, 99999},
+        ) as host_lookup,
+    ):
+        detailed = find_matching_processes(limit=10)
+        assert len(detailed) == 5
+        assert host_lookup.call_count == 1
+
+        host_lookup.reset_mock()
+        fast = find_matching_processes(executable_names=("worker1.exe",), include_details=False)
+        assert len(fast) == 1
+        assert fast[0]["name"] == "worker1.exe"
+        assert host_lookup.call_count == 0
