@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | **Host Code-Signing Certificate** | **BLOCKED** | Zero certificates found in `Cert:\CurrentUser\My` and `Cert:\LocalMachine\My` |
 | **Windows SDK `signtool.exe`** | **BLOCKED** | Not installed in `C:\Program Files (x86)\Windows Kits\10\bin\` on host |
-| **Installer Signature Status** | **NOT SIGNED (`NotSigned`)** | `Get-AuthenticodeSignature` reports `NotSigned` (`184,115,636` bytes, SHA-256 `51B1DDEF9DF68AC51D01790673827A8A4717679159924F41B80F73F0C993602A`) |
+| **Installer Signature Status** | **NOT SIGNED (`NotSigned`)** | `Get-AuthenticodeSignature` reports `NotSigned` (`184,117,583` bytes, SHA-256 `E136AAF28117ECC62A75662CA0BCD6D890861D797A2B80C34839A4FFECD74466`) |
 | **Packaging Hook Readiness** | **PARTIAL (Documented & Isolated)** | `desktop/electron-builder.yml` sets `signExecutable: false` (`electron-builder` v26) to keep PE icon & `VersionInfo` metadata applied cleanly while skipping signing; CI workflow `.github/workflows/windows-release.yml` ready for optional CSC secret wiring |
 
 ---

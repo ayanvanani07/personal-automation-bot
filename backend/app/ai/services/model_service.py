@@ -13,7 +13,10 @@ from app.ai.schemas import (
     HardwareProfileResponse,
     ModelRecommendationResponse,
 )
-from app.ai.services.provider_status_service import record_provider_probe_state
+from app.ai.services.provider_status_service import (
+    auto_select_available_model_if_needed,
+    record_provider_probe_state,
+)
 from app.core.constants import AIErrorCode, LogLevel, ProviderConnectionStatus
 from app.events.event_manager import EventManager
 from app.events.event_types import EventType
@@ -89,6 +92,7 @@ async def discover_models(
         message=f"Discovered {len(discovered)} available model(s).",
         now=now,
     )
+    auto_select_available_model_if_needed(db, manager, row, [m.id for m in discovered])
     db.commit()
 
     if event_manager is not None:

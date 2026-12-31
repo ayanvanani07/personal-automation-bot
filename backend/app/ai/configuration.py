@@ -32,7 +32,7 @@ PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
 PROVIDER_DEFAULT_MODELS: dict[str, str | None] = {
     OLLAMA_PROVIDER_ID: None,
     GEMINI_PROVIDER_ID: "gemini-2.5-flash-lite",
-    GROQ_PROVIDER_ID: "llama-3.1-8b-instant",
+    GROQ_PROVIDER_ID: "openai/gpt-oss-20b",
     OPENROUTER_PROVIDER_ID: "openrouter/free",
 }
 

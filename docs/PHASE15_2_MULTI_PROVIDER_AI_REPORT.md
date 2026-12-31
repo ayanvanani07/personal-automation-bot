@@ -34,10 +34,10 @@ Real non-mocked connection probes run directly on the host (`2026-12-31`, after 
 
 ## 3. Release Notes (`0.14.0-rc.1` + Phase 15.2)
 
-- Added shared OpenAI-compatible client & provider base ([openai_compat.py](file:///d:/personal-automation-bot/backend/app/ai/providers/openai_compat.py)), Groq adapter (`backend/app/ai/providers/groq/`), and OpenRouter adapter (`backend/app/ai/providers/openrouter/`).
+- Added shared OpenAI-compatible client & provider base ([openai_compat.py](file:///d:/personal-automation-bot/backend/app/ai/providers/openai_compat.py)), Groq adapter (`backend/app/ai/providers/groq/`), and OpenRouter adapter (`backend/app/ai/providers/openrouter/`), with live `/models` auto-selection defaulting Groq to `openai/gpt-oss-20b` cleanly when unselected or when deprecated upstream models are encountered.
 - Extended `AIProviderStatusResponse` with `last_connected_at`, `last_error`, and per-provider `timeout_seconds`.
 - Added `POST /api/v1/ai/providers/{provider_id}/disconnect` to disconnect providers cleanly and purge cloud keys from Windows DPAPI.
 - Added opt-in explicit cloud fallback settings (`cloud_fallback_enabled=false` default, `cloud_fallback_provider_id`) requiring explicit user confirmation; local Ollama never silently switches to cloud.
 - Added `gsk_` and `sk-or-` redaction rules in `logging.py` and `diagnostics_service.py`.
 - Updated `Settings -> AI Configuration` (`AIProviderSettings.tsx`) to render all 4 providers uniformly in the dark monochrome theme (`#111111`–`#292929`, `Poppins`/`Inter`/`JetBrains Mono`) and added a manual provider selector in `Assistant.tsx`.
-- Rebuilt frozen backend (`pab-backend.exe`) and Windows installer (`desktop/release/Personal-Automation-Bot-Setup.exe`: `184,115,636` bytes, SHA-256 `51B1DDEF9DF68AC51D01790673827A8A4717679159924F41B80F73F0C993602A`, `NotSigned`, `LeakedCount=0`).
+- Rebuilt frozen backend (`pab-backend.exe`) and Windows installer (`desktop/release/Personal-Automation-Bot-Setup.exe`: `184,117,583` bytes, SHA-256 `E136AAF28117ECC62A75662CA0BCD6D890861D797A2B80C34839A4FFECD74466`, `NotSigned`, `LeakedCount=0`).

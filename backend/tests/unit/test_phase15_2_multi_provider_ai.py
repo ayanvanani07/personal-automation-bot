@@ -171,6 +171,36 @@ async def test_groq_provider_discovery_generation_streaming_and_errors() -> None
     assert failed_conn.status == ProviderConnectionStatus.ERROR
     assert groq_secret not in failed_conn.message
 
+    # Dynamic live /models resolution when selected_model is None picks active model (not retired hardcode)
+    mode["error"] = None
+
+    def auto_handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/models"):
+            return httpx2.Response(
+                200,
+                json={"data": [{"id": "openai/gpt-oss-20b", "owned_by": "OpenAI", "context_window": 131072, "active": True}]},
+            )
+        if request.url.path.endswith("/chat/completions"):
+            body = json.loads(request.content.decode("utf-8"))
+            assert body["model"] == "openai/gpt-oss-20b"
+            return httpx2.Response(
+                200,
+                json={
+                    "model": "openai/gpt-oss-20b",
+                    "choices": [{"message": {"content": "Auto-selected model works"}, "finish_reason": "stop"}],
+                },
+            )
+        return httpx2.Response(404)
+
+    auto_provider = GroqProvider(
+        api_key=groq_secret,
+        selected_model=None,
+        transport=_mock_transport(auto_handler),
+    )
+    auto_res = await auto_provider.generate(AIGenerationRequest(prompt="Dynamic test"))
+    assert auto_res.model == "openai/gpt-oss-20b"
+    assert auto_res.content == "Auto-selected model works"
+
 
 @pytest.mark.unit
 @pytest.mark.anyio

@@ -5,7 +5,10 @@ from sqlalchemy.orm import Session
 from app.ai.models import AIConnectionTestResult
 from app.ai.provider_manager import AIProviderManager
 from app.ai.schemas import AIConnectionTestResponse
-from app.ai.services.provider_status_service import record_provider_probe_state
+from app.ai.services.provider_status_service import (
+    auto_select_available_model_if_needed,
+    record_provider_probe_state,
+)
 from app.core.constants import LogLevel, ProviderConnectionStatus
 from app.events.event_manager import EventManager
 from app.events.event_types import EventType
@@ -33,6 +36,10 @@ async def test_provider_connection(
         message=result.message,
         now=result.tested_at,
     )
+    if result.success:
+        raw_models = result.details.get("eligible_models") or result.details.get("installed_models") or []
+        eligible_ids = [str(m) for m in raw_models if isinstance(m, str) and m.strip()]
+        auto_select_available_model_if_needed(db, manager, row, eligible_ids)
     db.commit()
     db.refresh(row)
 

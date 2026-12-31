@@ -39,7 +39,7 @@ def test_multi_provider_lifecycle_timeouts_switching_and_disconnect(api_client: 
                 200,
                 json={
                     "data": [
-                        {"id": "llama-3.1-8b-instant", "owned_by": "Meta", "context_window": 131072, "active": True},
+                        {"id": "openai/gpt-oss-20b", "owned_by": "OpenAI", "context_window": 131072, "active": True},
                         {"id": "whisper-large-v3", "owned_by": "OpenAI", "active": True},
                     ]
                 },
@@ -92,10 +92,10 @@ def test_multi_provider_lifecycle_timeouts_switching_and_disconnect(api_client: 
     factory.set_transport_override("groq", httpx2.MockTransport(groq_handler))
     factory.set_transport_override("openrouter", httpx2.MockTransport(openrouter_handler))
 
-    # 2. Configure Groq key + custom per-provider timeout, test connection, discover & select model
+    # Configure Groq key + custom timeout + stale model ID -> test-connection heals to live active model
     patch_groq = api_client.patch(
         "/api/v1/ai/providers/groq",
-        json={"api_key": groq_secret, "timeout_seconds": 42.0},
+        json={"api_key": groq_secret, "timeout_seconds": 42.0, "selected_model": "llama-3.1-8b-instant"},
     )
     assert patch_groq.status_code == 200
     assert patch_groq.json()["has_api_key"] is True
@@ -110,11 +110,12 @@ def test_multi_provider_lifecycle_timeouts_switching_and_disconnect(api_client: 
     groq_status = api_client.get("/api/v1/ai/providers/groq").json()
     assert groq_status["last_connected_at"] is not None
     assert groq_status["last_error"] is None
+    assert groq_status["selected_model"] == "openai/gpt-oss-20b"
 
     # Switch to Groq & run unary + streaming generation
     switch_groq = api_client.put(
         "/api/v1/ai/configuration",
-        json={"selected_provider_id": "groq", "selected_model_id": "llama-3.1-8b-instant"},
+        json={"selected_provider_id": "groq", "selected_model_id": "openai/gpt-oss-20b"},
     )
     assert switch_groq.status_code == 200
     assert switch_groq.json()["selected_provider_id"] == "groq"

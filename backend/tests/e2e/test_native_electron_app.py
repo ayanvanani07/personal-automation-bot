@@ -199,7 +199,7 @@ def test_native_packaged_electron_end_to_end_with_port_conflict_and_restart(
             assert len(backend_pids_seen) >= 1
 
             # Verify React dashboard connected cleanly over negotiated dynamic port
-            page.locator("header").get_by_text("Connected").wait_for(timeout=15000)
+            page.locator("header").get_by_text("Backend Connected", exact=True).wait_for(timeout=15000)
 
             # Create a conversation through the real UI Assistant flow so DB persistence is tested
             page.get_by_role("button", name="Assistant", exact=True).click()
@@ -236,7 +236,7 @@ def test_native_packaged_electron_end_to_end_with_port_conflict_and_restart(
 
             page.get_by_role("button", name="Restart Backend").wait_for(timeout=18000)
             page.get_by_role("button", name="Restart Backend").click()
-            page.locator("header").get_by_text("Connected").wait_for(timeout=30000)
+            page.locator("header").get_by_text("Backend Connected", exact=True).wait_for(timeout=30000)
 
             recovered_procs = _find_pab_backend_children(proc.pid)
             backend_pids_seen = [bp.pid for bp in recovered_procs]
@@ -299,7 +299,7 @@ def test_native_packaged_electron_end_to_end_with_port_conflict_and_restart(
                     time.sleep(0.2)
             assert page2 is not None
             page2.wait_for_load_state("domcontentloaded", timeout=15000)
-            page2.locator("header").get_by_text("Connected").wait_for(timeout=25000)
+            page2.locator("header").get_by_text("Backend Connected", exact=True).wait_for(timeout=25000)
             page2.get_by_role("button", name="Settings", exact=True).click()
             page2.get_by_role("tab", name="Application").click()
             page2.get_by_text(backup_files[0].name).wait_for(timeout=10000)

@@ -689,15 +689,28 @@ class OpenAICompatProviderBase(AIProvider):
     def metadata(self) -> AIProviderMetadata:
         return self._metadata
 
-    def _resolve_model(self, request: AIGenerationRequest) -> str:
-        chosen = (request.model or self._selected_model or self._default_model).strip()
-        if not chosen:
-            raise AIProviderError(
-                AIErrorCode.MODEL_NOT_AVAILABLE,
-                f"No model is selected for provider '{self.provider_id}'.",
-                provider_id=self.provider_id,
-            )
-        return chosen
+    async def _resolve_model(self, request: AIGenerationRequest) -> str:
+        explicit = (request.model or self._selected_model or "").strip()
+        if explicit:
+            return explicit
+        try:
+            models = await self.list_models()
+        except AIProviderError as exc:
+            if exc.ai_error_code == AIErrorCode.MODEL_NOT_FOUND and self._default_model:
+                return self._default_model
+            raise
+        if models:
+            model_ids = [m.id for m in models]
+            if self._default_model and self._default_model in model_ids:
+                return self._default_model
+            return model_ids[0]
+        if self._default_model:
+            return self._default_model
+        raise AIProviderError(
+            AIErrorCode.MODEL_NOT_AVAILABLE,
+            f"No eligible model is available for provider '{self.provider_id}'.",
+            provider_id=self.provider_id,
+        )
 
     async def test_connection(self) -> AIConnectionTestResult:
         self.ensure_free_tier_eligible()
@@ -714,11 +727,11 @@ class OpenAICompatProviderBase(AIProvider):
 
     async def generate(self, request: AIGenerationRequest) -> AIGenerationResult:
         self.ensure_free_tier_eligible()
-        model_id = self._resolve_model(request)
+        model_id = await self._resolve_model(request)
         return await self._client.generate(request, model_id=model_id)
 
     async def generate_stream(self, request: AIGenerationRequest) -> AsyncIterator[AIStreamChunk]:
         self.ensure_free_tier_eligible()
-        model_id = self._resolve_model(request)
+        model_id = await self._resolve_model(request)
         async for chunk in self._client.generate_stream(request, model_id=model_id):
             yield chunk

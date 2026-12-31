@@ -18,6 +18,7 @@ from app.ai.configuration import (
     INTERNAL_PROVIDER_CONFIG_KEYS,
     OLLAMA_PROVIDER_ID,
     OPENROUTER_PROVIDER_ID,
+    PROVIDER_DEFAULT_MODELS,
     PROVIDER_SPEC_BY_ID,
     assert_safe_provider_configuration,
     is_gemini_model_free_tier_verified,
@@ -98,6 +99,36 @@ def record_provider_probe_state(
     if not clear_history:
         row.last_tested_at = ts
     row.updated_at = ts
+
+
+def auto_select_available_model_if_needed(
+    db: Session,
+    manager: AIProviderManager,
+    row: AIProviderConfig,
+    eligible_model_ids: list[str],
+) -> None:
+    """Persist an active live model automatically when unset or deprecated upstream."""
+    if not eligible_model_ids:
+        return
+    needs_selection = not row.selected_model or (
+        row.provider_type == ProviderType.CLOUD.value and row.selected_model not in eligible_model_ids
+    )
+    if not needs_selection:
+        return
+
+    preferred = PROVIDER_DEFAULT_MODELS.get(row.provider_id)
+    chosen = preferred if preferred and preferred in eligible_model_ids else eligible_model_ids[0]
+    row.selected_model = chosen
+    if manager.get_selected_provider_id(db) == row.provider_id:
+        settings_service.upsert_setting(
+            db,
+            AI_SETTING_SELECTED_MODEL,
+            SettingPutRequest(
+                value=chosen,
+                value_type=SettingValueType.STRING,
+                description="Selected model ID for active AI provider.",
+            ),
+        )
 
 
 def to_provider_status_response(

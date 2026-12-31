@@ -60,7 +60,7 @@ Official documentation: [https://console.groq.com/docs/overview](https://console
 
 1. Sign in to **Groq Console** ([https://console.groq.com/](https://console.groq.com/)) and generate an API key (`gsk_...`) without enabling paid billing.
 2. In **Settings -> AI Configuration**, expand **Groq -> Configure**, paste your `gsk_...` key, and click **Save Key** (DPAPI-encrypted under `ai.groq.api_key`).
-3. Click **Test Connection** to query `GET https://api.groq.com/openai/v1/models` and load eligible chat models (such as `llama-3.1-8b-instant` or other discovered chat models; audio/TTS endpoints like `whisper-*` are excluded from chat selection).
+3. Click **Test Connection** to query `GET https://api.groq.com/openai/v1/models` and load eligible chat models (such as `openai/gpt-oss-20b` or other currently active models returned by your account; deprecated or audio/TTS endpoints like `whisper-*` are automatically excluded or replaced on connect).
 4. **Rate Limits**: Groq enforces organization-level **RPM**, **RPD**, **TPM** (commonly ~8,000 TPM on standard free endpoints), and **TPD** caps visible under *Settings -> Limits* in Groq Console. Exceeding limits returns `429 RATE_LIMIT_EXCEEDED` or `FREE_QUOTA_EXHAUSTED` cleanly.
 
 ---

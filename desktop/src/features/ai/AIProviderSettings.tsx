@@ -46,7 +46,7 @@ const CLOUD_PROVIDER_META: Record<string, CloudProviderUiMeta> = {
     keyPlaceholder: 'Paste Groq API key (gsk_...)',
     keyHint:
       'Uses OpenAI-compatible GroqCloud chat endpoints without billing activation. Free organization RPM/TPM/TPD limits apply.',
-    defaultModelHint: 'llama-3.1-8b-instant (default if unselected)',
+    defaultModelHint: 'openai/gpt-oss-20b (auto-selects live model on connect)',
     bullets: [
       'Cloud AI via Groq LPU inference',
       'No credit card required for free tier',

@@ -34,7 +34,7 @@ class GroqProvider(OpenAICompatProviderBase):
         super().__init__(
             provider_id=GROQ_PROVIDER_ID,
             client=client,
-            default_model=str(PROVIDER_DEFAULT_MODELS[GROQ_PROVIDER_ID] or "llama-3.1-8b-instant"),
+            default_model=str(PROVIDER_DEFAULT_MODELS[GROQ_PROVIDER_ID] or "openai/gpt-oss-20b"),
             selected_model=selected_model,
             is_enabled=is_enabled,
             is_available=is_available,

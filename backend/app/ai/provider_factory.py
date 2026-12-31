@@ -6,7 +6,6 @@ from app.ai.base import AIProvider
 from app.ai.configuration import (
     OLLAMA_PROVIDER_ID,
     PROVIDER_DEFAULT_BASE_URLS,
-    PROVIDER_DEFAULT_MODELS,
 )
 from app.ai.exceptions import AIProviderError
 from app.ai.models import QUALIFYING_FREE_PRICING_CATEGORIES
@@ -111,8 +110,6 @@ class AIProviderFactory:
             api_key = self.credential_manager.get_secret(entry.metadata.credential_key)
 
         effective_model = selected_model_override or row.selected_model
-        if not effective_model:
-            effective_model = PROVIDER_DEFAULT_MODELS.get(row.provider_id)
 
         provider = entry.builder(
             api_key=api_key,

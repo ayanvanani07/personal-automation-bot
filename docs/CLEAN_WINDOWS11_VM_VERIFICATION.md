@@ -4,7 +4,7 @@
 | --- | --- |
 | **Application Version** | `0.14.0-rc.1` (Phase 15.2 Electron 45.8.3 rebuild) |
 | **Audit / Verification Status** | **BLOCKED (No Clean Windows 11 VM Provisioned in Environment)** |
-| **Target Artifact** | `desktop/release/Personal-Automation-Bot-Setup.exe` (`184,115,636` bytes, SHA-256 `51B1DDEF9DF68AC51D01790673827A8A4717679159924F41B80F73F0C993602A`) |
+| **Target Artifact** | `desktop/release/Personal-Automation-Bot-Setup.exe` (`184,117,583` bytes, SHA-256 `E136AAF28117ECC62A75662CA0BCD6D890861D797A2B80C34839A4FFECD74466`) |
 | **Blocker Reason** | Current workstation (`Windows 11 10.0.26300`) has Python 3.13.13, Node.js v26.3.1, and repository `.venv` preinstalled; no isolated clean Windows 11 VM/Sandbox without runtimes is available. |
 
 ---
