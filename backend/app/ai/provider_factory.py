@@ -4,9 +4,9 @@ import httpx2
 
 from app.ai.base import AIProvider
 from app.ai.configuration import (
-    GEMINI_DEFAULT_BASE_URL,
-    GEMINI_PROVIDER_ID,
     OLLAMA_PROVIDER_ID,
+    PROVIDER_DEFAULT_BASE_URLS,
+    PROVIDER_DEFAULT_MODELS,
 )
 from app.ai.exceptions import AIProviderError
 from app.ai.models import QUALIFYING_FREE_PRICING_CATEGORIES
@@ -96,7 +96,7 @@ class AIProviderFactory:
         default_base_url = (
             self.settings.ai_ollama_base_url
             if row.provider_id == OLLAMA_PROVIDER_ID
-            else GEMINI_DEFAULT_BASE_URL
+            else PROVIDER_DEFAULT_BASE_URLS.get(row.provider_id, "")
         )
         base_url = str(config.get("base_url") or default_base_url)
 
@@ -111,8 +111,8 @@ class AIProviderFactory:
             api_key = self.credential_manager.get_secret(entry.metadata.credential_key)
 
         effective_model = selected_model_override or row.selected_model
-        if row.provider_id == GEMINI_PROVIDER_ID and not effective_model:
-            effective_model = "gemini-2.5-flash-lite"
+        if not effective_model:
+            effective_model = PROVIDER_DEFAULT_MODELS.get(row.provider_id)
 
         provider = entry.builder(
             api_key=api_key,

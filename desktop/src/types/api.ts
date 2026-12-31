@@ -267,6 +267,9 @@ export interface AIProviderStatus {
   free_tier_notes: string | null;
   documentation_url: string | null;
   last_tested_at: string | null;
+  last_connected_at: string | null;
+  last_error: string | null;
+  timeout_seconds: number | null;
   is_free_eligible: boolean;
   created_at: string;
   updated_at: string;
@@ -348,6 +351,8 @@ export interface AIConfiguration {
   temperature: number;
   stream_by_default: boolean;
   allow_cloud_providers: boolean;
+  cloud_fallback_enabled: boolean;
+  cloud_fallback_provider_id: string | null;
   zero_cost_policy_enforced: boolean;
   allow_paid_fallback: boolean;
   active_provider: AIProviderStatus | null;
@@ -360,6 +365,8 @@ export interface AIConfigurationUpdatePayload {
   temperature?: number;
   stream_by_default?: boolean;
   allow_cloud_providers?: boolean;
+  cloud_fallback_enabled?: boolean;
+  cloud_fallback_provider_id?: string | null;
 }
 
 export interface AIGeneratePayload {

@@ -233,6 +233,20 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - Enforced navigation-scoped `pinned_host_ips` (detecting mid-navigation DNS shifts across preflight, Chromium route interception, and SOCKS5 `connect()`), cross-boundary `public -> private/local` redirect blocking even with local overrides enabled, `local -> public -> local` redirect bounce blocking, and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`.
    - Documented with 6 new regression tests (`test_phase15_1_browser_ssrf.py`) in [BROWSER_SSRF_REMEDIATION.md](BROWSER_SSRF_REMEDIATION.md) and [DEPENDENCY_SECURITY_REMEDIATION.md](DEPENDENCY_SECURITY_REMEDIATION.md).
 
+---
+
+## Phase 15.2 Multi-Provider AI Security Controls (`0.14.0-rc.1`)
+
+1. **Multi-Provider Vault Storage & Prefix Redaction (`credential_manager.py`, `logging.py`, `diagnostics_service.py`)**:
+   - Store all optional cloud AI keys (**Google Gemini** `ai.gemini.api_key`, **Groq** `ai.groq.api_key`, **OpenRouter** `ai.openrouter.api_key`) solely inside Windows DPAPI-protected `storage/credentials.vault`; block plaintext secret injection (`AIza*`, `gsk_*`, `sk-or-*`, `sk-*`) into `ai_provider_configs.configuration` JSON.
+   - Redact `AIza*`, `gsk_*`, `sk-or-*`, and `sk-*` key prefixes alongside `Bearer` tokens before structured logs, `AIProviderError` responses, persisted `last_error` status strings, or diagnostic JSON bundles are emitted.
+   - Provide atomic credential purge on `POST /api/v1/ai/providers/{id}/disconnect`.
+2. **Zero-Cost Model Enforcement & Opt-In Cloud Fallback (`configuration.py`, `providers/openrouter/`, `provider_manager.py`)**:
+   - OpenRouter adapters filter `GET /models` and reject generation/selection requests unless the model is `openrouter/free` or ends with `:free` **and** `pricing.prompt` / `completion` / `request` are strictly `0` (`403 PAID_PROVIDER_BLOCKED`).
+   - Local Ollama never falls back silently to any cloud provider (`cloud_fallback_enabled=false` by default; `allow_paid_fallback=false` always); cloud fallback activates only on default local connectivity/timeout failures when explicitly configured and confirmed by the user (`ai.cloud_fallback_enabled=true` and `ai.cloud_fallback_provider_id` with a configured DPAPI key).
+   - Verified in `tests/unit/test_phase15_2_multi_provider_ai.py` and `tests/api/test_phase15_2_ai_api.py`, including orchestration approval-bypass resistance across `groq` and `openrouter`.
+
+
 
 
 

@@ -14,10 +14,31 @@ from app.core.exceptions import DomainValidationError
 
 OLLAMA_PROVIDER_ID = "ollama"
 GEMINI_PROVIDER_ID = "gemini"
+GROQ_PROVIDER_ID = "groq"
+OPENROUTER_PROVIDER_ID = "openrouter"
 
 OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434"
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
+OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+
+PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
+    OLLAMA_PROVIDER_ID: OLLAMA_DEFAULT_BASE_URL,
+    GEMINI_PROVIDER_ID: GEMINI_DEFAULT_BASE_URL,
+    GROQ_PROVIDER_ID: GROQ_DEFAULT_BASE_URL,
+    OPENROUTER_PROVIDER_ID: OPENROUTER_DEFAULT_BASE_URL,
+}
+
+PROVIDER_DEFAULT_MODELS: dict[str, str | None] = {
+    OLLAMA_PROVIDER_ID: None,
+    GEMINI_PROVIDER_ID: "gemini-2.5-flash-lite",
+    GROQ_PROVIDER_ID: "llama-3.1-8b-instant",
+    OPENROUTER_PROVIDER_ID: "openrouter/free",
+}
+
 GEMINI_CREDENTIAL_KEY = "ai.gemini.api_key"
+GROQ_CREDENTIAL_KEY = "ai.groq.api_key"
+OPENROUTER_CREDENTIAL_KEY = "ai.openrouter.api_key"
 
 AI_SETTING_SELECTED_PROVIDER = "ai.selected_provider"
 AI_SETTING_SELECTED_MODEL = "ai.selected_model"
@@ -25,6 +46,12 @@ AI_SETTING_TIMEOUT_SECONDS = "ai.timeout_seconds"
 AI_SETTING_TEMPERATURE = "ai.temperature"
 AI_SETTING_STREAM_BY_DEFAULT = "ai.stream_by_default"
 AI_SETTING_ALLOW_CLOUD = "ai.allow_cloud_providers"
+AI_SETTING_CLOUD_FALLBACK_ENABLED = "ai.cloud_fallback_enabled"
+AI_SETTING_CLOUD_FALLBACK_PROVIDER = "ai.cloud_fallback_provider_id"
+
+INTERNAL_PROVIDER_CONFIG_KEYS: frozenset[str] = frozenset(
+    {"last_connected_at", "last_error", "last_error_at"}
+)
 
 # Official verification timestamp against docs.ollama.com and ai.google.dev/gemini-api/docs/pricing
 FREE_TIER_VERIFICATION_TIMESTAMP = datetime(2026, 12, 30, 0, 0, tzinfo=UTC)
@@ -58,6 +85,22 @@ GEMINI_PAID_OR_EXCLUDED_MARKERS: tuple[str, ...] = (
     "bison",
     "gecko",
     "learnlm",
+)
+
+GROQ_EXCLUDED_NON_CHAT_MARKERS: tuple[str, ...] = (
+    "whisper",
+    "distil-whisper",
+    "playai-tts",
+    "orpheus",
+)
+
+OPENROUTER_DEFAULT_FREE_MODEL = "openrouter/free"
+
+RAW_API_KEY_PREFIXES: tuple[str, ...] = (
+    "AIza",
+    "gsk_",
+    "sk-or-",
+    "sk-",
 )
 
 
@@ -122,6 +165,46 @@ DEFAULT_PROVIDER_SPECS: tuple[DefaultProviderSpec, ...] = (
         credential_key=GEMINI_CREDENTIAL_KEY,
         documentation_url="https://ai.google.dev/gemini-api/docs/pricing",
     ),
+    DefaultProviderSpec(
+        provider_id=GROQ_PROVIDER_ID,
+        provider_name="Groq (Free Tier)",
+        provider_type=ProviderType.CLOUD,
+        pricing_category=ProviderPricingCategory.FREE_CLOUD_LIMITED,
+        requires_api_key=True,
+        requires_payment_method=False,
+        requires_billing_account=False,
+        supports_streaming=True,
+        supports_structured_output=True,
+        default_enabled=True,
+        free_tier_verified_at=FREE_TIER_VERIFICATION_TIMESTAMP,
+        free_tier_notes=(
+            "Optional GroqCloud free developer tier via OpenAI-compatible API without credit card "
+            "requirements. Subject to organization-level RPM, RPD, TPM (~8,000 TPM on standard free "
+            "chat endpoints), and TPD quotas."
+        ),
+        credential_key=GROQ_CREDENTIAL_KEY,
+        documentation_url="https://console.groq.com/docs/overview",
+    ),
+    DefaultProviderSpec(
+        provider_id=OPENROUTER_PROVIDER_ID,
+        provider_name="OpenRouter (Free Models)",
+        provider_type=ProviderType.CLOUD,
+        pricing_category=ProviderPricingCategory.FREE_CLOUD_LIMITED,
+        requires_api_key=True,
+        requires_payment_method=False,
+        requires_billing_account=False,
+        supports_streaming=True,
+        supports_structured_output=True,
+        default_enabled=True,
+        free_tier_verified_at=FREE_TIER_VERIFICATION_TIMESTAMP,
+        free_tier_notes=(
+            "Optional OpenRouter multi-model gateway strictly filtered to verified zero-cost "
+            "(:free and openrouter/free) models. Paid models (prompt or completion price > 0) are "
+            "blocked under the zero-cost policy. Free-tier rate limits apply."
+        ),
+        credential_key=OPENROUTER_CREDENTIAL_KEY,
+        documentation_url="https://openrouter.ai/docs/quickstart",
+    ),
 )
 
 PROVIDER_SPEC_BY_ID: dict[str, DefaultProviderSpec] = {
@@ -147,9 +230,10 @@ def validate_http_base_url(raw_url: str, *, field_name: str = "base_url") -> str
 
 
 def assert_safe_provider_configuration(config: dict[str, Any] | None) -> dict[str, Any] | None:
-    """Reject credential-like keys or secret values before persisting provider config JSON."""
+    """Reject credential-like keys, secret tokens, or reserved telemetry keys before persisting JSON."""
     if config is None:
         return None
+    sanitized: dict[str, Any] = {}
     for raw_key, raw_value in config.items():
         key_str = str(raw_key).lower()
         if any(marker in key_str for marker in SENSITIVE_KEY_MARKERS):
@@ -158,12 +242,15 @@ def assert_safe_provider_configuration(config: dict[str, Any] | None) -> dict[st
                 "use the encrypted credential vault.",
                 details={"key": str(raw_key)},
             )
-        if isinstance(raw_value, str) and raw_value.strip().startswith("AIza"):
+        if isinstance(raw_value, str) and raw_value.strip().startswith(RAW_API_KEY_PREFIXES):
             raise DomainValidationError(
                 "Plaintext API keys cannot be persisted in provider configuration.",
                 details={"key": str(raw_key)},
             )
-    return dict(config)
+        if str(raw_key) in INTERNAL_PROVIDER_CONFIG_KEYS:
+            continue
+        sanitized[str(raw_key)] = raw_value
+    return sanitized
 
 
 def is_ollama_local_model_tag(model_name: str) -> bool:
@@ -200,3 +287,35 @@ def is_gemini_model_free_tier_verified(
             "gemini-3.5-flash-lite",
         )
     )
+
+
+def is_groq_chat_model(model_id: str) -> bool:
+    """Verify a Groq model identifier represents a chat/text completion model rather than audio-only."""
+    normalized = model_id.strip().lower()
+    if not normalized:
+        return False
+    return not any(marker in normalized for marker in GROQ_EXCLUDED_NON_CHAT_MARKERS)
+
+
+def is_openrouter_model_free_tier_verified(
+    model_id: str,
+    pricing: dict[str, Any] | None = None,
+) -> bool:
+    """Verify an OpenRouter model is strictly free ($0 prompt/completion) under zero-cost policy."""
+    normalized = model_id.strip().lower()
+    if not normalized:
+        return False
+    if normalized != OPENROUTER_DEFAULT_FREE_MODEL and not normalized.endswith(":free"):
+        return False
+
+    if pricing is not None:
+        for price_key in ("prompt", "completion", "request"):
+            raw_price = pricing.get(price_key)
+            if raw_price is None or raw_price == "":
+                continue
+            try:
+                if float(raw_price) > 0.0:
+                    return False
+            except (TypeError, ValueError):
+                return False
+    return True

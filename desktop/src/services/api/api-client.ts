@@ -286,6 +286,12 @@ export const apiClient = {
       25000,
     ),
 
+  disconnectAIProvider: (providerId: string): Promise<AIProviderStatus> =>
+    requestJson<AIProviderStatus>(
+      `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/disconnect`,
+      { method: 'POST' },
+    ),
+
   listAIModels: (providerId?: string): Promise<AIModelsListResponse> => {
     const path = providerId
       ? `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/models`
@@ -424,6 +430,8 @@ export const apiClient = {
       message: string;
       conversation_id?: string | null;
       title?: string | null;
+      provider_id?: string | null;
+      model_id?: string | null;
     },
     signal?: AbortSignal,
   ): Promise<ChatOrchestrationResponse> =>

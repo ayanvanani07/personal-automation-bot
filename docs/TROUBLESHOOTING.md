@@ -21,11 +21,15 @@
 
 ---
 
-## 3. Ollama Connection Errors
+## 3. AI Provider Connection, Quota & Model Errors
 
-- Verify Ollama is running locally (`ollama list` or `http://localhost:11434/api/tags`).
-- Pull a lightweight model if none are installed (e.g., `ollama pull llama3.2:3b` or `ollama pull qwen2.5:3b`).
-- Click **Test Connection** under **Settings -> AI Configuration**.
+For full setup guides across **Ollama**, **Google Gemini**, **Groq**, and **OpenRouter**, see [AI Provider Guide](AI_PROVIDER_GUIDE.md).
+
+- **Ollama (`CONNECTION_FAILED` / service not running)**: Verify Ollama is installed and running (`ollama serve` or `http://localhost:11434/api/tags`), pull a lightweight local model (`ollama pull llama3.2:1b` or `ollama pull llama3.2:3b`), and click **Test Connection** under **Settings -> AI Configuration**.
+- **Cloud API Key Errors (`PROVIDER_NOT_CONFIGURED` / `401 AUTHENTICATION_FAILED`)**: Save a valid Free Tier key under **Settings -> AI Configuration** -> **Configure** (`AIza...` for Gemini, `gsk_...` for Groq, `sk-or-v1-...` for OpenRouter). Keys are stored encrypted via Windows DPAPI and purged cleanly when clicking **Disconnect**.
+- **Rate Limits & Daily Quotas (`429 RATE_LIMIT_EXCEEDED` / `FREE_QUOTA_EXHAUSTED`)**: Cloud free tiers enforce RPM, TPM, and RPD caps (for instance Groq standard TPM/RPM limits or OpenRouter free daily caps). Wait for reset or switch manually to **Ollama** (or another configured free provider) without any silent paid charges.
+- **Paid Model Blocked (`403 PAID_PROVIDER_BLOCKED`)**: Only zero-cost models are permitted (`gemini-*-flash*` free models, Groq chat endpoints without billing activation, OpenRouter `openrouter/free` or `$0` `:free` models, and local non-`:cloud` Ollama tags). Pick an eligible free model from the dropdown after clicking **Refresh Models**.
+- **Timeouts (`504 REQUEST_TIMEOUT`)**: Increase the per-provider **Timeout (s)** setting on that provider's configuration panel (`1–600s`) and click **Save Timeout**.
 
 ---
 

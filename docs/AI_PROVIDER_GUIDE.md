@@ -1,17 +1,24 @@
-# AI Provider Guide (Zero-Cost Policy)
+# AI Provider Guide (Multi-Provider Zero-Cost Policy)
 
-Personal Automation Bot enforces a strict **Zero-Cost AI Policy**: every default and optional AI workflow is designed to work without mandatory API credits, prepaid balances, subscriptions, or payment cards.
+Personal Automation Bot supports **four independent AI providers** unified behind `AIProvider`, `AIProviderManager`, and `AIOrchestrator`, while enforcing a strict **Zero-Cost AI Policy** (no mandatory credits, subscriptions, prepaid balances, or automatic paid upgrades).
 
 ---
 
-## 1. Strict Zero-Cost Policy
+## 1. Supported AI Providers Overview
 
-- **Primary provider**: **Ollama (local inference)** is enabled and selected by default (`FREE_LOCAL`). It requires **no API key, no account, and no cloud billing**.
-- **Optional cloud provider**: **Google Gemini Free Tier** (`FREE_CLOUD_LIMITED`) is strictly optional and restricted to verified Free Tier models (e.g., `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`, `gemini-2.0-flash-lite`).
-- **Hard-blocked categories**: Providers classified as `PAID`, `TRIAL_ONLY`, or `UNKNOWN`, as well as paid-only Gemini models (such as `gemini-2.5-pro`, `ultra`, `imagen`, `veo`), are blocked in backend code (`403 PAID_PROVIDER_BLOCKED`).
-- **No silent paid or cloud fallback**: If Gemini exhausts its free-tier quota (`FREE_QUOTA_EXHAUSTED`), or if Ollama is unreachable (`CONNECTION_FAILED`), the application stops the request, informs you, and lets you decide manually how to proceed.
+| Provider | ID | Deployment | Credential Vault Key | Zero-Cost Policy Enforcement |
+| --- | --- | --- | --- | --- |
+| **Ollama** *(Default Primary)* | `ollama` | Local (`http://localhost:11434`) | None required | Runs local quantized models; `:cloud` proxy tags blocked |
+| **Google Gemini** | `gemini` | Cloud (`generativelanguage.googleapis.com/v1beta`) | `ai.gemini.api_key` | Curated Flash / Flash-Lite Free Tier allowlist only; Pro/Ultra/Imagen/Veo blocked (`403`) |
+| **Groq** | `groq` | Cloud (`https://api.groq.com/openai/v1`) | `ai.groq.api_key` | Chat endpoints without billing activation; audio/TTS endpoints filtered; org RPM/TPM/TPD limits apply |
+| **OpenRouter** | `openrouter` | Cloud (`https://openrouter.ai/api/v1`) | `ai.openrouter.api_key` | Strictly restricted to `:free` and `openrouter/free` models verified at `$0` prompt & completion pricing |
 
-> **Important Note on Local Cost**: Local Ollama inference incurs **\$0 in API usage charges**, but still uses your computer's CPU/RAM/GPU resources, electricity, and disk space for downloaded model weights.
+### Strict Zero-Cost & Routing Rules
+- **Default Provider**: `ollama` is configured and selected out of the box (`FREE_LOCAL`).
+- **No Silent Cloud or Paid Fallback**: `cloud_fallback_enabled` is **`false` by default** and `allow_paid_fallback` is **`false`**. Requests to Ollama fail closed (`CONNECTION_FAILED`) unless you explicitly switch providers or explicitly opt into an approved free-tier cloud fallback in **Settings -> AI Configuration**.
+- **Security Separation**: No AI provider can execute tools directly. All proposed plans pass through `PlanValidator`, `RiskClassifier`, `PolicyEngine`, and single-use `ApprovalManager` gates.
+
+> **Important Note on Local Cost**: Local Ollama inference incurs **\$0 in API charges**, using local CPU/RAM/GPU resources, electricity, and disk space for downloaded weights.
 
 ---
 
@@ -19,79 +26,70 @@ Personal Automation Bot enforces a strict **Zero-Cost AI Policy**: every default
 
 Official documentation: [https://docs.ollama.com/](https://docs.ollama.com/)
 
-### Installation on Windows 11
 1. Download and install Ollama for Windows from [https://ollama.com/download](https://ollama.com/download).
-2. Verify the local daemon is running on the default port:
+2. Ensure the local daemon is running (`http://localhost:11434` default):
    ```powershell
    ollama serve
    ```
-   By default Personal Automation Bot connects to `http://localhost:11434`.
+3. Pull a local model via terminal (`ollama pull llama3.2:1b` or `ollama pull llama3.2:3b`) **or** open **Settings -> AI Configuration -> Ollama Local Model Manager**, review host hardware recommendations, and approve a download explicitly.
+4. Click **Test Connection** on the Ollama card. Remote `:cloud` tags remain blocked under the local-only policy.
 
-### Installing Local Models (Explicit Consent)
-Personal Automation Bot **never downloads large model weights automatically**. You can install a model in two explicit ways:
-- From a Windows terminal:
-  ```powershell
-  ollama pull llama3.2:1b
-  ```
-- From **Settings -> AI Providers & Models -> Ollama Configuration**, inspect the hardware recommendation cards, choose or enter a local model tag, and confirm the explicit consent dialog (**Confirm Download**).
-
-> Remote cloud-proxied Ollama tags (such as `*:cloud`) are blocked under the local-only policy.
-
-### Hardware-Based Model Recommendations
-No dedicated GPU or high VRAM is assumed. The backend reads your host RAM, CPU logical core count, and available storage via `psutil` to recommend conservative quantized models:
-
-| System RAM | Recommended Models | Approx. Download | Notes |
-| --- | --- | --- | --- |
-| `< 8 GB` RAM | `qwen2.5:1.5b`, `llama3.2:1b` | ~1.0–1.3 GB | Fast CPU-friendly footprints |
-| `8–15 GB` RAM | `llama3.2:3b` | ~2.0 GB | Balanced desktop quality |
-| `>= 16 GB` RAM | `qwen2.5:7b`, `llama3.1:8b` | ~4.7–4.9 GB | Higher reasoning and JSON accuracy |
+| System RAM | Recommended Models | Approx. Download |
+| --- | --- | --- |
+| `< 8 GB` RAM | `qwen2.5:1.5b`, `llama3.2:1b` | ~1.0–1.3 GB |
+| `8–15 GB` RAM | `llama3.2:3b` | ~2.0 GB |
+| `>= 16 GB` RAM | `qwen2.5:7b`, `llama3.1:8b` | ~4.7–4.9 GB |
 
 ---
 
-## 3. Google Gemini Free Tier Setup (Optional Cloud)
+## 3. Google Gemini Setup (Free Tier)
 
 Official documentation: [https://ai.google.dev/gemini-api/docs](https://ai.google.dev/gemini-api/docs)  
 Pricing & Free Tier reference: [https://ai.google.dev/gemini-api/docs/pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
-### Generating a Free-Tier API Key
-1. Sign in to Google AI Studio and create a Developer API key **without linking a paid Cloud Billing account**.
-2. Open **Settings -> Google Gemini Configuration**, paste the API key into the password field, and click **Save Key**.
-3. The backend encrypts the key using **Windows DPAPI** (`CryptProtectData`) under `ai.gemini.api_key` in `storage/credentials.vault`. The key is never stored in SQLite, `AppSetting`, frontend `localStorage`, or returned by any API endpoint.
-4. Click **Test Connection** to verify connectivity and load currently eligible Free Tier models.
-
-### Free-Tier Limitations & Quotas
-- Google Gemini's Free Tier enforces concurrent **RPM** (requests per minute), **TPM** (tokens per minute), and **RPD** (requests per day) limits.
-- Free-tier model availability, rate limits, and data terms are controlled upstream by Google and may change over time. Check Google's pricing page for current eligibility.
-- Under Google AI Studio's Free Tier terms, prompts/responses sent to Gemini may be processed under free-tier product-improvement terms—do **not** assume cloud prompts stay private on-device.
+1. Sign in to **Google AI Studio** and create a Developer API key (`AIza...`) without linking paid Cloud Billing.
+2. In **Settings -> AI Configuration**, expand **Google Gemini -> Configure**, paste your API key into the write-only password field, and click **Save Key** (encrypted at rest using **Windows DPAPI** under `ai.gemini.api_key`).
+3. Click **Test Connection** to verify authentication and discover verified Free Tier models (e.g., `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`).
+4. Optionally adjust the per-provider **Timeout (s)** and click **Save Timeout** or **Set Google Gemini Default**.
 
 ---
 
-## 4. Provider & Model Selection
+## 4. Groq Setup (Free Tier)
 
-From **Settings**:
-1. Test connectivity for Ollama and/or Gemini (`Test Connection`). A provider stays `UNKNOWN` or `UNCONFIGURED` until a real probe succeeds.
-2. Select an installed Ollama model or a verified free-tier Gemini model from its dropdown.
-3. Click **Select Ollama** or **Select Gemini** to activate it (`PUT /api/v1/ai/configuration`).
-4. Use the **Provider Connection Inference Test** panel to verify unary or streaming responses (and optional strict JSON mode) through the unified abstraction.
+Official documentation: [https://console.groq.com/docs/overview](https://console.groq.com/docs/overview)
 
----
-
-## 5. Privacy Comparison: Local vs. Cloud
-
-| Aspect | Ollama (Local AI) | Google Gemini (Free Cloud) |
-| --- | --- | --- |
-| Where prompts are processed | 100% on your Windows machine | Google Gemini API servers over HTTPS |
-| Internet required at runtime | No (only when pulling new models) | Yes |
-| API key / account required | No | Yes (Google AI Studio API key) |
-| Usage quotas | Limited only by local hardware | Google RPM / TPM / RPD limits |
+1. Sign in to **Groq Console** ([https://console.groq.com/](https://console.groq.com/)) and generate an API key (`gsk_...`) without enabling paid billing.
+2. In **Settings -> AI Configuration**, expand **Groq -> Configure**, paste your `gsk_...` key, and click **Save Key** (DPAPI-encrypted under `ai.groq.api_key`).
+3. Click **Test Connection** to query `GET https://api.groq.com/openai/v1/models` and load eligible chat models (such as `llama-3.1-8b-instant` or other discovered chat models; audio/TTS endpoints like `whisper-*` are excluded from chat selection).
+4. **Rate Limits**: Groq enforces organization-level **RPM**, **RPD**, **TPM** (commonly ~8,000 TPM on standard free endpoints), and **TPD** caps visible under *Settings -> Limits* in Groq Console. Exceeding limits returns `429 RATE_LIMIT_EXCEEDED` or `FREE_QUOTA_EXHAUSTED` cleanly.
 
 ---
 
-## 6. Connection Troubleshooting
+## 5. OpenRouter Setup (Free Models Only)
 
-- **`CONNECTION_FAILED` on Ollama**: Ensure Ollama is running (`ollama serve`) and reachable at `http://localhost:11434`, or update the saved URL in Settings if using a custom local port.
-- **`MODEL_NOT_FOUND` on Ollama**: Install the selected model tag (`ollama pull <model>`) and click **Refresh Models**.
-- **`MODEL_NOT_AVAILABLE` (out of memory)**: Switch to a smaller quantized model (e.g., `llama3.2:1b` or `qwen2.5:1.5b`).
-- **`AUTHENTICATION_FAILED` on Gemini**: Re-enter a valid AI Studio Free Tier key and click **Replace Key** -> **Test Connection**.
-- **`FREE_QUOTA_EXHAUSTED` on Gemini**: Daily/free quota was reached. Use the one-click **Switch to Local Ollama** prompt or wait for upstream quota reset.
-- **`PAID_PROVIDER_BLOCKED`**: You attempted to select a paid-only model (e.g., `gemini-2.5-pro`), a `:cloud` Ollama tag, or a non-free provider blocked by the zero-cost policy.
+Official documentation: [https://openrouter.ai/docs/quickstart](https://openrouter.ai/docs/quickstart)
+
+1. Create an OpenRouter account at [https://openrouter.ai/](https://openrouter.ai/) and create an API key (`sk-or-v1-...`) without adding prepaid credits.
+2. In **Settings -> AI Configuration**, expand **OpenRouter -> Configure**, paste your `sk-or-v1-...` key, and click **Save Key** (DPAPI-encrypted under `ai.openrouter.api_key`).
+3. Click **Test Connection** to query `GET https://openrouter.ai/api/v1/models`.
+4. **Strict `$0` Model Filtering**:
+   - Only `openrouter/free` (OpenRouter's zero-cost auto router) and `:free` models whose `pricing.prompt`, `pricing.completion`, and `pricing.request` metadata all equal `0` are selectable.
+   - Paid pay-as-you-go models (e.g., `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`) are automatically hidden and hard-blocked with `403 PAID_PROVIDER_BLOCKED`.
+   - OpenRouter applies free-tier per-minute (`~20 RPM`) and daily (`~50 RPD`) rate limits on zero-balance accounts.
+
+---
+
+## 6. Switching Providers, Timeouts, Disconnect & Cloud Fallback
+
+- **Manual Provider Switching**: Switch active default providers in **Settings -> AI Configuration** (`Set <Provider> Default`) or switch directly inside the **Assistant** workspace header selector (`PUT /api/v1/ai/configuration`).
+- **Per-Provider Timeouts**: Each provider card allows configuring an isolated `1–600s` request timeout via `timeout_seconds` (`PATCH /api/v1/ai/providers/{id}`).
+- **Last Connected vs. Errors**: Provider cards show real `last_connected_at`, `last_error`, `connection_message`, and `authentication` state without faking `CONNECTED`.
+- **Disconnect (`POST /api/v1/ai/providers/{id}/disconnect`)**: Disconnecting a cloud provider clears its live connection status **and deletes the encrypted API key from the DPAPI vault** cleanly.
+- **Explicit Cloud Fallback**: Disabled by default (`cloud_fallback_enabled=false`). Only when you explicitly enable cloud providers, select a configured free-tier cloud provider (`gemini`, `groq`, or `openrouter`), and confirm the **Approve Cloud Fallback** dialog will connectivity failures on default local Ollama fall back to that approved provider.
+
+---
+
+## 7. Security & Privacy Boundaries
+
+- Cloud API keys are **never** stored in SQLite (`ai_provider_configs` or `app_settings`), environment `.env` commits, React state/storage, diagnostics JSON exports, error payloads, or logs (`AIza*`, `gsk_*`, `sk-*` prefixes are redacted automatically).
+- All cloud prompts travel over HTTPS to the selected vendor (`Google`, `Groq`, or `OpenRouter`); choose **Ollama** whenever strict on-device prompt privacy is required.

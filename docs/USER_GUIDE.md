@@ -5,9 +5,10 @@
 After installing and launching Personal Automation Bot on Windows:
 
 1. Check the status badge in the top bar: **Connected** confirms the embedded local FastAPI backend and SQLite database initialized cleanly.
-2. Open **Settings -> AI Configuration** to select an AI provider:
-   - **Ollama (Recommended — Local & Free)**: Run `ollama serve` locally and pull a model (for example `qwen2.5:3b` or `llama3.2:3b`). No API key or cloud account is required.
-   - **Google Gemini (Optional Free Tier)**: Configure your free Gemini API key in **Settings -> Security -> Encrypted Credential Vault** if desired. Free cloud quotas apply and are never silently upgraded to paid inference.
+2. Open **Settings -> AI Configuration** to manage all four supported AI backends (see [AI Provider Guide](AI_PROVIDER_GUIDE.md)):
+   - **Ollama (Default — Local & Free)**: Run `ollama serve` locally and pull a model (for example `qwen2.5:3b` or `llama3.2:1b`). No API key or cloud account is required.
+   - **Google Gemini, Groq, and OpenRouter (Optional Free Tiers)**: Store an optional API key (DPAPI-encrypted on Windows, never placed in SQLite), click **Test Connection**, pick an eligible free model (`openrouter/free` / `:free` on OpenRouter), tune per-provider timeouts (`1–600s`), or click **Disconnect** to remove stored credentials at any time.
+   - **Manual Switching & Cloud Fallback**: Switch providers manually in **Settings -> AI Configuration** or directly from the **Assistant** workspace header. Cloud fallback remains disabled by default unless explicitly approved.
 
 ---
 

@@ -598,14 +598,47 @@ export function Assistant() {
       <section className="assistant-page__chat" aria-label="Conversation panel">
         <header className="assistant-page__chat-header">
           <div className="assistant-page__header-left">
+            <select
+              aria-label="Switch AI provider"
+              className="ui-btn mono"
+              value={aiConfig?.selected_provider_id ?? 'ollama'}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                void apiClient
+                  .updateAIConfiguration({ selected_provider_id: nextId })
+                  .then((updatedCfg) => {
+                    setAiConfig(updatedCfg);
+                    showToast({
+                      title: 'AI Provider Switched',
+                      message: `Active provider set to '${nextId}'.`,
+                      variant: 'default',
+                    });
+                  })
+                  .catch((error) => {
+                    const msg =
+                      error instanceof ApiError ? error.message : 'Unable to switch AI provider.';
+                    showToast({
+                      title: 'Provider Switch Failed',
+                      message: msg,
+                      variant: 'critical',
+                    });
+                  });
+              }}
+            >
+              {providers
+                .filter((item) => item.is_enabled)
+                .map((item) => (
+                  <option key={item.provider_id} value={item.provider_id}>
+                    {item.provider_name} ({item.connection_status})
+                  </option>
+                ))}
+            </select>
             <span
               className={`assistant-page__provider-badge mono ${
                 providerHasError ? 'assistant-page__provider-badge--critical' : ''
               }`}
             >
-              {aiConfig?.selected_provider_id ?? 'ollama'} ·{' '}
-              {aiConfig?.selected_model_id ?? 'unselected'} (
-              {activeProvider?.connection_status ?? 'unknown'})
+              {aiConfig?.selected_model_id ?? 'default model'}
             </span>
             {ollamaProvider && aiConfig?.selected_provider_id !== 'ollama' && (
               <span className="assistant-page__provider-badge mono">

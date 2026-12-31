@@ -34,14 +34,20 @@ Backend settings are configured in `backend\.env` (never commit this file). Defa
 
 - `APP_NAME="Personal Automation Bot"`
 - `APP_ENV=development`
-- `APP_VERSION=0.2.0`
+- `APP_VERSION=0.14.0-rc.1`
 - `API_HOST=127.0.0.1`
 - `API_PORT=8000`
 - `API_PREFIX=/api/v1`
 - `LOG_LEVEL=INFO`
 - `AUTO_RUN_MIGRATIONS=true`
+- `AI_DEFAULT_PROVIDER=ollama` *(supports `ollama`, `gemini`, `groq`, `openrouter`)*
+- `AI_OLLAMA_BASE_URL=http://localhost:11434`
+- `AI_REQUEST_TIMEOUT_SECONDS=60` *(overridable per provider via `PATCH /api/v1/ai/providers/{id}`)*
+- `AI_ALLOW_CLOUD_PROVIDERS=true`
 - `DATABASE_URL=` *(optional override; defaults to `sqlite:///.../storage/database/personal_automation_bot.db`)*
 - `CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]`
+
+Cloud AI API keys (`ai.gemini.api_key`, `ai.groq.api_key`, `ai.openrouter.api_key`) are configured through **Settings -> AI Configuration** (`PATCH /api/v1/ai/providers/{id}`), stored encrypted inside `storage/credentials.vault` via Windows DPAPI, and removed cleanly via `POST /api/v1/ai/providers/{id}/disconnect`. Opt-in cloud fallback settings (`ai.cloud_fallback_enabled`, `ai.cloud_fallback_provider_id`) default to disabled.
 
 Frontend API configuration lives in `desktop\src\services\api\api-config.ts` and supports `VITE_API_BASE_URL` (default `http://127.0.0.1:8000/api/v1`).
 

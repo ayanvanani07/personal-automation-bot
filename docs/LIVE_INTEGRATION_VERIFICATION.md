@@ -1,15 +1,17 @@
 # Live External Integration Verification Report & Procedure
 
-*(Re-verified host preconditions during Phase 15.1 on `2026-12-31`: `OllamaPath=False`, `GoogleOAuth=False`, `GitHubOAuth=False`.)*
+*(Re-verified host preconditions on `2026-12-31`: `Ollama=disconnected (not installed/running on localhost:11434)`, `Gemini=unconfigured`, `Groq=unconfigured`, `OpenRouter=unconfigured`, `GoogleOAuth=False`, `GitHubOAuth=False`.)*
 
 | Integration / Service | Audit Status | Host Precondition Observed |
 | --- | --- | --- |
 | **Google OAuth 2.0 (Gmail + Google Calendar)** | **BLOCKED** | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` not configured in host environment; no live test Google account credentials present. |
 | **GitHub OAuth 2.0 (GitHub REST API)** | **BLOCKED** | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` not configured in host environment; no live test GitHub OAuth app/account attached. |
-| **Ollama Local Inference** | **BLOCKED** | `ollama.exe` not installed (`OllamaInPath=False`, `LocalAppDataOllama=False`, `http://127.0.0.1:11434` unreachable on host). |
+| **Ollama Local Inference** | **BLOCKED** | `ollama.exe` not installed (`LocalAppDataOllama=False`, `http://localhost:11434` unreachable on host). |
 | **Google Gemini Free Tier** | **BLOCKED** | No live `AIza*` API key stored in workspace vault or environment. |
+| **Groq Free Tier** | **BLOCKED** | No live `gsk_*` API key stored in workspace vault or environment. |
+| **OpenRouter Free Models** | **BLOCKED** | No live `sk-or-v1-*` API key stored in workspace vault or environment. |
 
-*(Note: Full mocked/offline protocol, OAuth CSRF/PKCE state persistence, DPAPI token storage, token refresh/revocation, idempotency guards, and AI adapter suites are automatically tested and PASS via Pytest; see `test_integrations_engine.py`, `test_phase10_integrations_api.py`, and `test_ai_architecture.py`.)*
+*(Note: Full mocked/offline protocol, OAuth CSRF/PKCE state persistence, DPAPI token storage, token refresh/revocation, idempotency guards, and multi-provider AI adapter + orchestration suites pass via Pytest; see `test_integrations_engine.py`, `test_phase10_integrations_api.py`, `test_ai_architecture.py`, `test_phase15_2_multi_provider_ai.py`, and `test_phase15_2_ai_api.py`.)*
 
 ---
 
@@ -44,3 +46,12 @@
 
 1. Install Ollama for Windows (`https://ollama.com/download`), verify daemon responds at `http://127.0.0.1:11434/api/tags`, and pull a compact free local model (`ollama pull llama3.2:3b` or `qwen2.5:3b`).
 2. Open **Settings -> AI Configuration**, click **Test Connection** on Ollama, select the installed model, then execute a natural-language instruction in **Assistant** (e.g., *"Check my system telemetry"*) and verify structured JSON planning + plan preview + execution end-to-end with zero cloud calls.
+
+---
+
+## 4. Live Cloud AI Providers (Gemini, Groq, OpenRouter) Verification Procedure
+
+1. Open **Settings -> AI Configuration** in the desktop app.
+2. For each provider you want to verify (**Google Gemini**, **Groq**, **OpenRouter**), expand **Configure**, paste your API key (`AIza...`, `gsk_...`, or `sk-or-v1-...`), and click **Save Key** (encrypted via Windows DPAPI; never share keys in plaintext files or chats).
+3. Click **Test Connection** -> confirm `CONNECTED` status, note discovered model count (and on OpenRouter verify only `:free` / `openrouter/free` models appear), select a model, set the provider default, and run both a prompt in **Provider Connection Inference Test** (streaming + JSON) and a planning prompt in **Assistant**.
+4. Optionally test **Disconnect** to confirm `has_api_key` flips back to `false` and the DPAPI vault entry is purged cleanly.

@@ -7,7 +7,8 @@
 - **Memory**: 8 GB RAM recommended (more required only if running large local Ollama models)
 - **Disk Space**: ~600 MB free for the application install + storage for local database/logs/artifacts
 - **End-User Prerequisites**: None for core desktop execution (Python and Node.js are bundled inside the installer). Optional external services:
-  - **Ollama** (`http://localhost:11434`) for local zero-cost AI inference
+  - **Ollama** (`http://localhost:11434`) for primary zero-cost local AI inference
+  - **Google Gemini**, **Groq**, or **OpenRouter** free-tier API keys (stored encrypted in the Windows DPAPI vault via **Settings -> AI Configuration**)
   - **Playwright Chromium** if using Browser Automation tools
   - **Google OAuth / GitHub OAuth credentials** if using connected external accounts
 
@@ -16,7 +17,7 @@
 ## Installing via Setup Wizard
 
 1. Download `Personal-Automation-Bot-Setup.exe` (`0.14.0-rc.1`).
-2. Verify the installer hash (`BE130A2A77293790C7BBC2986BDD832351FE89CF89F16FB0693B081CBDBFA4D8` for the Phase 15.1 RC binary): `Get-FileHash Personal-Automation-Bot-Setup.exe -Algorithm SHA256`.
+2. Verify the installer hash (`51B1DDEF9DF68AC51D01790673827A8A4717679159924F41B80F73F0C993602A` for the Phase 15.2 RC binary): `Get-FileHash Personal-Automation-Bot-Setup.exe -Algorithm SHA256`.
 3. Double-click `Personal-Automation-Bot-Setup.exe` to launch the NSIS installer (if unsigned, click *More info -> Run anyway* on the SmartScreen prompt).
 4. Choose the installation directory (defaults to a per-user Windows location such as `%LOCALAPPDATA%\Programs\Personal Automation Bot` so administrator elevation is not required).
 5. Complete installation. Desktop and Start Menu shortcuts (`Personal Automation Bot`) are created automatically.

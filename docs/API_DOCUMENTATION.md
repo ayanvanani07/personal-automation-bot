@@ -192,16 +192,17 @@ Returns task metadata along with its ordered `steps`, or `404` if missing.
 
 ## 8. AI Providers & Free-Tier Configuration (`/api/v1/ai`)
 
-All AI endpoints enforce the zero-cost eligibility policy (`FREE_LOCAL` / verified `FREE_CLOUD_LIMITED` only, blocking `PAID`, `TRIAL_ONLY`, `UNKNOWN`, and paid-only models with `403 PAID_PROVIDER_BLOCKED`) with zero automatic paid fallback.
+All AI endpoints enforce the zero-cost eligibility policy across all four registered providers (**Ollama**, **Google Gemini**, **Groq**, **OpenRouter**): `FREE_LOCAL` / verified `FREE_CLOUD_LIMITED` only, blocking `PAID`, `TRIAL_ONLY`, `UNKNOWN`, and paid-only models (such as `gemini-2.5-pro` or non-`:free` OpenRouter models) with `403 PAID_PROVIDER_BLOCKED` and zero automatic paid fallback.
 
-- `GET /api/v1/ai/providers`: Lists registered AI providers with capability, free-tier notes, encrypted credential presence (`has_api_key`), and verified probe status.
+- `GET /api/v1/ai/providers`: Lists registered AI providers (`ollama`, `gemini`, `groq`, `openrouter`) with capability, free-tier notes, encrypted credential presence (`has_api_key`), `last_connected_at`, `last_error`, per-provider `timeout_seconds`, and verified probe status.
 - `GET /api/v1/ai/providers/{provider_id}`: Returns detailed status and configuration for a provider (`404 PROVIDER_NOT_FOUND` if unknown).
-- `PATCH /api/v1/ai/providers/{provider_id}`: Updates enablement, non-secret endpoint config (`base_url`, `timeout_seconds`), `selected_model`, or write-only encrypted Gemini API key (`api_key` / `clear_api_key`).
+- `PATCH /api/v1/ai/providers/{provider_id}`: Updates enablement, non-secret endpoint config (`base_url`, per-provider `timeout_seconds`), `selected_model`, or write-only DPAPI-encrypted cloud API key (`api_key` / `clear_api_key`).
 - `GET /api/v1/ai/providers/{provider_id}/status`: Retrieves persisted connection and quota status metadata.
-- `POST /api/v1/ai/providers/{provider_id}/test-connection`: Performs a live reachability/auth probe without ever faking `connected` before a real check passes.
-- `GET /api/v1/ai/models` & `GET /api/v1/ai/providers/{provider_id}/models`: Discovers installed local Ollama models (with `psutil` hardware recommendations) or verified Free Tier Gemini models.
+- `POST /api/v1/ai/providers/{provider_id}/test-connection`: Performs a live reachability/auth probe, updates `last_connected_at` or `last_error`, and never fakes `connected` before a real check passes.
+- `POST /api/v1/ai/providers/{provider_id}/disconnect`: Cleanly disconnects the provider, deletes any DPAPI-stored API key (`ai.gemini.api_key`, `ai.groq.api_key`, `ai.openrouter.api_key`), clears explicit cloud fallback if targeting that provider, and emits an audit record.
+- `GET /api/v1/ai/models` & `GET /api/v1/ai/providers/{provider_id}/models`: Discovers installed local Ollama models (with `psutil` hardware recommendations), verified Free Tier Gemini models, Groq chat models, or strictly `$0` OpenRouter `:free` / `openrouter/free` models.
 - `POST /api/v1/ai/providers/{provider_id}/models/pull`: Pulls a local Ollama model only when `{"model": "...", "confirm_download": true}` is explicitly submitted (`422` otherwise; `403` on `:cloud` tags).
-- `GET /api/v1/ai/configuration` & `PUT /api/v1/ai/configuration`: Reads and updates active `selected_provider_id`, `selected_model_id`, and safe inference defaults (`timeout_seconds`, `temperature`, `stream_by_default`, `allow_cloud_providers`).
+- `GET /api/v1/ai/configuration` & `PUT /api/v1/ai/configuration`: Reads and updates active `selected_provider_id`, `selected_model_id`, inference defaults (`timeout_seconds`, `temperature`, `stream_by_default`, `allow_cloud_providers`), and opt-in approved cloud fallback (`cloud_fallback_enabled=false` default, `cloud_fallback_provider_id`, `allow_paid_fallback=false`).
 - `POST /api/v1/ai/generate`: Executes unified text or structured JSON (`response_format: "json"`) test generation on the active/requested free provider.
 - `POST /api/v1/ai/generate/stream`: Streams normalized chunks via Server-Sent Events (`text/event-stream`).
 

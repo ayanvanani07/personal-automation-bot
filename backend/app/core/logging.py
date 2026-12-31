@@ -18,7 +18,8 @@ _SENSITIVE_PATTERN = re.compile(
 )
 _BEARER_PATTERN = re.compile(r"(?i)\b(Bearer)\s+([A-Za-z0-9._~+/=-]{8,})")
 _TOKEN_PREFIX_PATTERN = re.compile(
-    r"\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|ya29\.[0-9A-Za-z_.-]{10,})"
+    r"\b(?:AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{12,}|"
+    r"gh[pousr]_[A-Za-z0-9_]{12,}|ya29\.[0-9A-Za-z_.-]{10,})"
 )
 
 

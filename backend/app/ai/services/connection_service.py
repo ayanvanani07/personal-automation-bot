@@ -5,11 +5,11 @@ from sqlalchemy.orm import Session
 from app.ai.models import AIConnectionTestResult
 from app.ai.provider_manager import AIProviderManager
 from app.ai.schemas import AIConnectionTestResponse
+from app.ai.services.provider_status_service import record_provider_probe_state
 from app.core.constants import LogLevel, ProviderConnectionStatus
 from app.events.event_manager import EventManager
 from app.events.event_types import EventType
 from app.security.audit_manager import AuditManager
-from app.utils.datetime_utils import utc_now
 
 _audit_manager = AuditManager()
 
@@ -26,11 +26,13 @@ async def test_provider_connection(
     row = manager.get_provider_row(db, provider_id)
 
     previous_status = row.connection_status
-    row.is_available = result.success
-    row.connection_status = result.status.value
-    row.connection_message = result.message
-    row.last_tested_at = result.tested_at
-    row.updated_at = utc_now()
+    record_provider_probe_state(
+        row,
+        success=result.success,
+        status=result.status,
+        message=result.message,
+        now=result.tested_at,
+    )
     db.commit()
     db.refresh(row)
 

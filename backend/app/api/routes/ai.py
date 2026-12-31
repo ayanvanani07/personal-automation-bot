@@ -137,6 +137,26 @@ async def test_provider_connection(
     )
 
 
+@router.post(
+    "/providers/{provider_id}/disconnect",
+    response_model=AIProviderStatusResponse,
+    summary="Disconnect an AI provider and purge any stored API key",
+)
+def disconnect_provider(
+    provider_id: str,
+    db: Annotated[Session, Depends(get_db_session)],
+    manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
+) -> AIProviderStatusResponse:
+    """Disconnect a provider cleanly and delete any stored encrypted API key."""
+    return provider_status_service.disconnect_provider(
+        db,
+        manager,
+        provider_id,
+        event_manager=event_manager,
+    )
+
+
 @router.get(
     "/models",
     response_model=AIModelsListResponse,

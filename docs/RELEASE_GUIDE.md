@@ -36,7 +36,7 @@ Run full validation before cutting any release tag:
 
 ```powershell
 .\scripts\test.ps1
-Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/unit/test_phase13_production_readiness.py tests/unit/test_phase15_security_audit.py tests/unit/test_phase15_1_browser_ssrf.py tests/e2e/test_native_electron_app.py -v; Pop-Location
+Push-Location backend; .\.venv\Scripts\python.exe -m pytest tests/unit/test_phase13_production_readiness.py tests/unit/test_phase15_security_audit.py tests/unit/test_phase15_1_browser_ssrf.py tests/unit/test_phase15_2_multi_provider_ai.py tests/api/test_phase15_2_ai_api.py tests/e2e/test_native_electron_app.py -v; Pop-Location
 npm --prefix desktop audit --omit=dev
 ```
 

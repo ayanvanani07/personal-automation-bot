@@ -7,11 +7,13 @@ from typing import Any
 import httpx2
 
 from app.ai.base import AIProvider
-from app.ai.configuration import PROVIDER_SPEC_BY_ID
+from app.ai.configuration import DEFAULT_PROVIDER_SPECS
 from app.ai.exceptions import AIProviderError
 from app.ai.models import QUALIFYING_FREE_PRICING_CATEGORIES, AIProviderMetadata
 from app.ai.providers.gemini import GeminiProvider
+from app.ai.providers.groq import GroqProvider
 from app.ai.providers.ollama import OllamaProvider
+from app.ai.providers.openrouter import OpenRouterProvider
 from app.core.constants import AIErrorCode
 from app.core.exceptions import ConflictError
 
@@ -100,9 +102,10 @@ def _build_ollama_provider(
     )
 
 
-def _build_gemini_provider(
+def _build_cloud_provider(
+    provider_cls: type[AIProvider],
     *,
-    api_key: str | None,
+    api_key: str | None = None,
     base_url: str,
     timeout_seconds: float,
     is_enabled: bool,
@@ -111,7 +114,7 @@ def _build_gemini_provider(
     transport: httpx2.AsyncBaseTransport | None = None,
     **_extra: Any,
 ) -> AIProvider:
-    return GeminiProvider(
+    return provider_cls(  # type: ignore[call-arg]
         api_key=api_key,
         base_url=base_url,
         timeout_seconds=timeout_seconds,
@@ -122,50 +125,45 @@ def _build_gemini_provider(
     )
 
 
+def _make_cloud_builder(provider_cls: type[AIProvider]) -> ProviderBuilder:
+    def _builder(**kwargs: Any) -> AIProvider:
+        return _build_cloud_provider(provider_cls, **kwargs)
+
+    return _builder
+
+
+_BUILTIN_BUILDERS: dict[str, ProviderBuilder] = {
+    "ollama": _build_ollama_provider,
+    "gemini": _make_cloud_builder(GeminiProvider),
+    "groq": _make_cloud_builder(GroqProvider),
+    "openrouter": _make_cloud_builder(OpenRouterProvider),
+}
+
+
 def build_default_ai_provider_registry() -> AIProviderRegistry:
-    """Create the default registry with Ollama (primary local) and Gemini (free-tier cloud)."""
+    """Create the default registry with Ollama (primary local), Gemini, Groq, and OpenRouter."""
     registry = AIProviderRegistry()
 
-    ollama_spec = PROVIDER_SPEC_BY_ID["ollama"]
-    registry.register(
-        AIProviderMetadata(
-            provider_id=ollama_spec.provider_id,
-            provider_name=ollama_spec.provider_name,
-            provider_type=ollama_spec.provider_type,
-            pricing_category=ollama_spec.pricing_category,
-            requires_api_key=ollama_spec.requires_api_key,
-            requires_payment_method=ollama_spec.requires_payment_method,
-            requires_billing_account=ollama_spec.requires_billing_account,
-            supports_streaming=ollama_spec.supports_streaming,
-            supports_structured_output=ollama_spec.supports_structured_output,
-            is_enabled=ollama_spec.default_enabled,
-            free_tier_verified_at=ollama_spec.free_tier_verified_at,
-            free_tier_notes=ollama_spec.free_tier_notes,
-            credential_key=ollama_spec.credential_key,
-            documentation_url=ollama_spec.documentation_url,
-        ),
-        _build_ollama_provider,
-    )
-
-    gemini_spec = PROVIDER_SPEC_BY_ID["gemini"]
-    registry.register(
-        AIProviderMetadata(
-            provider_id=gemini_spec.provider_id,
-            provider_name=gemini_spec.provider_name,
-            provider_type=gemini_spec.provider_type,
-            pricing_category=gemini_spec.pricing_category,
-            requires_api_key=gemini_spec.requires_api_key,
-            requires_payment_method=gemini_spec.requires_payment_method,
-            requires_billing_account=gemini_spec.requires_billing_account,
-            supports_streaming=gemini_spec.supports_streaming,
-            supports_structured_output=gemini_spec.supports_structured_output,
-            is_enabled=gemini_spec.default_enabled,
-            free_tier_verified_at=gemini_spec.free_tier_verified_at,
-            free_tier_notes=gemini_spec.free_tier_notes,
-            credential_key=gemini_spec.credential_key,
-            documentation_url=gemini_spec.documentation_url,
-        ),
-        _build_gemini_provider,
-    )
+    for spec in DEFAULT_PROVIDER_SPECS:
+        builder = _BUILTIN_BUILDERS[spec.provider_id]
+        registry.register(
+            AIProviderMetadata(
+                provider_id=spec.provider_id,
+                provider_name=spec.provider_name,
+                provider_type=spec.provider_type,
+                pricing_category=spec.pricing_category,
+                requires_api_key=spec.requires_api_key,
+                requires_payment_method=spec.requires_payment_method,
+                requires_billing_account=spec.requires_billing_account,
+                supports_streaming=spec.supports_streaming,
+                supports_structured_output=spec.supports_structured_output,
+                is_enabled=spec.default_enabled,
+                free_tier_verified_at=spec.free_tier_verified_at,
+                free_tier_notes=spec.free_tier_notes,
+                credential_key=spec.credential_key,
+                documentation_url=spec.documentation_url,
+            ),
+            builder,
+        )
 
     return registry

@@ -1,6 +1,7 @@
 """Central AIProviderManager coordinating active providers, models, and zero-cost enforcement."""
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,9 +9,14 @@ from sqlalchemy.orm import Session
 from app.ai.base import AIProvider
 from app.ai.configuration import (
     AI_SETTING_ALLOW_CLOUD,
+    AI_SETTING_CLOUD_FALLBACK_ENABLED,
+    AI_SETTING_CLOUD_FALLBACK_PROVIDER,
     AI_SETTING_SELECTED_MODEL,
     AI_SETTING_SELECTED_PROVIDER,
+    GEMINI_PROVIDER_ID,
+    GROQ_PROVIDER_ID,
     OLLAMA_PROVIDER_ID,
+    OPENROUTER_PROVIDER_ID,
 )
 from app.ai.exceptions import AIProviderError
 from app.ai.models import (
@@ -28,12 +34,29 @@ from app.ai.provider_factory import (
 from app.ai.provider_registry import AIProviderRegistry, is_metadata_free_eligible
 from app.core.constants import (
     AIErrorCode,
+    LogLevel,
     ProviderConnectionStatus,
     ProviderType,
 )
 from app.models.ai_provider import AIProviderConfig
 from app.models.app_setting import AppSetting
+from app.security.audit_manager import AuditManager
 from app.utils.datetime_utils import utc_now
+
+_audit_manager = AuditManager()
+_PROVIDER_DISPLAY_ORDER: dict[str, int] = {
+    OLLAMA_PROVIDER_ID: 0,
+    GEMINI_PROVIDER_ID: 1,
+    GROQ_PROVIDER_ID: 2,
+    OPENROUTER_PROVIDER_ID: 3,
+}
+_FALLBACK_TRIGGER_CODES: frozenset[AIErrorCode] = frozenset(
+    {
+        AIErrorCode.CONNECTION_FAILED,
+        AIErrorCode.PROVIDER_UNAVAILABLE,
+        AIErrorCode.REQUEST_TIMEOUT,
+    }
+)
 
 
 class AIProviderManager:
@@ -137,9 +160,14 @@ class AIProviderManager:
                 select(AIProviderConfig).order_by(AIProviderConfig.provider_id.asc())
             ).all()
         )
-        if not rows:
+        existing_ids = {row.provider_id for row in rows}
+        registered_ids = {meta.provider_id for meta in self.registry.list_metadata()}
+        if not rows or not registered_ids.issubset(existing_ids):
             rows = self.sync_providers_to_db(db)
-        return sorted(rows, key=lambda item: (0 if item.provider_id == OLLAMA_PROVIDER_ID else 1, item.provider_id))
+        return sorted(
+            rows,
+            key=lambda item: (_PROVIDER_DISPLAY_ORDER.get(item.provider_id, 99), item.provider_id),
+        )
 
     def has_provider_credential(self, provider_id: str) -> bool:
         entry = self.registry.get_entry(provider_id)
@@ -172,6 +200,48 @@ class AIProviderManager:
             "true" if self.factory.settings.ai_allow_cloud_providers else "false",
         )
         return (raw or "true").strip().lower() in {"true", "1", "yes"}
+
+    def is_cloud_fallback_enabled(self, db: Session) -> bool:
+        raw = self._get_setting_value(db, AI_SETTING_CLOUD_FALLBACK_ENABLED, "false")
+        return (raw or "false").strip().lower() in {"true", "1", "yes"}
+
+    def get_cloud_fallback_provider_id(self, db: Session) -> str | None:
+        raw = self._get_setting_value(db, AI_SETTING_CLOUD_FALLBACK_PROVIDER)
+        if raw is None or not raw.strip():
+            return None
+        return raw.strip().lower()
+
+    def _resolve_approved_cloud_fallback(
+        self,
+        db: Session,
+        failed_provider_id: str,
+        exc: AIProviderError,
+    ) -> tuple[AIProvider, AIProviderConfig] | None:
+        """Return an explicitly approved free-tier cloud fallback ONLY when Ollama fails and fallback is opted in."""
+        if failed_provider_id != OLLAMA_PROVIDER_ID:
+            return None
+        if exc.ai_error_code not in _FALLBACK_TRIGGER_CODES:
+            return None
+        if not self.is_cloud_allowed(db) or not self.is_cloud_fallback_enabled(db):
+            return None
+
+        fallback_id = self.get_cloud_fallback_provider_id(db)
+        if not fallback_id or fallback_id == failed_provider_id:
+            return None
+        if not self.registry.has_provider(fallback_id):
+            return None
+
+        fb_row = self.get_provider_row(db, fallback_id)
+        if fb_row.provider_type != ProviderType.CLOUD.value or not fb_row.is_enabled:
+            return None
+        if fb_row.requires_api_key and not self.has_provider_credential(fb_row.provider_id):
+            return None
+
+        try:
+            verify_persisted_row_free_eligible(fb_row)
+            return self.resolve_provider(db, fb_row.provider_id, require_enabled=True)
+        except AIProviderError:
+            return None
 
     def ensure_row_selectable(self, db: Session, row: AIProviderConfig) -> None:
         """Enforce zero-cost eligibility, cloud permission, and enabled state before use."""
@@ -253,8 +323,9 @@ class AIProviderManager:
         request: AIGenerationRequest,
         *,
         provider_id: str | None = None,
+        allow_cloud_fallback: bool = False,
     ) -> AIGenerationResult:
-        """Route a unary inference request strictly to the selected free provider."""
+        """Route a unary inference request strictly to the selected free provider (or user-approved fallback)."""
         provider, _ = self.resolve_provider(
             db,
             provider_id,
@@ -262,7 +333,40 @@ class AIProviderManager:
             timeout_override=request.timeout_seconds,
             require_enabled=True,
         )
-        return await provider.generate(request)
+        try:
+            return await provider.generate(request)
+        except AIProviderError as exc:
+            if not allow_cloud_fallback:
+                raise
+            resolved_fb = self._resolve_approved_cloud_fallback(db, provider.provider_id, exc)
+            if resolved_fb is None:
+                raise
+            fb_provider, _ = resolved_fb
+            _audit_manager.record(
+                db,
+                level=LogLevel.INFO,
+                event_type="ai.cloud_fallback_used",
+                message=(
+                    f"Falling back from local '{provider.provider_id}' to explicitly approved "
+                    f"free cloud provider '{fb_provider.provider_id}' ({exc.ai_error_code.value})."
+                ),
+                metadata={
+                    "fallback_from": provider.provider_id,
+                    "fallback_to": fb_provider.provider_id,
+                    "reason": exc.ai_error_code.value,
+                },
+            )
+            fb_request = replace(request, model=None)
+            fb_result = await fb_provider.generate(fb_request)
+            fb_meta = dict(fb_result.raw_metadata or {})
+            fb_meta.update(
+                {
+                    "fallback_used": True,
+                    "fallback_from": provider.provider_id,
+                    "fallback_reason": exc.ai_error_code.value,
+                }
+            )
+            return replace(fb_result, raw_metadata=fb_meta)
 
     async def generate_stream(
         self,
@@ -270,6 +374,7 @@ class AIProviderManager:
         request: AIGenerationRequest,
         *,
         provider_id: str | None = None,
+        allow_cloud_fallback: bool = False,
     ) -> AsyncIterator[AIStreamChunk]:
         """Route a streaming inference request strictly to the selected free provider."""
         provider, _ = self.resolve_provider(
@@ -279,8 +384,36 @@ class AIProviderManager:
             timeout_override=request.timeout_seconds,
             require_enabled=True,
         )
-        async for chunk in provider.generate_stream(request):
-            yield chunk
+        emitted_any = False
+        try:
+            async for chunk in provider.generate_stream(request):
+                emitted_any = True
+                yield chunk
+            return
+        except AIProviderError as exc:
+            if emitted_any or not allow_cloud_fallback:
+                raise
+            resolved_fb = self._resolve_approved_cloud_fallback(db, provider.provider_id, exc)
+            if resolved_fb is None:
+                raise
+            fb_provider, _ = resolved_fb
+            _audit_manager.record(
+                db,
+                level=LogLevel.INFO,
+                event_type="ai.cloud_fallback_used",
+                message=(
+                    f"Streaming fallback from local '{provider.provider_id}' to explicitly approved "
+                    f"free cloud provider '{fb_provider.provider_id}' ({exc.ai_error_code.value})."
+                ),
+                metadata={
+                    "fallback_from": provider.provider_id,
+                    "fallback_to": fb_provider.provider_id,
+                    "reason": exc.ai_error_code.value,
+                },
+            )
+            fb_request = replace(request, model=None)
+            async for chunk in fb_provider.generate_stream(fb_request):
+                yield chunk
 
     async def pull_model(
         self,

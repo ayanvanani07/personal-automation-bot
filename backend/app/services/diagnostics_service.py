@@ -40,7 +40,7 @@ from app.utils.path_utils import is_frozen
 logger = logging.getLogger(__name__)
 
 _TOKEN_FRAGMENT_RE = re.compile(
-    r"(?:gh[pousr]_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,}|ya29\.[A-Za-z0-9_.-]{10,})"
+    r"(?:gh[pousr]_[A-Za-z0-9_]{12,}|gsk_[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{12,}|ya29\.[A-Za-z0-9_.-]{10,})"
 )
 
 

@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 15.1 Security Remediation & Release Verification Closure Complete (`0.14.0-rc.1`)**
-> Phase 15.1 eliminates all critical/high desktop build advisories (`electron@45.8.3`, `electron-builder@26.18.1`, `esbuild@0.25.12`, `tar@8.2.3` override -> `0` prod / `0` crit / `0` high vulnerabilities), closes the browser DNS-rebinding & `public->local` redirect boundary around `browser_allowed_local_hosts` (`test_phase15_1_browser_ssrf.py`), upgrades `scripts/run-two-hour-soak.ps1` with CPU/WS/DB telemetry, rebuilds `Personal-Automation-Bot-Setup.exe`, and maintains strict verified status reporting across external release gates on top of all Phase 1–15 capabilities.
+> **Current Status — Phase 15.2 Multi-Provider AI Connectivity Complete (`0.14.0-rc.1`)**
+> Phase 15.2 completes full multi-provider AI integration across **Ollama** (local AI default), **Google Gemini** (free tier), **Groq** (free tier), and **OpenRouter** (`:free` / `openrouter/free` models only) via the unified `AIProvider` & `AIOrchestrator` architecture—complete with DPAPI vault storage, `gsk_` / `sk-or-` / `AIza` log redaction, per-provider timeouts, explicit `disconnect`, `last_connected_at` / `last_error` telemetry, manual switching in Settings & Assistant, and opt-in approved cloud fallback (`cloud_fallback_enabled=false` by default). See [Phase 15.2 Multi-Provider AI Report](docs/PHASE15_2_MULTI_PROVIDER_AI_REPORT.md) and [Phase 15.1 Security Remediation Report](docs/PHASE15_1_SECURITY_REMEDIATION_REPORT.md).
 
 ---
 
@@ -78,7 +78,7 @@ To stop background dev processes cleanly:
 - `GET /api/v1/approvals`, `POST /api/v1/approvals`, `POST /api/v1/approvals/{id}/approve|reject` — Approval queue & snapshot verification
 - `GET /api/v1/tools`, `PATCH /api/v1/tools/{name}`, `POST /api/v1/tools/{name}/execute` — Tool registry & permission-gated execution
 - `GET /api/v1/settings/credentials`, `PUT|DELETE /api/v1/settings/credentials/{key}` — Write-only DPAPI encrypted credentials
-- `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/test-connection`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Zero-cost AI provider configuration, discovery, and test inference
+- `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/test-connection`, `POST /api/v1/ai/providers/{id}/disconnect`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Multi-provider zero-cost AI configuration (`ollama`, `gemini`, `groq`, `openrouter`), discovery, disconnect, explicit cloud fallback, and test inference
 - `POST /api/v1/ai/understand`, `POST /api/v1/ai/plan`, `POST /api/v1/ai/chat`, `POST /api/v1/ai/conversations/{id}/continue`, `GET /api/v1/ai/plans`, `GET /api/v1/ai/plans/{id}`, `POST /api/v1/ai/plans/{id}/validate|cancel` — AI orchestration, clarification, and validated plan previews (no direct tool execution)
 - `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `DELETE /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, terminal cleanup, and audit logs
 - `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
@@ -101,6 +101,7 @@ To stop background dev processes cleanly:
 - [Threat Model](docs/THREAT_MODEL.md)
 - [Phase 15 Security Audit Report](docs/PHASE15_SECURITY_AUDIT_REPORT.md)
 - [Phase 15.1 Security Remediation Report](docs/PHASE15_1_SECURITY_REMEDIATION_REPORT.md)
+- [Phase 15.2 Multi-Provider AI Report](docs/PHASE15_2_MULTI_PROVIDER_AI_REPORT.md)
 - [Dependency Security Remediation](docs/DEPENDENCY_SECURITY_REMEDIATION.md)
 - [Browser SSRF Remediation](docs/BROWSER_SSRF_REMEDIATION.md)
 - [Security Testing Guide](docs/SECURITY_TESTING_GUIDE.md)

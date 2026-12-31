@@ -37,6 +37,9 @@ class AIProviderStatusResponse(BaseModel):
     free_tier_notes: str | None = None
     documentation_url: str | None = None
     last_tested_at: datetime | None = None
+    last_connected_at: datetime | None = None
+    last_error: str | None = None
+    timeout_seconds: float | None = None
     is_free_eligible: bool
     created_at: datetime
     updated_at: datetime
@@ -145,6 +148,8 @@ class AIConfigurationResponse(BaseModel):
     temperature: float
     stream_by_default: bool
     allow_cloud_providers: bool
+    cloud_fallback_enabled: bool = False
+    cloud_fallback_provider_id: str | None = None
     zero_cost_policy_enforced: bool = True
     allow_paid_fallback: bool = False
     active_provider: AIProviderStatusResponse | None = None
@@ -159,11 +164,16 @@ class AIConfigurationUpdateRequest(BaseModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     stream_by_default: bool | None = None
     allow_cloud_providers: bool | None = None
+    cloud_fallback_enabled: bool | None = None
+    cloud_fallback_provider_id: str | None = Field(default=None, max_length=64)
 
-    @field_validator("selected_provider_id")
+    @field_validator("selected_provider_id", "cloud_fallback_provider_id")
     @classmethod
     def _normalize_provider(cls, value: str | None) -> str | None:
-        return value.strip().lower() if value is not None else None
+        if value is None:
+            return None
+        cleaned = value.strip().lower()
+        return cleaned or None
 
 
 class AIChatTurnRequest(BaseModel):

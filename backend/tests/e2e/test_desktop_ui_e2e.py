@@ -256,7 +256,8 @@ def test_phase12_complete_desktop_ui_end_to_end(api_client: TestClient) -> None:
             palette_input.press("Enter")
             page.get_by_role("heading", name="AI Assistant & Structured Planning").wait_for()
 
-            # 4. AI Assistant instruction -> Markdown -> PlanPreview -> Start Execution -> Completed
+            # 4. AI Assistant manual provider switcher visibility & instruction -> Markdown -> PlanPreview -> Start Execution -> Completed
+            page.get_by_label("Switch AI provider").wait_for()
             composer = page.get_by_label("Message input")
             composer.fill("Check system summary information")
             page.get_by_role("button", name="Send", exact=True).click()
@@ -302,7 +303,7 @@ def test_phase12_complete_desktop_ui_end_to_end(api_client: TestClient) -> None:
 
             # 8. History shows the completed execution & delete works cleanly
             page.locator("nav").get_by_role("button", name="History", exact=False).first.click()
-            page.get_by_text("COMPLETED").first.wait_for()
+            page.locator("tbody").get_by_text("COMPLETED").first.wait_for()
 
             # 9. Settings organized sections & persisted startup route across reload
             page.locator("nav").get_by_role("button", name="Settings", exact=False).first.click()
@@ -315,6 +316,9 @@ def test_phase12_complete_desktop_ui_end_to_end(api_client: TestClient) -> None:
                 "Application",
             ):
                 page.get_by_role("tab", name=tab_label).click()
+                if tab_label == "AI Configuration":
+                    for pname in ("Ollama", "Google Gemini", "Groq", "OpenRouter"):
+                        page.get_by_role("heading", name=pname, exact=True).wait_for()
             page.get_by_role("tab", name="General").click()
             page.get_by_label("Startup Workspace").select_option("tools")
             page.get_by_role("button", name="Save General Preferences").click()

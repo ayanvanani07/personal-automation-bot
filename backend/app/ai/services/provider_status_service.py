@@ -1,20 +1,29 @@
-"""Provider configuration, status reporting, and credential wiring service."""
+"""Provider configuration, status reporting, disconnect lifecycle, and credential wiring service."""
+
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
 from app.ai.configuration import (
     AI_SETTING_ALLOW_CLOUD,
+    AI_SETTING_CLOUD_FALLBACK_ENABLED,
+    AI_SETTING_CLOUD_FALLBACK_PROVIDER,
     AI_SETTING_SELECTED_MODEL,
     AI_SETTING_SELECTED_PROVIDER,
     AI_SETTING_STREAM_BY_DEFAULT,
     AI_SETTING_TEMPERATURE,
     AI_SETTING_TIMEOUT_SECONDS,
     GEMINI_PROVIDER_ID,
+    GROQ_PROVIDER_ID,
+    INTERNAL_PROVIDER_CONFIG_KEYS,
     OLLAMA_PROVIDER_ID,
+    OPENROUTER_PROVIDER_ID,
     PROVIDER_SPEC_BY_ID,
     assert_safe_provider_configuration,
     is_gemini_model_free_tier_verified,
+    is_groq_chat_model,
     is_ollama_local_model_tag,
+    is_openrouter_model_free_tier_verified,
     validate_http_base_url,
 )
 from app.ai.exceptions import AIProviderError
@@ -36,6 +45,7 @@ from app.core.constants import (
     SettingValueType,
 )
 from app.core.exceptions import DomainValidationError
+from app.core.logging import redact_sensitive_text
 from app.events.event_manager import EventManager
 from app.events.event_types import EventType
 from app.models.ai_provider import AIProviderConfig
@@ -45,6 +55,49 @@ from app.services import settings_service
 from app.utils.datetime_utils import utc_now
 
 _audit_manager = AuditManager()
+
+
+def _parse_optional_iso(raw: object) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        return datetime.fromisoformat(raw.strip())
+    except ValueError:
+        return None
+
+
+def record_provider_probe_state(
+    row: AIProviderConfig,
+    *,
+    success: bool,
+    status: ProviderConnectionStatus,
+    message: str,
+    now: datetime | None = None,
+    clear_history: bool = False,
+) -> None:
+    """Persist safe connection status, last successful timestamp, and redacted last error."""
+    ts = now or utc_now()
+    safe_msg = redact_sensitive_text(message)
+    cfg = dict(row.configuration or {})
+    if clear_history:
+        cfg.pop("last_connected_at", None)
+        cfg.pop("last_error", None)
+        cfg.pop("last_error_at", None)
+    elif success:
+        cfg["last_connected_at"] = ts.isoformat()
+        cfg.pop("last_error", None)
+        cfg.pop("last_error_at", None)
+    else:
+        cfg["last_error"] = safe_msg
+        cfg["last_error_at"] = ts.isoformat()
+
+    row.is_available = success
+    row.connection_status = status.value
+    row.connection_message = safe_msg
+    row.configuration = cfg or None
+    if not clear_history:
+        row.last_tested_at = ts
+    row.updated_at = ts
 
 
 def to_provider_status_response(
@@ -59,6 +112,25 @@ def to_provider_status_response(
         and not row.requires_payment_method
         and not row.requires_billing_account
     )
+    raw_cfg = dict(row.configuration or {})
+    last_connected_at = _parse_optional_iso(raw_cfg.get("last_connected_at"))
+    raw_last_error = raw_cfg.get("last_error")
+    last_error = redact_sensitive_text(str(raw_last_error)) if isinstance(raw_last_error, str) and raw_last_error else None
+
+    raw_timeout = raw_cfg.get("timeout_seconds")
+    try:
+        effective_timeout = (
+            float(raw_timeout)
+            if raw_timeout is not None
+            else float(manager.factory.settings.ai_request_timeout_seconds)
+        )
+    except (TypeError, ValueError):
+        effective_timeout = float(manager.factory.settings.ai_request_timeout_seconds)
+
+    public_cfg = {
+        k: v for k, v in raw_cfg.items() if k not in INTERNAL_PROVIDER_CONFIG_KEYS
+    } or None
+
     return AIProviderStatusResponse(
         provider_id=row.provider_id,
         provider_name=row.provider_name,
@@ -75,11 +147,14 @@ def to_provider_status_response(
         connection_status=ProviderConnectionStatus(row.connection_status),
         connection_message=row.connection_message,
         selected_model=row.selected_model,
-        configuration=row.configuration,
+        configuration=public_cfg,
         free_tier_verified_at=row.free_tier_verified_at,
         free_tier_notes=row.free_tier_notes,
         documentation_url=spec.documentation_url if spec else None,
         last_tested_at=row.last_tested_at,
+        last_connected_at=last_connected_at,
+        last_error=last_error,
+        timeout_seconds=effective_timeout,
         is_free_eligible=is_free_eligible,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -101,6 +176,20 @@ def _validate_provider_model_id(provider_id: str, model_id: str) -> str:
         raise AIProviderError(
             AIErrorCode.PAID_PROVIDER_BLOCKED,
             f"Ollama cloud model '{cleaned}' is not permitted; select a local Ollama model tag.",
+            provider_id=provider_id,
+            model_id=cleaned,
+        )
+    if provider_id == OPENROUTER_PROVIDER_ID and not is_openrouter_model_free_tier_verified(cleaned):
+        raise AIProviderError(
+            AIErrorCode.PAID_PROVIDER_BLOCKED,
+            f"OpenRouter model '{cleaned}' is not a verified $0 free model (:free or openrouter/free) and cannot be selected.",
+            provider_id=provider_id,
+            model_id=cleaned,
+        )
+    if provider_id == GROQ_PROVIDER_ID and not is_groq_chat_model(cleaned):
+        raise AIProviderError(
+            AIErrorCode.MODEL_NOT_AVAILABLE,
+            f"Groq model '{cleaned}' is not a supported chat completion model.",
             provider_id=provider_id,
             model_id=cleaned,
         )
@@ -150,6 +239,10 @@ def update_provider(
                 f"Provider '{row.provider_id}' operates locally and does not accept API keys."
             )
         manager.factory.credential_manager.set_secret(entry.metadata.credential_key, payload.api_key.strip())
+        cfg = dict(row.configuration or {})
+        cfg.pop("last_error", None)
+        cfg.pop("last_error_at", None)
+        row.configuration = cfg or None
         row.is_available = False
         row.connection_status = ProviderConnectionStatus.UNKNOWN.value
         row.connection_message = "API key saved securely. Run Test Connection to verify access."
@@ -159,9 +252,25 @@ def update_provider(
                 f"Provider '{row.provider_id}' does not store an API key."
             )
         manager.factory.credential_manager.delete_secret(entry.metadata.credential_key)
-        row.is_available = False
-        row.connection_status = ProviderConnectionStatus.UNCONFIGURED.value
-        row.connection_message = "API key removed. Save a Free Tier API key to re-enable."
+        record_provider_probe_state(
+            row,
+            success=False,
+            status=ProviderConnectionStatus.UNCONFIGURED,
+            message="API key removed. Save a Free Tier API key to re-enable.",
+            now=now,
+            clear_history=True,
+        )
+        if manager.get_cloud_fallback_provider_id(db) == row.provider_id:
+            settings_service.upsert_setting(
+                db,
+                AI_SETTING_CLOUD_FALLBACK_ENABLED,
+                SettingPutRequest(value="false", value_type=SettingValueType.BOOLEAN),
+            )
+            settings_service.upsert_setting(
+                db,
+                AI_SETTING_CLOUD_FALLBACK_PROVIDER,
+                SettingPutRequest(value=None, value_type=SettingValueType.STRING),
+            )
 
     config = dict(row.configuration or {})
     if "configuration" in fields and payload.configuration is not None:
@@ -236,6 +345,76 @@ def update_provider(
     return to_provider_status_response(row, manager)
 
 
+def disconnect_provider(
+    db: Session,
+    manager: AIProviderManager,
+    provider_id: str,
+    *,
+    event_manager: EventManager | None = None,
+) -> AIProviderStatusResponse:
+    """Disconnect a provider cleanly and purge any stored cloud API key from the DPAPI vault."""
+    row = manager.get_provider_row(db, provider_id)
+    entry = manager.registry.get_entry(row.provider_id)
+    now = utc_now()
+
+    if row.requires_api_key and entry.metadata.credential_key:
+        manager.factory.credential_manager.delete_secret(entry.metadata.credential_key)
+        next_status = ProviderConnectionStatus.UNCONFIGURED
+        next_message = "Disconnected and removed encrypted API key from vault."
+    else:
+        next_status = ProviderConnectionStatus.DISCONNECTED
+        next_message = "Disconnected by user. Run Test Connection to reconnect."
+
+    record_provider_probe_state(
+        row,
+        success=False,
+        status=next_status,
+        message=next_message,
+        now=now,
+        clear_history=True,
+    )
+
+    if manager.get_cloud_fallback_provider_id(db) == row.provider_id:
+        settings_service.upsert_setting(
+            db,
+            AI_SETTING_CLOUD_FALLBACK_ENABLED,
+            SettingPutRequest(value="false", value_type=SettingValueType.BOOLEAN),
+        )
+        settings_service.upsert_setting(
+            db,
+            AI_SETTING_CLOUD_FALLBACK_PROVIDER,
+            SettingPutRequest(value=None, value_type=SettingValueType.STRING),
+        )
+
+    db.commit()
+    db.refresh(row)
+
+    _audit_manager.record(
+        db,
+        level=LogLevel.INFO,
+        event_type="ai.provider_disconnected",
+        message=f"Disconnected AI provider '{row.provider_id}'.",
+        metadata={
+            "provider_id": row.provider_id,
+            "connection_status": row.connection_status,
+            "credential_removed": bool(row.requires_api_key),
+        },
+    )
+
+    if event_manager is not None:
+        event_manager.publish_sync(
+            EventType.AI_PROVIDER_STATUS_CHANGED,
+            {
+                "provider_id": row.provider_id,
+                "is_enabled": row.is_enabled,
+                "is_available": row.is_available,
+                "connection_status": row.connection_status,
+            },
+        )
+
+    return to_provider_status_response(row, manager)
+
+
 def get_configuration(
     db: Session,
     manager: AIProviderManager,
@@ -261,6 +440,8 @@ def get_configuration(
         temperature=float(raw_temp or "0.2"),
         stream_by_default=(raw_stream or "true").strip().lower() in {"true", "1", "yes"},
         allow_cloud_providers=manager.is_cloud_allowed(db),
+        cloud_fallback_enabled=manager.is_cloud_fallback_enabled(db),
+        cloud_fallback_provider_id=manager.get_cloud_fallback_provider_id(db),
         zero_cost_policy_enforced=True,
         allow_paid_fallback=False,
         active_provider=to_provider_status_response(active_row, manager),
@@ -367,6 +548,64 @@ def update_configuration(
                 value="true" if payload.stream_by_default else "false",
                 value_type=SettingValueType.BOOLEAN,
             ),
+        )
+
+    if "cloud_fallback_provider_id" in fields:
+        if payload.cloud_fallback_provider_id is None:
+            settings_service.upsert_setting(
+                db,
+                AI_SETTING_CLOUD_FALLBACK_PROVIDER,
+                SettingPutRequest(value=None, value_type=SettingValueType.STRING),
+            )
+        else:
+            fb_row = manager.get_provider_row(db, payload.cloud_fallback_provider_id)
+            verify_persisted_row_free_eligible(fb_row)
+            if fb_row.provider_type != ProviderType.CLOUD.value:
+                raise DomainValidationError(
+                    "Explicit cloud fallback target must be an eligible free cloud provider (gemini, groq, or openrouter)."
+                )
+            settings_service.upsert_setting(
+                db,
+                AI_SETTING_CLOUD_FALLBACK_PROVIDER,
+                SettingPutRequest(value=fb_row.provider_id, value_type=SettingValueType.STRING),
+            )
+
+    if "cloud_fallback_enabled" in fields and payload.cloud_fallback_enabled is not None:
+        if payload.cloud_fallback_enabled:
+            if not manager.is_cloud_allowed(db):
+                raise AIProviderError(
+                    AIErrorCode.PROVIDER_DISABLED,
+                    "Enable cloud AI providers before opting into explicit cloud fallback.",
+                    provider_id=target_row.provider_id,
+                )
+            effective_fb_id = manager.get_cloud_fallback_provider_id(db)
+            if not effective_fb_id:
+                raise DomainValidationError(
+                    "Select an eligible cloud_fallback_provider_id before enabling cloud fallback."
+                )
+            fb_row = manager.get_provider_row(db, effective_fb_id)
+            manager.ensure_row_selectable(db, fb_row)
+            if fb_row.requires_api_key and not manager.has_provider_credential(fb_row.provider_id):
+                raise AIProviderError(
+                    AIErrorCode.PROVIDER_NOT_CONFIGURED,
+                    f"Configure an API key for '{fb_row.provider_id}' before enabling it as cloud fallback.",
+                    provider_id=fb_row.provider_id,
+                )
+        settings_service.upsert_setting(
+            db,
+            AI_SETTING_CLOUD_FALLBACK_ENABLED,
+            SettingPutRequest(
+                value="true" if payload.cloud_fallback_enabled else "false",
+                value_type=SettingValueType.BOOLEAN,
+                description="Explicit user consent for local Ollama -> approved free cloud fallback.",
+            ),
+        )
+
+    if "allow_cloud_providers" in fields and payload.allow_cloud_providers is False:
+        settings_service.upsert_setting(
+            db,
+            AI_SETTING_CLOUD_FALLBACK_ENABLED,
+            SettingPutRequest(value="false", value_type=SettingValueType.BOOLEAN),
         )
 
     _audit_manager.record(

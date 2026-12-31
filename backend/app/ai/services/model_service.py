@@ -13,6 +13,7 @@ from app.ai.schemas import (
     HardwareProfileResponse,
     ModelRecommendationResponse,
 )
+from app.ai.services.provider_status_service import record_provider_probe_state
 from app.core.constants import AIErrorCode, LogLevel, ProviderConnectionStatus
 from app.events.event_manager import EventManager
 from app.events.event_types import EventType
@@ -63,25 +64,31 @@ async def discover_models(
     except AIProviderError as exc:
         now = utc_now()
         if exc.ai_error_code == AIErrorCode.PROVIDER_NOT_CONFIGURED:
-            row.connection_status = ProviderConnectionStatus.UNCONFIGURED.value
-            row.is_available = False
+            err_status = ProviderConnectionStatus.UNCONFIGURED
         elif exc.ai_error_code == AIErrorCode.FREE_QUOTA_EXHAUSTED:
-            row.connection_status = ProviderConnectionStatus.QUOTA_EXHAUSTED.value
-            row.is_available = False
+            err_status = ProviderConnectionStatus.QUOTA_EXHAUSTED
         elif exc.ai_error_code in {AIErrorCode.CONNECTION_FAILED, AIErrorCode.PROVIDER_UNAVAILABLE}:
-            row.connection_status = ProviderConnectionStatus.DISCONNECTED.value
-            row.is_available = False
-        row.connection_message = exc.message
-        row.updated_at = now
+            err_status = ProviderConnectionStatus.DISCONNECTED
+        else:
+            err_status = ProviderConnectionStatus.ERROR
+        record_provider_probe_state(
+            row,
+            success=False,
+            status=err_status,
+            message=exc.message,
+            now=now,
+        )
         db.commit()
         raise
 
     now = utc_now()
-    row.is_available = True
-    row.connection_status = ProviderConnectionStatus.CONNECTED.value
-    row.connection_message = f"Discovered {len(discovered)} available model(s)."
-    row.last_tested_at = now
-    row.updated_at = now
+    record_provider_probe_state(
+        row,
+        success=True,
+        status=ProviderConnectionStatus.CONNECTED,
+        message=f"Discovered {len(discovered)} available model(s).",
+        now=now,
+    )
     db.commit()
 
     if event_manager is not None:
