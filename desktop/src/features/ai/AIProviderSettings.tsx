@@ -376,6 +376,10 @@ export function AIProviderSettings() {
     return () => unsubscribe();
   }, [loadAIState]);
 
+  useEffect(() => () => {
+    testAbortRef.current?.abort();
+  }, []);
+
   const hasActiveCooldown = providers.some(
     (item) => computeCooldownRemainingSec(item.cooldown_until, nowMs) > 0,
   );
@@ -1051,6 +1055,7 @@ export function AIProviderSettings() {
         const apiErr = error instanceof ApiError ? error : null;
         const message = apiErr ? apiErr.message : 'AI generation failed.';
         setTestError(message);
+        setTestMeta('Failed');
         if (apiErr?.code === 'FREE_QUOTA_EXHAUSTED') {
           setLastQuotaAlert(message);
         }
@@ -1218,7 +1223,10 @@ export function AIProviderSettings() {
         </div>
 
         <div className="ai-settings__provider-cards">
-          {providers.map((provider) => {
+          {providers.length === 0 ? (
+            <p className="ai-settings__note">No AI providers are currently registered.</p>
+          ) : (
+            providers.map((provider) => {
             const isSelected = config?.selected_provider_id === provider.provider_id;
             const meta = CLOUD_PROVIDER_META[provider.provider_id];
             const modelState = modelsByProvider[provider.provider_id];
@@ -1333,9 +1341,9 @@ export function AIProviderSettings() {
                   provider.selected_model &&
                   provider.selected_model_available === false && (
                     <p className="ai-settings__warning-line mono" role="status">
-                      Selected {extendedLabel} model &apos;{provider.selected_model}&apos; is
-                      deprecated or unavailable. Click Refresh Models and choose an active Free Tier
-                      model.
+                      {extendedPid === 'openrouter'
+                        ? `Selected OpenRouter model '${provider.selected_model}' is unavailable, lacks verified pricing, or is blocked under Free Models Only mode. Choose an eligible model or update OpenRouter settings.`
+                        : `Selected ${extendedLabel} model '${provider.selected_model}' is deprecated or unavailable. Click Refresh Models and choose an active Free Tier model.`}
                     </p>
                   )}
 
@@ -2101,7 +2109,8 @@ export function AIProviderSettings() {
                 )}
               </article>
             );
-          })}
+          })
+          )}
         </div>
       </section>
 
@@ -2278,8 +2287,14 @@ export function AIProviderSettings() {
       <section className="settings-page__panel">
         <div className="settings-page__header">
           <h2>Provider Connection Inference Test</h2>
-          <span className="settings-page__hint">
-            Uses unified AIProviderManager ({config?.selected_provider_id ?? 'ollama'})
+          <span className="settings-page__hint mono">
+            Uses unified AIProviderManager ({config?.selected_provider_id ?? 'ollama'} /{' '}
+            {config?.selected_model_id ?? 'provider default'})
+            {activeProvider &&
+            (activeProvider.connection_status === 'disconnected' ||
+              activeProvider.connection_status === 'unconfigured')
+              ? ` · ${formatStatusLabel(activeProvider.connection_status)}`
+              : ''}
           </span>
         </div>
 

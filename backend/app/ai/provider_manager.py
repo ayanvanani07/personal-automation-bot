@@ -271,6 +271,18 @@ class AIProviderManager:
                 f"AI provider '{row.provider_id}' is currently disabled.",
                 provider_id=row.provider_id,
             )
+        if bool((row.configuration or {}).get("user_disconnected")):
+            raise AIProviderError(
+                AIErrorCode.PROVIDER_DISABLED,
+                f"AI provider '{row.provider_id}' is currently disconnected. Click Connect or Test Connection first.",
+                provider_id=row.provider_id,
+            )
+        if row.requires_api_key and not self.has_provider_credential(row.provider_id):
+            raise AIProviderError(
+                AIErrorCode.PROVIDER_NOT_CONFIGURED,
+                f"{row.provider_name} API key is not configured. Save a valid key in Settings before running requests.",
+                provider_id=row.provider_id,
+            )
 
     def resolve_provider(
         self,

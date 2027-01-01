@@ -31,6 +31,7 @@ from app.ai.schemas import (
 )
 from app.ai.services.provider_status_service import (
     auto_select_available_model_if_needed,
+    get_provider_state_revision,
     record_provider_probe_state,
 )
 from app.core.constants import (
@@ -179,6 +180,7 @@ async def discover_models(
             for rec in recs
         ]
 
+    start_revision = get_provider_state_revision(row)
     free_models_only: bool | None = None
     total_discovered_count: int | None = None
     excluded_models_count: int | None = None
@@ -206,6 +208,10 @@ async def discover_models(
             discovered_ids = [m.id for m in selectable]
             returned_models = selectable
     except AIProviderError as exc:
+        db.expire(row)
+        db.refresh(row)
+        if get_provider_state_revision(row) != start_revision:
+            raise
         now = utc_now()
         if exc.ai_error_code == AIErrorCode.PROVIDER_NOT_CONFIGURED:
             err_status = ProviderConnectionStatus.UNCONFIGURED
@@ -230,29 +236,33 @@ async def discover_models(
         db.commit()
         raise
 
-    now = utc_now()
-    record_provider_probe_state(
-        row,
-        success=True,
-        status=ProviderConnectionStatus.CONNECTED,
-        message=f"Discovered {len(discovered_ids)} selectable model(s).",
-        now=now,
-        installed_models=discovered_ids,
-        ollama_installed=True if target_id == OLLAMA_PROVIDER_ID else None,
-        catalog_by_id=catalog_by_id,
-        catalog_fetched_at=catalog_fetched_at,
-    )
-    auto_select_available_model_if_needed(db, manager, row, discovered_ids)
-    db.commit()
-
-    if event_manager is not None:
-        event_manager.publish_sync(
-            EventType.AI_MODEL_AVAILABILITY_CHANGED,
-            {
-                "provider_id": row.provider_id,
-                "available_models_count": len(discovered_ids),
-            },
+    db.expire(row)
+    db.refresh(row)
+    if get_provider_state_revision(row) == start_revision:
+        now = utc_now()
+        record_provider_probe_state(
+            row,
+            success=True,
+            status=ProviderConnectionStatus.CONNECTED,
+            message=f"Discovered {len(discovered_ids)} selectable model(s).",
+            now=now,
+            clear_user_disconnected=True,
+            installed_models=discovered_ids,
+            ollama_installed=True if target_id == OLLAMA_PROVIDER_ID else None,
+            catalog_by_id=catalog_by_id,
+            catalog_fetched_at=catalog_fetched_at,
         )
+        auto_select_available_model_if_needed(db, manager, row, discovered_ids)
+        db.commit()
+
+        if event_manager is not None:
+            event_manager.publish_sync(
+                EventType.AI_MODEL_AVAILABILITY_CHANGED,
+                {
+                    "provider_id": row.provider_id,
+                    "available_models_count": len(discovered_ids),
+                },
+            )
 
     selected_model = manager.get_selected_model_id(db, row.provider_id)
     selected_available = (selected_model in discovered_ids) if selected_model else None

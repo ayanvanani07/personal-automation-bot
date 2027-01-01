@@ -602,6 +602,8 @@ class OllamaClient:
                         body_bytes.decode("utf-8", errors="replace"),
                         model_id=model_id,
                     )
+                emitted_any = False
+                done_emitted = False
                 async for line in resp.aiter_lines():
                     stripped = line.strip()
                     if not stripped:
@@ -621,6 +623,8 @@ class OllamaClient:
                         raise self._map_http_error(500, parsed.error, model_id=model_id)
 
                     delta = parsed.message.content if parsed.message else ""
+                    if done_emitted and not delta:
+                        continue
                     total_chars += len(delta)
                     if total_chars > OLLAMA_MAX_STREAM_CHARS:
                         raise AIProviderError(
@@ -630,23 +634,31 @@ class OllamaClient:
                             model_id=model_id,
                         )
 
+                    emitted_any = True
+                    is_done = bool(parsed.done) and not done_emitted
+                    if is_done:
+                        done_emitted = True
                     usage = None
-                    if parsed.done:
-                        total = None
-                        if parsed.prompt_eval_count is not None or parsed.eval_count is not None:
-                            total = (parsed.prompt_eval_count or 0) + (parsed.eval_count or 0)
+                    if is_done and (parsed.prompt_eval_count is not None or parsed.eval_count is not None):
                         usage = AIUsageStats(
                             prompt_tokens=parsed.prompt_eval_count,
                             completion_tokens=parsed.eval_count,
-                            total_tokens=total,
+                            total_tokens=(parsed.prompt_eval_count or 0) + (parsed.eval_count or 0),
                         )
                     yield AIStreamChunk(
                         provider_id=OLLAMA_PROVIDER_ID,
                         model=parsed.model or model_id,
                         delta=delta,
-                        done=parsed.done,
+                        done=is_done,
                         finish_reason=parsed.done_reason,
                         usage=usage,
+                    )
+                if not emitted_any:
+                    raise AIProviderError(
+                        AIErrorCode.INVALID_RESPONSE,
+                        "Ollama stream ended without emitting any chunks.",
+                        provider_id=OLLAMA_PROVIDER_ID,
+                        model_id=model_id,
                     )
         except (AIProviderError, asyncio.CancelledError):
             raise

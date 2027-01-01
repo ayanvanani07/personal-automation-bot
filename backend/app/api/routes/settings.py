@@ -5,7 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.ai import AIProviderManager
+from app.ai.services import provider_status_service
 from app.api.dependencies import (
+    get_ai_provider_manager,
     get_credential_manager,
     get_db_session,
     get_event_manager,
@@ -66,10 +69,20 @@ def list_credentials(
 def put_credential(
     key: str,
     payload: CredentialUpsertRequest,
+    db: Annotated[Session, Depends(get_db_session)],
     credential_manager: Annotated[CredentialManager, Depends(get_credential_manager)],
+    ai_manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
 ) -> CredentialMaskedResponse:
     """Encrypt and store a credential without returning or logging its secret value."""
     stored_key = credential_manager.set_secret(key, payload.value)
+    provider_status_service.sync_provider_after_credential_change(
+        db,
+        ai_manager,
+        stored_key,
+        deleted=False,
+        event_manager=event_manager,
+    )
     return CredentialMaskedResponse(key=stored_key)
 
 
@@ -80,11 +93,21 @@ def put_credential(
 )
 def delete_credential(
     key: str,
+    db: Annotated[Session, Depends(get_db_session)],
     credential_manager: Annotated[CredentialManager, Depends(get_credential_manager)],
+    ai_manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
 ) -> None:
     """Remove an encrypted credential by key."""
     if not credential_manager.delete_secret(key):
         raise NotFoundError("Credential", key)
+    provider_status_service.sync_provider_after_credential_change(
+        db,
+        ai_manager,
+        key,
+        deleted=True,
+        event_manager=event_manager,
+    )
 
 
 @router.get("/{key}", response_model=SettingResponse, summary="Get setting by key")

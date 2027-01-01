@@ -19,6 +19,7 @@ from app.ai.models import (
 from app.ai.provider_manager import AIProviderManager
 from app.ai.schemas import AIGenerateRequest, AIGenerateResponse, AIUsageResponse
 from app.ai.services.provider_status_service import (
+    get_provider_state_revision,
     record_provider_failure_from_error,
     record_provider_success_metadata,
 )
@@ -139,6 +140,11 @@ async def generate_response(
     target_provider_id = (
         payload.provider_id or manager.get_selected_provider_id(db)
     ).strip().lower()
+    start_revision = (
+        get_provider_state_revision(manager.get_provider_row(db, target_provider_id))
+        if manager.registry.has_provider(target_provider_id)
+        else 0
+    )
 
     try:
         result: AIGenerationResult = await manager.generate(
@@ -150,21 +156,29 @@ async def generate_response(
     except AIProviderError as exc:
         failed_id = (exc.provider_id or target_provider_id).strip().lower()
         if manager.registry.has_provider(failed_id):
-            _handle_provider_failure(
-                db,
-                manager,
-                exc,
-                provider_id=failed_id,
-                event_manager=event_manager,
-            )
+            failed_row = manager.get_provider_row(db, failed_id)
+            db.expire(failed_row)
+            db.refresh(failed_row)
+            if failed_id != target_provider_id or get_provider_state_revision(failed_row) == start_revision:
+                _handle_provider_failure(
+                    db,
+                    manager,
+                    exc,
+                    provider_id=failed_id,
+                    event_manager=event_manager,
+                )
         raise
 
     if manager.registry.has_provider(result.provider_id):
-        record_provider_success_metadata(
-            db,
-            manager.get_provider_row(db, result.provider_id),
-            result.raw_metadata,
-        )
+        success_row = manager.get_provider_row(db, result.provider_id)
+        db.expire(success_row)
+        db.refresh(success_row)
+        if result.provider_id != target_provider_id or get_provider_state_revision(success_row) == start_revision:
+            record_provider_success_metadata(
+                db,
+                success_row,
+                result.raw_metadata,
+            )
 
     _audit_manager.record(
         db,
@@ -217,6 +231,7 @@ async def prepare_and_stream_response(
         timeout_override=domain_req.timeout_seconds,
         require_enabled=True,
     )
+    start_revision = get_provider_state_revision(row)
     if not provider.metadata.supports_streaming:
         raise AIProviderError(
             AIErrorCode.UNSUPPORTED_CAPABILITY,
@@ -234,16 +249,24 @@ async def prepare_and_stream_response(
             ):
                 yield chunk
             if manager.registry.has_provider(row.provider_id):
-                record_provider_success_metadata(db, row)
+                db.expire(row)
+                db.refresh(row)
+                if get_provider_state_revision(row) == start_revision:
+                    record_provider_success_metadata(db, row)
         except AIProviderError as exc:
             failed_id = (exc.provider_id or row.provider_id).strip().lower()
-            _handle_provider_failure(
-                db,
-                manager,
-                exc,
-                provider_id=failed_id if manager.registry.has_provider(failed_id) else row.provider_id,
-                event_manager=event_manager,
-            )
+            if manager.registry.has_provider(failed_id):
+                failed_row = manager.get_provider_row(db, failed_id)
+                db.expire(failed_row)
+                db.refresh(failed_row)
+                if failed_id != row.provider_id or get_provider_state_revision(failed_row) == start_revision:
+                    _handle_provider_failure(
+                        db,
+                        manager,
+                        exc,
+                        provider_id=failed_id,
+                        event_manager=event_manager,
+                    )
             raise
 
     return _iterator()

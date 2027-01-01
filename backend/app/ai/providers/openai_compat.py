@@ -1065,6 +1065,10 @@ class OpenAICompatClient:
 
                 emitted_any = False
                 streamed_chars = 0
+                last_model = normalized_model
+                pending_finish_reason: str | None = None
+                pending_usage: AIUsageStats | None = None
+                done_emitted = False
                 async for raw_line in resp.aiter_lines():
                     line = raw_line.strip()
                     if not line or not line.startswith("data:"):
@@ -1073,6 +1077,16 @@ class OpenAICompatClient:
                     if not data_str:
                         continue
                     if data_str == "[DONE]":
+                        if emitted_any and not done_emitted:
+                            done_emitted = True
+                            yield AIStreamChunk(
+                                provider_id=pid,
+                                model=last_model,
+                                delta="",
+                                done=True,
+                                finish_reason=pending_finish_reason or "stop",
+                                usage=pending_usage,
+                            )
                         if emitted_any:
                             break
                         continue
@@ -1088,28 +1102,31 @@ class OpenAICompatClient:
                             secrets_to_scrub=self._secrets(),
                         ) from exc
 
+                    if parsed.model:
+                        last_model = parsed.model
+
                     delta_text = ""
-                    finish_reason: str | None = None
                     if parsed.choices:
                         first_choice = parsed.choices[0]
                         if first_choice.delta and first_choice.delta.content:
                             delta_text = first_choice.delta.content
-                        finish_reason = first_choice.finish_reason
+                        if first_choice.finish_reason is not None:
+                            pending_finish_reason = first_choice.finish_reason
 
-                    usage = None
-                    is_done = finish_reason is not None
                     if parsed.usage and (
                         parsed.usage.total_tokens is not None
                         or parsed.usage.completion_tokens is not None
+                        or parsed.usage.prompt_tokens is not None
                     ):
-                        is_done = True
-                        usage = AIUsageStats(
+                        pending_usage = AIUsageStats(
                             prompt_tokens=parsed.usage.prompt_tokens,
                             completion_tokens=parsed.usage.completion_tokens,
                             total_tokens=parsed.usage.total_tokens,
                         )
 
-                    if not delta_text and not is_done:
+                    if not delta_text:
+                        if pending_finish_reason is not None or pending_usage is not None:
+                            emitted_any = True
                         continue
 
                     streamed_chars += len(delta_text)
@@ -1125,11 +1142,11 @@ class OpenAICompatClient:
                     emitted_any = True
                     yield AIStreamChunk(
                         provider_id=pid,
-                        model=parsed.model or normalized_model,
+                        model=last_model,
                         delta=delta_text,
-                        done=is_done,
-                        finish_reason=finish_reason,
-                        usage=usage,
+                        done=False,
+                        finish_reason=None,
+                        usage=None,
                     )
 
                 if not emitted_any:
@@ -1139,6 +1156,16 @@ class OpenAICompatClient:
                         provider_id=pid,
                         model_id=normalized_model,
                         secrets_to_scrub=self._secrets(),
+                    )
+                if not done_emitted:
+                    done_emitted = True
+                    yield AIStreamChunk(
+                        provider_id=pid,
+                        model=last_model,
+                        delta="",
+                        done=True,
+                        finish_reason=pending_finish_reason or "stop",
+                        usage=pending_usage,
                     )
         except asyncio.CancelledError:
             raise

@@ -420,6 +420,7 @@ export const apiClient = {
 
     const decoder = new TextDecoder();
     let buffer = '';
+    let doneDelivered = false;
     while (true) {
       const { value, done } = await reader.read();
       if (done) {
@@ -434,10 +435,17 @@ export const apiClient = {
           continue;
         }
         const jsonPart = line.slice(5).trim();
-        if (!jsonPart) {
+        if (!jsonPart || jsonPart === '[DONE]') {
           continue;
         }
-        onFrame(JSON.parse(jsonPart) as AIStreamEventFrame);
+        const parsed = JSON.parse(jsonPart) as AIStreamEventFrame;
+        if (parsed.type === 'done') {
+          if (doneDelivered) {
+            continue;
+          }
+          doneDelivered = true;
+        }
+        onFrame(parsed);
       }
     }
   },

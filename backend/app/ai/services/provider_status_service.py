@@ -80,6 +80,25 @@ def _parse_optional_iso(raw: object) -> datetime | None:
         return None
 
 
+def get_provider_state_revision(row: AIProviderConfig) -> int:
+    """Return monotonic server-side state revision for concurrency race detection."""
+    cfg = row.configuration or {}
+    raw = cfg.get("state_revision", 0)
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _bump_state_revision(cfg: dict[str, object]) -> None:
+    raw = cfg.get("state_revision", 0)
+    try:
+        current = int(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        current = 0
+    cfg["state_revision"] = current + 1
+
+
 def record_provider_probe_state(
     row: AIProviderConfig,
     *,
@@ -88,6 +107,7 @@ def record_provider_probe_state(
     message: str,
     now: datetime | None = None,
     clear_history: bool = False,
+    clear_user_disconnected: bool = False,
     installed_models: list[str] | None = None,
     ollama_installed: bool | None = None,
     rate_limit_state: str | None = None,
@@ -102,6 +122,8 @@ def record_provider_probe_state(
     ts = now or utc_now()
     safe_msg = redact_sensitive_text(message)
     cfg = dict(row.configuration or {})
+    if clear_user_disconnected:
+        cfg.pop("user_disconnected", None)
     if clear_history:
         for key in (
             "last_connected_at",
@@ -243,6 +265,16 @@ def record_provider_failure_from_error(
                 },
             )
     else:
+        if (
+            exc.ai_error_code in {AIErrorCode.MODEL_NOT_FOUND, AIErrorCode.MODEL_NOT_AVAILABLE}
+            and exc.model_id
+            and row.selected_model == exc.model_id
+        ):
+            cfg = dict(row.configuration or {})
+            installed = cfg.get("installed_models")
+            if isinstance(installed, list) and exc.model_id in installed:
+                cfg["installed_models"] = [m for m in installed if m != exc.model_id]
+                row.configuration = cfg
         record_provider_probe_state(
             row,
             success=False,
@@ -465,6 +497,17 @@ def to_provider_status_response(
         k: v for k, v in raw_cfg.items() if k not in INTERNAL_PROVIDER_CONFIG_KEYS
     } or None
 
+    has_api_key = manager.has_provider_credential(row.provider_id)
+    effective_conn_status = ProviderConnectionStatus(row.connection_status)
+    effective_is_available = row.is_available
+    effective_message = row.connection_message
+    if row.requires_api_key and not has_api_key:
+        effective_is_available = False
+        if effective_conn_status == ProviderConnectionStatus.CONNECTED:
+            effective_conn_status = ProviderConnectionStatus.UNCONFIGURED
+            effective_message = "API key missing from DPAPI vault. Save a valid key to reconnect."
+            selected_model_available = False if row.selected_model else None
+
     return AIProviderStatusResponse(
         provider_id=row.provider_id,
         provider_name=row.provider_name,
@@ -475,11 +518,11 @@ def to_provider_status_response(
         requires_billing_account=row.requires_billing_account,
         supports_streaming=row.supports_streaming,
         supports_structured_output=row.supports_structured_output,
-        is_available=row.is_available,
+        is_available=effective_is_available,
         is_enabled=row.is_enabled,
-        has_api_key=manager.has_provider_credential(row.provider_id),
-        connection_status=ProviderConnectionStatus(row.connection_status),
-        connection_message=row.connection_message,
+        has_api_key=has_api_key,
+        connection_status=effective_conn_status,
+        connection_message=effective_message,
         selected_model=row.selected_model,
         configuration=public_cfg,
         free_tier_verified_at=row.free_tier_verified_at,
@@ -663,6 +706,8 @@ def update_provider(
         cfg.pop("last_error", None)
         cfg.pop("last_error_at", None)
         cfg.pop("installed_models", None)
+        cfg.pop("user_disconnected", None)
+        _bump_state_revision(cfg)
         row.configuration = cfg or None
         row.is_available = False
         row.connection_status = ProviderConnectionStatus.UNKNOWN.value
@@ -680,7 +725,11 @@ def update_provider(
             message="API key removed. Save a Free Tier API key to re-enable.",
             now=now,
             clear_history=True,
+            clear_user_disconnected=True,
         )
+        cfg = dict(row.configuration or {})
+        _bump_state_revision(cfg)
+        row.configuration = cfg
         if manager.get_cloud_fallback_provider_id(db) == row.provider_id:
             settings_service.upsert_setting(
                 db,
@@ -735,6 +784,7 @@ def update_provider(
         else:
             normalized_url = validate_http_base_url(payload.base_url)
         config["base_url"] = normalized_url
+        _bump_state_revision(config)
         row.configuration = config
         row.is_available = False
         row.connection_status = ProviderConnectionStatus.UNKNOWN.value
@@ -829,8 +879,13 @@ def update_provider(
 
     if "is_enabled" in fields and payload.is_enabled is not None:
         row.is_enabled = payload.is_enabled
+        cfg = dict(row.configuration or {})
+        _bump_state_revision(cfg)
         if not row.is_enabled:
             row.is_available = False
+        else:
+            cfg.pop("user_disconnected", None)
+        row.configuration = cfg
 
     row.updated_at = now
     db.commit()
@@ -892,6 +947,10 @@ def disconnect_provider(
         now=now,
         clear_history=True,
     )
+    cfg = dict(row.configuration or {})
+    cfg["user_disconnected"] = True
+    _bump_state_revision(cfg)
+    row.configuration = cfg
 
     if manager.get_cloud_fallback_provider_id(db) == row.provider_id:
         settings_service.upsert_setting(
@@ -932,6 +991,79 @@ def disconnect_provider(
         )
 
     return to_provider_status_response(row, manager)
+
+
+def sync_provider_after_credential_change(
+    db: Session,
+    manager: AIProviderManager,
+    credential_key: str,
+    *,
+    deleted: bool,
+    event_manager: EventManager | None = None,
+) -> None:
+    """Keep AIProviderConfig synchronized whenever DPAPI vault entries are mutated directly."""
+    normalized_key = credential_key.strip().lower()
+    manager.sync_providers_to_db(db)
+    for meta in manager.registry.list_metadata():
+        if not meta.credential_key or meta.credential_key.strip().lower() != normalized_key:
+            continue
+        row = manager.get_provider_row(db, meta.provider_id)
+        now = utc_now()
+        if deleted:
+            record_provider_probe_state(
+                row,
+                success=False,
+                status=ProviderConnectionStatus.UNCONFIGURED,
+                message="API key deleted via Credential Manager. Save a key to re-enable.",
+                now=now,
+                clear_history=True,
+                clear_user_disconnected=True,
+            )
+            cfg = dict(row.configuration or {})
+            _bump_state_revision(cfg)
+            row.configuration = cfg
+            if manager.get_cloud_fallback_provider_id(db) == row.provider_id:
+                settings_service.upsert_setting(
+                    db,
+                    AI_SETTING_CLOUD_FALLBACK_ENABLED,
+                    SettingPutRequest(value="false", value_type=SettingValueType.BOOLEAN),
+                )
+                settings_service.upsert_setting(
+                    db,
+                    AI_SETTING_CLOUD_FALLBACK_PROVIDER,
+                    SettingPutRequest(value=None, value_type=SettingValueType.STRING),
+                )
+        else:
+            cfg = dict(row.configuration or {})
+            cfg.pop("last_error", None)
+            cfg.pop("last_error_at", None)
+            cfg.pop("installed_models", None)
+            cfg.pop("user_disconnected", None)
+            _bump_state_revision(cfg)
+            row.configuration = cfg
+            row.is_available = False
+            row.connection_status = ProviderConnectionStatus.UNKNOWN.value
+            row.connection_message = "Credential updated in DPAPI vault. Run Test Connection to verify."
+            row.updated_at = now
+        db.commit()
+        db.refresh(row)
+        _audit_manager.record(
+            db,
+            level=LogLevel.INFO,
+            event_type="ai.provider_credential_synced",
+            message=f"Synchronized provider '{row.provider_id}' after vault credential {'removal' if deleted else 'update'}.",
+            metadata={"provider_id": row.provider_id, "deleted": deleted},
+        )
+        if event_manager is not None:
+            event_manager.publish_sync(
+                EventType.AI_PROVIDER_STATUS_CHANGED,
+                {
+                    "provider_id": row.provider_id,
+                    "is_enabled": row.is_enabled,
+                    "is_available": row.is_available,
+                    "connection_status": row.connection_status,
+                },
+            )
 
 
 def get_configuration(

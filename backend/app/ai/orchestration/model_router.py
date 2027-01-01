@@ -7,6 +7,7 @@ from app.ai.models import AIGenerationRequest, AIGenerationResult
 from app.ai.orchestration.exceptions import map_provider_error
 from app.ai.provider_manager import AIProviderManager
 from app.ai.services.provider_status_service import (
+    get_provider_state_revision,
     record_provider_failure_from_error,
     record_provider_success_metadata,
 )
@@ -65,9 +66,11 @@ class ModelRouter:
         )
         effective_model = model_id
         provider_cfg: dict[str, object] = {}
+        start_revision = 0
         if self._provider_manager.registry.has_provider(resolved_provider_id):
             row = self._provider_manager.get_provider_row(db, resolved_provider_id)
             provider_cfg = dict(row.configuration or {})
+            start_revision = get_provider_state_revision(row)
             if effective_model is None:
                 effective_model = self._provider_manager.get_selected_model_id(
                     db, resolved_provider_id
@@ -108,15 +111,27 @@ class ModelRouter:
             )
         except AIProviderError as exc:
             failed_id = (exc.provider_id or resolved_provider_id).strip().lower()
-            self._persist_failure_if_applicable(db, failed_id, exc)
+            self._persist_failure_if_applicable(
+                db,
+                failed_id,
+                exc,
+                expected_revision=start_revision if failed_id == resolved_provider_id else None,
+            )
             raise map_provider_error(exc) from exc
 
         if self._provider_manager.registry.has_provider(result.provider_id):
-            record_provider_success_metadata(
-                db,
-                self._provider_manager.get_provider_row(db, result.provider_id),
-                result.raw_metadata,
-            )
+            success_row = self._provider_manager.get_provider_row(db, result.provider_id)
+            db.expire(success_row)
+            db.refresh(success_row)
+            if (
+                result.provider_id != resolved_provider_id
+                or get_provider_state_revision(success_row) == start_revision
+            ):
+                record_provider_success_metadata(
+                    db,
+                    success_row,
+                    result.raw_metadata,
+                )
 
         if self._event_manager is not None:
             self._event_manager.publish_sync(
@@ -135,10 +150,16 @@ class ModelRouter:
         db: Session,
         provider_id: str,
         exc: AIProviderError,
+        *,
+        expected_revision: int | None = None,
     ) -> None:
         if not self._provider_manager.registry.has_provider(provider_id):
             return
         row = self._provider_manager.get_provider_row(db, provider_id)
+        db.expire(row)
+        db.refresh(row)
+        if expected_revision is not None and get_provider_state_revision(row) != expected_revision:
+            return
         record_provider_failure_from_error(
             db,
             row,

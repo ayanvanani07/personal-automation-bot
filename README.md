@@ -114,6 +114,7 @@ To stop background dev processes cleanly:
 - [Gemini Integration Guide](docs/GEMINI_INTEGRATION_GUIDE.md)
 - [Groq Integration Guide](docs/GROQ_INTEGRATION_GUIDE.md)
 - [OpenRouter Integration Guide](docs/OPENROUTER_INTEGRATION_GUIDE.md)
+- [Unified AI Provider Audit Report](docs/UNIFIED_AI_PROVIDER_AUDIT_REPORT.md)
 - [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
 - [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)

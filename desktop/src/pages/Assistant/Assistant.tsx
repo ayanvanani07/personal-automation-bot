@@ -205,7 +205,12 @@ export function Assistant() {
         setStageMessage(`Detected intent: ${intent}`);
       } else if (event.event_type === 'ai.plan_validation_completed') {
         setStageMessage('Validated against policy engine');
-      } else if (event.event_type === 'ai.provider_status_changed') {
+      } else if (
+        event.event_type === 'ai.provider_status_changed' ||
+        event.event_type === 'ai.provider_connection_failed' ||
+        event.event_type === 'ai.provider_quota_exhausted' ||
+        event.event_type === 'ai.model_availability_changed'
+      ) {
         void apiClient.getAIConfiguration().then(setAiConfig).catch(() => {});
         void apiClient.listAIProviders().then(setProviders).catch(() => {});
       }
@@ -221,6 +226,10 @@ export function Assistant() {
       }
     });
   }, [activePlan?.id, loadExecutionForPlan]);
+
+  useEffect(() => () => {
+    abortControllerRef.current?.abort();
+  }, []);
 
   const filteredConversations = useMemo(() => {
     const q = conversationSearch.trim().toLowerCase();
@@ -604,6 +613,7 @@ export function Assistant() {
               value={aiConfig?.selected_provider_id ?? 'ollama'}
               onChange={(e) => {
                 const nextId = e.target.value;
+                abortControllerRef.current?.abort();
                 void apiClient
                   .updateAIConfiguration({ selected_provider_id: nextId })
                   .then((updatedCfg) => {

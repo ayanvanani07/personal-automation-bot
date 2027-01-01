@@ -7,6 +7,7 @@ from app.ai.provider_manager import AIProviderManager
 from app.ai.schemas import AIConnectionTestResponse
 from app.ai.services.provider_status_service import (
     auto_select_available_model_if_needed,
+    get_provider_state_revision,
     record_provider_probe_state,
 )
 from app.core.constants import LogLevel, ProviderConnectionStatus
@@ -25,8 +26,28 @@ async def test_provider_connection(
     event_manager: EventManager | None = None,
 ) -> AIConnectionTestResponse:
     """Run a real connection probe and persist verified connection state cleanly."""
+    pre_row = manager.get_provider_row(db, provider_id)
+    start_revision = get_provider_state_revision(pre_row)
     result: AIConnectionTestResult = await manager.test_provider_connection(db, provider_id)
     row = manager.get_provider_row(db, provider_id)
+    db.expire(row)
+    db.refresh(row)
+
+    # Guard against stale in-flight connection probes overwriting concurrent disconnect/key removal.
+    if get_provider_state_revision(row) != start_revision:
+        return AIConnectionTestResponse(
+            provider_id=row.provider_id,
+            success=False,
+            status=ProviderConnectionStatus(row.connection_status),
+            message=(
+                f"Connection probe for '{row.provider_id}' was superseded by a concurrent "
+                "disconnect or credential update."
+            ),
+            latency_ms=result.latency_ms,
+            available_models_count=0,
+            tested_at=result.tested_at,
+            details={"superseded": True},
+        )
 
     previous_status = row.connection_status
     raw_models = result.details.get("eligible_models") or result.details.get("installed_models") or []
@@ -67,6 +88,7 @@ async def test_provider_connection(
         status=result.status,
         message=result.message,
         now=result.tested_at,
+        clear_user_disconnected=result.success,
         installed_models=eligible_ids if result.success else ([] if result.available_models_count == 0 else None),
         ollama_installed=ollama_installed,
         rate_limit_state=rl_state,
@@ -155,8 +177,15 @@ async def connect_provider(
 ) -> AIConnectionTestResponse:
     """Enable a registered provider logically and verify real connectivity."""
     row = manager.get_provider_row(db, provider_id)
+    cfg = dict(row.configuration or {})
+    changed = False
     if not row.is_enabled:
         row.is_enabled = True
+        changed = True
+    if cfg.pop("user_disconnected", None) is not None:
+        row.configuration = cfg or None
+        changed = True
+    if changed:
         db.commit()
         db.refresh(row)
     return await test_provider_connection(

@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import random
 import time
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 
 import httpx2
@@ -34,6 +36,11 @@ from app.ai.providers.gemini.schemas import (
     GeminiModelsListResponse,
     GeminiModelWire,
 )
+from app.ai.providers.openai_compat import (
+    _extract_safe_rate_limit_headers,
+    _parse_reset_delta_seconds,
+    _parse_retry_after_header,
+)
 from app.ai.response_normalizer import normalize_generation_result
 from app.core.constants import AIErrorCode, ProviderConnectionStatus
 from app.utils.datetime_utils import utc_now
@@ -60,6 +67,10 @@ class GeminiClient:
         self.default_temperature = default_temperature
         self.default_max_tokens = default_max_tokens
         self._transport = transport
+        self.last_rate_limit_details: dict[str, Any] | None = None
+        self._max_rate_limit_retries = 2
+        self._max_transient_retries = 1
+        self._max_retry_wait_seconds = 6.0
 
     def _secrets(self) -> tuple[str, ...]:
         return (self._api_key,) if self._api_key else ()
@@ -160,10 +171,14 @@ class GeminiClient:
         body_text: str,
         *,
         model_id: str | None = None,
+        headers: httpx2.Headers | None = None,
     ) -> AIProviderError:
         upstream_status, upstream_msg, upstream_reason = self._extract_error_detail(body_text)
         lowered = f"{upstream_status} {upstream_reason} {upstream_msg}".lower()
         secrets = self._secrets()
+        headers_info = _extract_safe_rate_limit_headers(headers) if headers is not None else {}
+        if headers_info:
+            self.last_rate_limit_details = headers_info
 
         if "billing" in lowered or "paid tier" in lowered or "enable billing" in lowered:
             return AIProviderError(
@@ -192,6 +207,26 @@ class GeminiClient:
                 "Verify or replace your Google AI Studio API key in Settings.",
                 provider_id=GEMINI_PROVIDER_ID,
                 model_id=model_id,
+                secrets_to_scrub=secrets,
+            )
+
+        if status_code == 408:
+            return AIProviderError(
+                AIErrorCode.REQUEST_TIMEOUT,
+                f"Google Gemini request timed out (HTTP 408){' for model ' + repr(model_id) if model_id else ''}.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=secrets,
+            )
+
+        if status_code == 413:
+            return AIProviderError(
+                AIErrorCode.UNSUPPORTED_CAPABILITY,
+                "Google Gemini rejected request because prompt or payload size exceeded limit (HTTP 413). "
+                "Shorten prompt or conversation history.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                details={"error_subtype": "request_too_large"},
                 secrets_to_scrub=secrets,
             )
 
@@ -224,21 +259,44 @@ class GeminiClient:
             )
 
         if status_code == 429 or upstream_status.upper() == "RESOURCE_EXHAUSTED":
-            quota_markers = ("quota", "daily", "limit: 0", "free_tier", "exceeded your current quota")
-            if any(marker in lowered for marker in quota_markers):
+            retry_sec = _parse_retry_after_header(headers_info.get("retry_after"))
+            if retry_sec is None:
+                retry_sec = _parse_reset_delta_seconds(
+                    headers_info.get("reset_tokens") or headers_info.get("reset_requests")
+                )
+            quota_markers = ("quota", "daily", "per day", "limit: 0", "free_tier", "exceeded your current quota")
+            is_daily = any(marker in lowered for marker in quota_markers) or (
+                retry_sec is not None and retry_sec >= 3600.0
+            )
+            details: dict[str, Any] = {
+                "rate_limit_kind": "daily_quota" if is_daily else "rpm",
+            }
+            if retry_sec is not None:
+                rounded_retry = round(retry_sec, 2)
+                details["retry_after_seconds"] = rounded_retry
+                details["cooldown_until"] = (
+                    utc_now() + timedelta(seconds=rounded_retry)
+                ).isoformat()
+            if headers_info:
+                details["rate_limit_details"] = headers_info
+
+            if is_daily:
                 return AIProviderError(
                     AIErrorCode.FREE_QUOTA_EXHAUSTED,
                     "Google Gemini free-tier quota is exhausted. Automatic fallback to paid tiers is disabled; "
                     "wait for quota reset or switch manually to local Ollama.",
                     provider_id=GEMINI_PROVIDER_ID,
                     model_id=model_id,
+                    details=details,
                     secrets_to_scrub=secrets,
                 )
+            wait_note = f" Retry in ~{retry_sec:.1f}s." if retry_sec is not None else ""
             return AIProviderError(
                 AIErrorCode.RATE_LIMIT_EXCEEDED,
-                "Google Gemini free-tier rate limit exceeded. Wait before retrying or switch manually to local Ollama.",
+                f"Google Gemini free-tier rate limit exceeded.{wait_note} Wait before retrying or switch manually to local Ollama.",
                 provider_id=GEMINI_PROVIDER_ID,
                 model_id=model_id,
+                details=details,
                 secrets_to_scrub=secrets,
             )
 
@@ -366,7 +424,52 @@ class GeminiClient:
                 model_id=model_id,
                 secrets_to_scrub=self._secrets(),
             )
+        if not text and candidate.finishReason == "MAX_TOKENS":
+            raise AIProviderError(
+                AIErrorCode.INVALID_RESPONSE,
+                f"Gemini model '{model_id}' hit MAX_TOKENS before returning answer text. "
+                "Increase Max Output Tokens or shorten the prompt.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=self._secrets(),
+            )
         return text, candidate.finishReason
+
+    def _retry_delay_for_response(
+        self,
+        resp: httpx2.Response,
+        *,
+        attempt: int,
+        model_id: str | None = None,
+    ) -> float | None:
+        """Compute bounded jittered retry wait for short transient 429/408/5xx; never retry auth/quota."""
+        headers_info = _extract_safe_rate_limit_headers(resp.headers)
+        if headers_info:
+            self.last_rate_limit_details = headers_info
+        if resp.status_code == 429:
+            if attempt >= self._max_rate_limit_retries:
+                return None
+            mapped = self._map_http_error(
+                resp.status_code,
+                resp.text,
+                model_id=model_id,
+                headers=resp.headers,
+            )
+            if mapped.ai_error_code == AIErrorCode.FREE_QUOTA_EXHAUSTED:
+                return None
+            ra = mapped.details.get("retry_after_seconds") if isinstance(mapped.details, dict) else None
+            if isinstance(ra, int | float) and float(ra) > self._max_retry_wait_seconds:
+                return None
+            base = float(ra) if isinstance(ra, int | float) else 0.2 * (2**attempt)
+            return min(self._max_retry_wait_seconds, max(0.05, base + random.uniform(0.05, 0.25)))
+
+        if resp.status_code in {408, 500, 502, 503, 504} and attempt < self._max_transient_retries:
+            ra = _parse_retry_after_header(headers_info.get("retry_after"))
+            if ra is not None and ra > self._max_retry_wait_seconds:
+                return None
+            base = ra if ra is not None else 0.2 * (2**attempt)
+            return min(self._max_retry_wait_seconds, max(0.05, base + random.uniform(0.05, 0.25)))
+        return None
 
     async def list_models(self) -> tuple[list[AIModelInfo], int]:
         """List Gemini models discovered via GET /v1beta/models restricted to Free Tier eligible models."""
@@ -379,9 +482,16 @@ class GeminiClient:
                     params: dict[str, Any] = {"pageSize": 100}
                     if page_token:
                         params["pageToken"] = page_token
-                    resp = await client.get("/models", params=params)
+                    for attempt in range(1 + max(self._max_rate_limit_retries, self._max_transient_retries)):
+                        resp = await client.get("/models", params=params)
+                        wait_s = self._retry_delay_for_response(resp, attempt=attempt)
+                        if wait_s is not None:
+                            await asyncio.sleep(wait_s)
+                            continue
+                        break
+                    assert resp is not None
                     if resp.status_code >= 400:
-                        raise self._map_http_error(resp.status_code, resp.text)
+                        raise self._map_http_error(resp.status_code, resp.text, headers=resp.headers)
 
                     parsed_json = self._parse_bounded_json(resp.content, context="/v1beta/models")
                     if not isinstance(parsed_json, dict) or (
@@ -458,6 +568,12 @@ class GeminiClient:
         try:
             models, excluded_count = await self.list_models()
             latency_ms = round((time.perf_counter() - started) * 1000, 2)
+            details_ok: dict[str, Any] = {
+                "eligible_models": [m.id for m in models],
+                "excluded_non_free_models": excluded_count,
+            }
+            if self.last_rate_limit_details:
+                details_ok["rate_limit_details"] = self.last_rate_limit_details
             return AIConnectionTestResult(
                 provider_id=GEMINI_PROVIDER_ID,
                 success=True,
@@ -469,10 +585,7 @@ class GeminiClient:
                 latency_ms=latency_ms,
                 available_models_count=len(models),
                 tested_at=tested_at,
-                details={
-                    "eligible_models": [m.id for m in models],
-                    "excluded_non_free_models": excluded_count,
-                },
+                details=details_ok,
             )
         except AIProviderError as exc:
             latency_ms = round((time.perf_counter() - started) * 1000, 2)
@@ -487,6 +600,12 @@ class GeminiClient:
             else:
                 conn_status = ProviderConnectionStatus.ERROR
 
+            err_details: dict[str, Any] = {"error_code": exc.ai_error_code.value}
+            if isinstance(exc.details, dict):
+                for key in ("rate_limit_kind", "retry_after_seconds", "cooldown_until", "rate_limit_details"):
+                    if key in exc.details:
+                        err_details[key] = exc.details[key]
+
             return AIConnectionTestResult(
                 provider_id=GEMINI_PROVIDER_ID,
                 success=False,
@@ -495,7 +614,7 @@ class GeminiClient:
                 latency_ms=latency_ms,
                 available_models_count=0,
                 tested_at=tested_at,
-                details={"error_code": exc.ai_error_code.value},
+                details=err_details,
             )
 
     async def get_model_details(self, model_id: str) -> AIModelInfo:
@@ -520,10 +639,23 @@ class GeminiClient:
 
         try:
             async with self._build_client(timeout_seconds=request.timeout_seconds) as client:
-                resp = await client.post(
-                    f"/models/{normalized_model}:generateContent",
-                    json=payload,
-                )
+                max_attempts = 1 + max(self._max_rate_limit_retries, self._max_transient_retries)
+                resp: httpx2.Response | None = None
+                for attempt in range(max_attempts):
+                    resp = await client.post(
+                        f"/models/{normalized_model}:generateContent",
+                        json=payload,
+                    )
+                    wait_s = self._retry_delay_for_response(
+                        resp,
+                        attempt=attempt,
+                        model_id=normalized_model,
+                    )
+                    if wait_s is not None:
+                        await asyncio.sleep(wait_s)
+                        continue
+                    break
+                assert resp is not None
         except asyncio.CancelledError:
             raise
         except httpx2.ConnectTimeout as exc:
@@ -552,7 +684,16 @@ class GeminiClient:
             ) from exc
 
         if resp.status_code >= 400:
-            raise self._map_http_error(resp.status_code, resp.text, model_id=normalized_model)
+            raise self._map_http_error(
+                resp.status_code,
+                resp.text,
+                model_id=normalized_model,
+                headers=resp.headers,
+            )
+
+        headers_info = _extract_safe_rate_limit_headers(resp.headers)
+        if headers_info:
+            self.last_rate_limit_details = headers_info
 
         parsed_json = self._parse_bounded_json(
             resp.content,
@@ -573,6 +714,11 @@ class GeminiClient:
         text, finish_reason = self._extract_candidate_text(parsed, model_id=normalized_model)
         usage = parsed.usageMetadata
         latency_ms = (time.perf_counter() - started) * 1000
+        raw_meta = (
+            {"rate_limit_details": self.last_rate_limit_details}
+            if self.last_rate_limit_details
+            else {}
+        )
         return normalize_generation_result(
             provider_id=GEMINI_PROVIDER_ID,
             model=normalized_model,
@@ -583,6 +729,7 @@ class GeminiClient:
             completion_tokens=usage.candidatesTokenCount if usage else None,
             total_tokens=usage.totalTokenCount if usage else None,
             latency_ms=latency_ms,
+            raw_metadata=raw_meta,
         )
 
     async def generate_stream(
@@ -611,10 +758,14 @@ class GeminiClient:
                             resp.status_code,
                             body_bytes.decode("utf-8", errors="replace"),
                             model_id=normalized_model,
+                            headers=resp.headers,
                         )
 
                     emitted_any = False
                     streamed_chars = 0
+                    pending_finish_reason: str | None = None
+                    pending_usage: AIUsageStats | None = None
+                    done_emitted = False
                     async for raw_line in resp.aiter_lines():
                         line = raw_line.strip()
                         if not line or not line.startswith("data:"):
@@ -637,6 +788,19 @@ class GeminiClient:
                             parsed,
                             model_id=normalized_model,
                         )
+                        if finish_reason is not None:
+                            pending_finish_reason = finish_reason
+                        if parsed.usageMetadata:
+                            pending_usage = AIUsageStats(
+                                prompt_tokens=parsed.usageMetadata.promptTokenCount,
+                                completion_tokens=parsed.usageMetadata.candidatesTokenCount,
+                                total_tokens=parsed.usageMetadata.totalTokenCount,
+                            )
+                        if not text:
+                            if pending_finish_reason is not None or pending_usage is not None:
+                                emitted_any = True
+                            continue
+
                         streamed_chars += len(text)
                         if streamed_chars > GEMINI_MAX_STREAM_CHARS:
                             raise AIProviderError(
@@ -647,21 +811,13 @@ class GeminiClient:
                                 secrets_to_scrub=self._secrets(),
                             )
                         emitted_any = True
-                        usage = None
-                        is_done = finish_reason is not None
-                        if parsed.usageMetadata and is_done:
-                            usage = AIUsageStats(
-                                prompt_tokens=parsed.usageMetadata.promptTokenCount,
-                                completion_tokens=parsed.usageMetadata.candidatesTokenCount,
-                                total_tokens=parsed.usageMetadata.totalTokenCount,
-                            )
                         yield AIStreamChunk(
                             provider_id=GEMINI_PROVIDER_ID,
                             model=normalized_model,
                             delta=text,
-                            done=is_done,
-                            finish_reason=finish_reason,
-                            usage=usage,
+                            done=False,
+                            finish_reason=None,
+                            usage=None,
                         )
                     if not emitted_any:
                         raise AIProviderError(
@@ -670,6 +826,16 @@ class GeminiClient:
                             provider_id=GEMINI_PROVIDER_ID,
                             model_id=normalized_model,
                             secrets_to_scrub=self._secrets(),
+                        )
+                    if not done_emitted:
+                        done_emitted = True
+                        yield AIStreamChunk(
+                            provider_id=GEMINI_PROVIDER_ID,
+                            model=normalized_model,
+                            delta="",
+                            done=True,
+                            finish_reason=pending_finish_reason or "STOP",
+                            usage=pending_usage,
                         )
         except asyncio.CancelledError:
             raise

@@ -90,6 +90,8 @@ INTERNAL_PROVIDER_CONFIG_KEYS: frozenset[str] = frozenset(
         "rate_limit_details",
         "openrouter_models_catalog",
         "openrouter_catalog_fetched_at",
+        "user_disconnected",
+        "state_revision",
     }
 )
 
