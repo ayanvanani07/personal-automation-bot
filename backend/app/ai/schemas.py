@@ -46,6 +46,12 @@ class AIProviderStatusResponse(BaseModel):
     stream_by_default: bool | None = None
     selected_model_available: bool | None = None
     ollama_installed: bool | None = None
+    rate_limit_state: str | None = None
+    rate_limit_kind: str | None = None
+    retry_after_seconds: float | None = None
+    cooldown_until: datetime | None = None
+    rate_limit_details: dict[str, Any] | None = None
+    free_models_only: bool | None = None
     is_free_eligible: bool
     created_at: datetime
     updated_at: datetime
@@ -62,6 +68,8 @@ class AIProviderPatchRequest(BaseModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1, le=32768)
     stream_by_default: bool | None = None
+    free_models_only: bool | None = None
+    confirm_allow_paid_models: bool = False
     configuration: dict[str, Any] | None = None
     api_key: str | None = Field(default=None, min_length=6, max_length=512)
     clear_api_key: bool = False
@@ -81,6 +89,9 @@ class AIModelInfoResponse(BaseModel):
     is_free_tier_verified: bool
     supports_streaming: bool
     supports_structured_output: bool
+    pricing_status: str | None = None
+    is_available: bool = True
+    is_selectable: bool = True
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -113,6 +124,9 @@ class AIModelsListResponse(BaseModel):
     models: list[AIModelInfoResponse]
     selected_model: str | None = None
     selected_model_available: bool | None = None
+    free_models_only: bool | None = None
+    total_discovered_count: int | None = None
+    excluded_models_count: int | None = None
     hardware: HardwareProfileResponse | None = None
     recommendations: list[ModelRecommendationResponse] = Field(default_factory=list)
 

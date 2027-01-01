@@ -46,11 +46,11 @@ const CLOUD_PROVIDER_META: Record<string, CloudProviderUiMeta> = {
     keyLabel: 'Groq Console API key',
     keyPlaceholder: 'Paste Groq API key (gsk_...)',
     keyHint:
-      'Uses OpenAI-compatible GroqCloud chat endpoints without billing activation. Free organization RPM/TPM/TPD limits apply.',
-    defaultModelHint: 'openai/gpt-oss-20b (auto-selects live model on connect)',
+      'Uses Groq OpenAI-compatible chat models without billing activation. Free developer tier enforces per-model RPM, RPD, TPM (~8,000+), and TPD limits; check console.groq.com/settings/limits.',
+    defaultModelHint: 'Discovered dynamically on connect / refresh',
     bullets: [
       'Cloud AI via Groq LPU inference',
-      'No credit card required for free tier',
+      'Free RPM / RPD / TPM / TPD caps apply',
       'Encrypted API key stored in DPAPI vault',
     ],
   },
@@ -71,6 +71,73 @@ const CLOUD_PROVIDER_META: Record<string, CloudProviderUiMeta> = {
 };
 
 const CLOUD_PROVIDER_ORDER = ['gemini', 'groq', 'openrouter'] as const;
+
+type ExtendedCloudProviderId = 'gemini' | 'groq' | 'openrouter';
+type OpenRouterModelFilter = 'all' | 'free_verified' | 'paid' | 'pricing_unavailable' | 'unavailable';
+
+function getExtendedCloudLabel(pid: ExtendedCloudProviderId): string {
+  if (pid === 'gemini') {
+    return 'Gemini';
+  }
+  if (pid === 'groq') {
+    return 'Groq';
+  }
+  return 'OpenRouter';
+}
+
+interface CloudRuntimeFormState {
+  connectTimeout: string;
+  inferenceTimeout: string;
+  temperature: string;
+  maxTokens: string;
+  streamDefault: boolean;
+}
+
+const DEFAULT_RUNTIME_FORM: CloudRuntimeFormState = {
+  connectTimeout: '10',
+  inferenceTimeout: '60',
+  temperature: '0.2',
+  maxTokens: '',
+  streamDefault: true,
+};
+
+function computeCooldownRemainingSec(cooldownUntil: string | null, nowMs: number): number {
+  if (!cooldownUntil) {
+    return 0;
+  }
+  const parsedMs = Date.parse(cooldownUntil);
+  if (Number.isNaN(parsedMs)) {
+    return 0;
+  }
+  return Math.max(0, Math.ceil((parsedMs - nowMs) / 1000));
+}
+
+function formatRateLimitTelemetry(provider: AIProviderStatus, cooldownRemainingSec: number): string | null {
+  const details = provider.rate_limit_details ?? {};
+  const parts: string[] = [];
+  if (cooldownRemainingSec > 0) {
+    parts.push(`COOLDOWN ${cooldownRemainingSec}s`);
+  } else if (provider.rate_limit_state === 'cooldown_elapsed') {
+    parts.push('COOLDOWN ELAPSED (READY)');
+  } else if (provider.rate_limit_state && provider.rate_limit_state !== 'ok') {
+    parts.push(provider.rate_limit_state.toUpperCase());
+  }
+  if (provider.rate_limit_kind) {
+    parts.push(provider.rate_limit_kind.toUpperCase());
+  }
+  if (details.remaining_requests !== undefined && details.limit_requests !== undefined) {
+    parts.push(`${String(details.remaining_requests)}/${String(details.limit_requests)} req`);
+  }
+  if (details.remaining_tokens !== undefined && details.limit_tokens !== undefined) {
+    parts.push(`${String(details.remaining_tokens)}/${String(details.limit_tokens)} tok`);
+  }
+  if (details.reset_tokens) {
+    parts.push(`tok reset ${String(details.reset_tokens)}`);
+  } else if (details.reset_requests) {
+    parts.push(`req reset ${String(details.reset_requests)}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
 
 function formatStatusLabel(status: AIProviderConnectionStatus): string {
   return status.replace(/_/g, ' ').toUpperCase();
@@ -130,12 +197,22 @@ export function AIProviderSettings() {
   const [ollamaStreamDefault, setOllamaStreamDefault] = useState(true);
   const ollamaFormDirtyRef = useRef(false);
 
-  const [geminiConnectTimeout, setGeminiConnectTimeout] = useState('10');
-  const [geminiInferenceTimeout, setGeminiInferenceTimeout] = useState('60');
-  const [geminiTemperature, setGeminiTemperature] = useState('0.2');
-  const [geminiMaxTokens, setGeminiMaxTokens] = useState('');
-  const [geminiStreamDefault, setGeminiStreamDefault] = useState(true);
-  const geminiFormDirtyRef = useRef(false);
+  const [cloudRuntimeForms, setCloudRuntimeForms] = useState<
+    Record<ExtendedCloudProviderId, CloudRuntimeFormState>
+  >({
+    gemini: { ...DEFAULT_RUNTIME_FORM },
+    groq: { ...DEFAULT_RUNTIME_FORM },
+    openrouter: { ...DEFAULT_RUNTIME_FORM, connectTimeout: '15' },
+  });
+  const cloudFormDirtyRef = useRef<Record<ExtendedCloudProviderId, boolean>>({
+    gemini: false,
+    groq: false,
+    openrouter: false,
+  });
+  const [openrouterSearchQuery, setOpenrouterSearchQuery] = useState('');
+  const [openrouterFilter, setOpenrouterFilter] = useState<OpenRouterModelFilter>('all');
+  const [pendingDisableFreeOnlyOpenRouter, setPendingDisableFreeOnlyOpenRouter] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [modelsByProvider, setModelsByProvider] = useState<Record<string, AIModelsListResponse>>({});
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
@@ -201,13 +278,24 @@ export function AIProviderSettings() {
         setOllamaStreamDefault(ollama.stream_by_default ?? configRes.stream_by_default ?? true);
       }
 
-      const gemini = providersRes.find((p) => p.provider_id === 'gemini');
-      if (gemini && !geminiFormDirtyRef.current) {
-        setGeminiConnectTimeout(String(gemini.connect_timeout_seconds ?? 10));
-        setGeminiInferenceTimeout(String(gemini.timeout_seconds ?? configRes.timeout_seconds ?? 60));
-        setGeminiTemperature(String(gemini.temperature ?? configRes.temperature ?? 0.2));
-        setGeminiMaxTokens(gemini.max_tokens !== null && gemini.max_tokens !== undefined ? String(gemini.max_tokens) : '');
-        setGeminiStreamDefault(gemini.stream_by_default ?? configRes.stream_by_default ?? true);
+      const nextRuntime: Partial<Record<ExtendedCloudProviderId, CloudRuntimeFormState>> = {};
+      for (const pid of ['gemini', 'groq', 'openrouter'] as const) {
+        const item = providersRes.find((p) => p.provider_id === pid);
+        if (item && !cloudFormDirtyRef.current[pid]) {
+          nextRuntime[pid] = {
+            connectTimeout: String(
+              item.connect_timeout_seconds ?? (pid === 'openrouter' ? 15 : 10),
+            ),
+            inferenceTimeout: String(item.timeout_seconds ?? configRes.timeout_seconds ?? 60),
+            temperature: String(item.temperature ?? configRes.temperature ?? 0.2),
+            maxTokens:
+              item.max_tokens !== null && item.max_tokens !== undefined ? String(item.max_tokens) : '',
+            streamDefault: item.stream_by_default ?? configRes.stream_by_default ?? true,
+          };
+        }
+      }
+      if (Object.keys(nextRuntime).length > 0) {
+        setCloudRuntimeForms((prev) => ({ ...prev, ...nextRuntime }));
       }
 
       if (!testStreamTouchedRef.current) {
@@ -231,7 +319,7 @@ export function AIProviderSettings() {
     async (providerId: string, silent = false) => {
       setBusyAction(`models-${providerId}`);
       try {
-        const res = await apiClient.listAIModels(providerId);
+        const res = await apiClient.listAIModels(providerId, providerId === 'openrouter');
         setModelsByProvider((prev) => ({ ...prev, [providerId]: res }));
         if (!silent) {
           showToast({
@@ -287,6 +375,20 @@ export function AIProviderSettings() {
     });
     return () => unsubscribe();
   }, [loadAIState]);
+
+  const hasActiveCooldown = providers.some(
+    (item) => computeCooldownRemainingSec(item.cooldown_until, nowMs) > 0,
+  );
+
+  useEffect(() => {
+    if (!hasActiveCooldown) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveCooldown]);
 
   useEffect(() => {
     if (!activePullJob || !isPulling) {
@@ -673,9 +775,14 @@ export function AIProviderSettings() {
     }
   };
 
-  const handleSaveGeminiConfig = async (event: FormEvent) => {
+  const handleSaveCloudRuntimeConfig = async (
+    providerId: ExtendedCloudProviderId,
+    event: FormEvent,
+  ) => {
     event.preventDefault();
-    const connectT = Number(geminiConnectTimeout);
+    const draft = cloudRuntimeForms[providerId];
+    const label = getExtendedCloudLabel(providerId);
+    const connectT = Number(draft.connectTimeout);
     if (!Number.isFinite(connectT) || connectT < 1 || connectT > 60) {
       showToast({
         title: 'Invalid Connection Timeout',
@@ -684,7 +791,7 @@ export function AIProviderSettings() {
       });
       return;
     }
-    const inferT = Number(geminiInferenceTimeout);
+    const inferT = Number(draft.inferenceTimeout);
     if (!Number.isFinite(inferT) || inferT < 1 || inferT > 600) {
       showToast({
         title: 'Invalid Inference Timeout',
@@ -693,7 +800,7 @@ export function AIProviderSettings() {
       });
       return;
     }
-    const tempVal = Number(geminiTemperature);
+    const tempVal = Number(draft.temperature);
     if (!Number.isFinite(tempVal) || tempVal < 0 || tempVal > 2) {
       showToast({
         title: 'Invalid Temperature',
@@ -703,8 +810,8 @@ export function AIProviderSettings() {
       return;
     }
     let maxTokVal: number | null = null;
-    if (geminiMaxTokens.trim()) {
-      const parsedMax = Number(geminiMaxTokens);
+    if (draft.maxTokens.trim()) {
+      const parsedMax = Number(draft.maxTokens);
       if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 32768) {
         showToast({
           title: 'Invalid Max Output Tokens',
@@ -716,28 +823,56 @@ export function AIProviderSettings() {
       maxTokVal = parsedMax;
     }
 
-    setBusyAction('gemini-config');
+    setBusyAction(`${providerId}-config`);
     try {
-      await apiClient.patchAIProvider('gemini', {
+      await apiClient.patchAIProvider(providerId, {
         connect_timeout_seconds: connectT,
         timeout_seconds: inferT,
         temperature: tempVal,
         max_tokens: maxTokVal,
-        stream_by_default: geminiStreamDefault,
+        stream_by_default: draft.streamDefault,
       });
-      geminiFormDirtyRef.current = false;
-      if (!testStreamTouchedRef.current && config?.selected_provider_id === 'gemini') {
-        setTestStreamMode(geminiStreamDefault);
+      cloudFormDirtyRef.current[providerId] = false;
+      if (!testStreamTouchedRef.current && config?.selected_provider_id === providerId) {
+        setTestStreamMode(draft.streamDefault);
       }
       showToast({
-        title: 'Gemini Configuration Saved',
-        message: 'Saved independent Google Gemini connection and generation defaults.',
+        title: `${label} Configuration Saved`,
+        message: `Saved independent ${label} connection and generation defaults.`,
         variant: 'default',
       });
       await loadAIState();
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : 'Invalid Gemini configuration.';
+      const message = error instanceof ApiError ? error.message : `Invalid ${label} configuration.`;
       showToast({ title: 'Save Configuration Failed', message, variant: 'critical' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSetOpenRouterFreeOnly = async (
+    freeOnly: boolean,
+    confirmAllowPaidModels = false,
+  ) => {
+    setBusyAction('openrouter-free-mode');
+    try {
+      await apiClient.patchAIProvider('openrouter', {
+        free_models_only: freeOnly,
+        confirm_allow_paid_models: confirmAllowPaidModels,
+      });
+      setPendingDisableFreeOnlyOpenRouter(false);
+      await handleRefreshModels('openrouter', true);
+      showToast({
+        title: freeOnly ? 'Free Models Only Restored' : 'Paid OpenRouter Models Allowed',
+        message: freeOnly
+          ? 'OpenRouter selection is restricted strictly to verified $0 free models.'
+          : 'You explicitly confirmed allowing non-zero paid OpenRouter models. Selected model was preserved.',
+        variant: 'default',
+      });
+    } catch (error) {
+      const message =
+        error instanceof ApiError ? error.message : 'Failed to update OpenRouter pricing mode.';
+      showToast({ title: 'Pricing Mode Update Failed', message, variant: 'critical' });
     } finally {
       setBusyAction(null);
     }
@@ -1089,6 +1224,18 @@ export function AIProviderSettings() {
             const modelState = modelsByProvider[provider.provider_id];
             const discoveredModels = modelState?.models ?? [];
             const isConfigureOpen = expandedConfigure[provider.provider_id] ?? true;
+            const extendedPid: ExtendedCloudProviderId | null =
+              provider.provider_id === 'gemini' ||
+              provider.provider_id === 'groq' ||
+              provider.provider_id === 'openrouter'
+                ? provider.provider_id
+                : null;
+            const isExtendedCloud = extendedPid !== null;
+            const extendedLabel = extendedPid ? getExtendedCloudLabel(extendedPid) : 'Provider';
+            const openrouterFreeOnly =
+              provider.provider_id === 'openrouter' ? provider.free_models_only !== false : true;
+            const cooldownRemainingSec = computeCooldownRemainingSec(provider.cooldown_until, nowMs);
+            const rateLimitSummary = formatRateLimitTelemetry(provider, cooldownRemainingSec);
 
             return (
               <article
@@ -1121,6 +1268,15 @@ export function AIProviderSettings() {
                     {provider.pricing_category.toUpperCase()}
                   </span>
                   <span className="ai-settings__tag mono">{authStatusLabel(provider)}</span>
+                  {provider.provider_id === 'openrouter' && (
+                    <span
+                      className={`ai-settings__tag mono ${
+                        !openrouterFreeOnly ? 'ai-settings__status-pill--critical' : ''
+                      }`}
+                    >
+                      {openrouterFreeOnly ? 'FREE MODELS ONLY' : 'PAID MODELS ALLOWED'}
+                    </span>
+                  )}
                   {provider.provider_id === 'ollama' && provider.ollama_installed !== null && (
                     <span className="ai-settings__tag mono">
                       {provider.ollama_installed ? 'BINARY DETECTED' : 'NOT INSTALLED'}
@@ -1148,7 +1304,7 @@ export function AIProviderSettings() {
                       provider.selected_model_available === false && (
                         <span> (MISSING LOCALLY)</span>
                       )}
-                    {provider.provider_id === 'gemini' &&
+                    {isExtendedCloud &&
                       provider.selected_model &&
                       provider.selected_model_available === false && (
                         <span> (UNAVAILABLE / DEPRECATED)</span>
@@ -1157,10 +1313,11 @@ export function AIProviderSettings() {
                   <div>Last Connected: {formatTimestamp(provider.last_connected_at)}</div>
                   <div>
                     Timeouts:{' '}
-                    {provider.provider_id === 'ollama' || provider.provider_id === 'gemini'
+                    {provider.provider_id === 'ollama' || isExtendedCloud
                       ? `connect ${provider.connect_timeout_seconds ?? 10}s / inference ${provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s`
                       : `${provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s`}
                   </div>
+                  {rateLimitSummary && <div>Rate Limit: {rateLimitSummary}</div>}
                 </div>
 
                 {provider.provider_id === 'ollama' &&
@@ -1172,12 +1329,12 @@ export function AIProviderSettings() {
                     </p>
                   )}
 
-                {provider.provider_id === 'gemini' &&
+                {isExtendedCloud &&
                   provider.selected_model &&
                   provider.selected_model_available === false && (
                     <p className="ai-settings__warning-line mono" role="status">
-                      Selected Gemini model &apos;{provider.selected_model}&apos; is deprecated or
-                      unavailable for this key. Click Refresh Models and choose a verified Free Tier
+                      Selected {extendedLabel} model &apos;{provider.selected_model}&apos; is
+                      deprecated or unavailable. Click Refresh Models and choose an active Free Tier
                       model.
                     </p>
                   )}
@@ -1194,10 +1351,40 @@ export function AIProviderSettings() {
                   </p>
                 )}
 
-                {provider.last_error && (
-                  <p className="ai-settings__error-line mono" role="status">
-                    Last Error: {provider.last_error}
+                {provider.provider_id === 'groq' && !provider.has_api_key && (
+                  <p className="ai-settings__note mono">
+                    Free Groq Console key: https://console.groq.com/ (RPM/RPD/TPM/TPD limits apply)
                   </p>
+                )}
+
+                {provider.provider_id === 'openrouter' && !provider.has_api_key && (
+                  <p className="ai-settings__note mono">
+                    Free OpenRouter key: https://openrouter.ai/keys (free-models-only verified by
+                    default)
+                  </p>
+                )}
+
+                {provider.last_error && (
+                  <div className="ai-settings__form-row">
+                    <p className="ai-settings__error-line mono" role="status">
+                      Last Error: {provider.last_error}
+                    </p>
+                    {provider.is_enabled &&
+                      (!provider.requires_api_key || provider.has_api_key) &&
+                      provider.connection_status !== 'quota_exhausted' && (
+                        <button
+                          type="button"
+                          className="settings-page__secondary-btn"
+                          aria-label={`Retry ${meta ? meta.title : provider.provider_name}`}
+                          disabled={busyAction !== null || cooldownRemainingSec > 0}
+                          onClick={() => void handleTestConnection(provider.provider_id)}
+                        >
+                          {cooldownRemainingSec > 0
+                            ? `Retry (${cooldownRemainingSec}s)`
+                            : 'Retry'}
+                        </button>
+                      )}
+                  </div>
                 )}
 
                 {provider.connection_message && (
@@ -1223,14 +1410,16 @@ export function AIProviderSettings() {
                       {busyAction === 'connect-ollama' ? 'Connecting...' : 'Connect'}
                     </button>
                   )}
-                  {provider.provider_id === 'gemini' && (
+                  {isExtendedCloud && (
                     <button
                       type="button"
                       className="settings-page__secondary-btn"
                       disabled={busyAction !== null}
-                      onClick={() => void handleConnectProvider('gemini')}
+                      onClick={() => void handleConnectProvider(provider.provider_id)}
                     >
-                      {busyAction === 'connect-gemini' ? 'Connecting...' : 'Connect Gemini'}
+                      {busyAction === `connect-${provider.provider_id}`
+                        ? 'Connecting...'
+                        : `Connect ${extendedLabel}`}
                     </button>
                   )}
                   <button
@@ -1430,7 +1619,7 @@ export function AIProviderSettings() {
                                   ? 'Replace Key'
                                   : 'Save Key'}
                             </button>
-                            {provider.provider_id === 'gemini' && provider.has_api_key && (
+                            {isExtendedCloud && provider.has_api_key && (
                               <button
                                 type="button"
                                 className="settings-page__danger-btn"
@@ -1445,79 +1634,128 @@ export function AIProviderSettings() {
                       )
                     )}
 
-                    {/* Full Google Gemini runtime configuration */}
-                    {provider.provider_id === 'gemini' && (
+                    {/* Independent Gemini / Groq / OpenRouter runtime configuration */}
+                    {extendedPid && (
                       <form
                         className="ai-settings__config-drawer"
-                        onSubmit={(e) => void handleSaveGeminiConfig(e)}
+                        onSubmit={(e) => void handleSaveCloudRuntimeConfig(extendedPid, e)}
                       >
+                        {extendedPid === 'openrouter' && (
+                          <div className="ai-settings__toggle-box">
+                            <div>
+                              <label className="ai-settings__checkbox-label">
+                                <input
+                                  type="checkbox"
+                                  aria-label="OpenRouter free models only"
+                                  checked={openrouterFreeOnly}
+                                  disabled={busyAction !== null}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      void handleSetOpenRouterFreeOnly(true, false);
+                                    } else {
+                                      setPendingDisableFreeOnlyOpenRouter(true);
+                                    }
+                                  }}
+                                />
+                                Free models only ($0 verified pricing required)
+                              </label>
+                              <p className="ai-settings__note">
+                                {openrouterFreeOnly
+                                  ? 'Blocks paid and missing-pricing models automatically.'
+                                  : 'Paid OpenRouter models are unlocked by explicit user confirmation; auto-fallback remains disabled.'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
                         <div className="ai-settings__field-grid">
                           <div className="ai-settings__field">
-                            <label htmlFor="gemini-connect-timeout">Connection Timeout (s)</label>
+                            <label htmlFor={`${extendedPid}-connect-timeout`}>
+                              Connection Timeout (s)
+                            </label>
                             <input
-                              id="gemini-connect-timeout"
+                              id={`${extendedPid}-connect-timeout`}
                               type="number"
                               min={1}
                               max={60}
                               step="any"
                               className="ai-settings__input mono"
-                              aria-label="Gemini connection timeout seconds"
-                              value={geminiConnectTimeout}
+                              aria-label={`${extendedLabel} connection timeout seconds`}
+                              value={cloudRuntimeForms[extendedPid].connectTimeout}
                               onChange={(e) => {
-                                geminiFormDirtyRef.current = true;
-                                setGeminiConnectTimeout(e.target.value);
+                                cloudFormDirtyRef.current[extendedPid] = true;
+                                const nextVal = e.target.value;
+                                setCloudRuntimeForms((prev) => ({
+                                  ...prev,
+                                  [extendedPid]: { ...prev[extendedPid], connectTimeout: nextVal },
+                                }));
                               }}
                             />
                           </div>
                           <div className="ai-settings__field">
-                            <label htmlFor="gemini-inference-timeout">Inference Timeout (s)</label>
+                            <label htmlFor={`${extendedPid}-inference-timeout`}>
+                              Inference Timeout (s)
+                            </label>
                             <input
-                              id="gemini-inference-timeout"
+                              id={`${extendedPid}-inference-timeout`}
                               type="number"
                               min={1}
                               max={600}
                               step="any"
                               className="ai-settings__input mono"
-                              aria-label="Gemini timeout seconds"
-                              value={geminiInferenceTimeout}
+                              aria-label={`${extendedLabel} timeout seconds`}
+                              value={cloudRuntimeForms[extendedPid].inferenceTimeout}
                               onChange={(e) => {
-                                geminiFormDirtyRef.current = true;
-                                setGeminiInferenceTimeout(e.target.value);
+                                cloudFormDirtyRef.current[extendedPid] = true;
+                                const nextVal = e.target.value;
+                                setCloudRuntimeForms((prev) => ({
+                                  ...prev,
+                                  [extendedPid]: { ...prev[extendedPid], inferenceTimeout: nextVal },
+                                }));
                               }}
                             />
                           </div>
                           <div className="ai-settings__field">
-                            <label htmlFor="gemini-temperature">Default Temperature (0–2)</label>
+                            <label htmlFor={`${extendedPid}-temperature`}>
+                              Default Temperature (0–2)
+                            </label>
                             <input
-                              id="gemini-temperature"
+                              id={`${extendedPid}-temperature`}
                               type="number"
                               min={0}
                               max={2}
                               step="any"
                               className="ai-settings__input mono"
-                              aria-label="Gemini default temperature"
-                              value={geminiTemperature}
+                              aria-label={`${extendedLabel} default temperature`}
+                              value={cloudRuntimeForms[extendedPid].temperature}
                               onChange={(e) => {
-                                geminiFormDirtyRef.current = true;
-                                setGeminiTemperature(e.target.value);
+                                cloudFormDirtyRef.current[extendedPid] = true;
+                                const nextVal = e.target.value;
+                                setCloudRuntimeForms((prev) => ({
+                                  ...prev,
+                                  [extendedPid]: { ...prev[extendedPid], temperature: nextVal },
+                                }));
                               }}
                             />
                           </div>
                           <div className="ai-settings__field">
-                            <label htmlFor="gemini-max-tokens">Max Output Tokens</label>
+                            <label htmlFor={`${extendedPid}-max-tokens`}>Max Output Tokens</label>
                             <input
-                              id="gemini-max-tokens"
+                              id={`${extendedPid}-max-tokens`}
                               type="number"
                               min={1}
                               max={32768}
                               step={1}
                               placeholder="Model default"
                               className="ai-settings__input mono"
-                              aria-label="Gemini max output tokens"
-                              value={geminiMaxTokens}
+                              aria-label={`${extendedLabel} max output tokens`}
+                              value={cloudRuntimeForms[extendedPid].maxTokens}
                               onChange={(e) => {
-                                geminiFormDirtyRef.current = true;
-                                setGeminiMaxTokens(e.target.value);
+                                cloudFormDirtyRef.current[extendedPid] = true;
+                                const nextVal = e.target.value;
+                                setCloudRuntimeForms((prev) => ({
+                                  ...prev,
+                                  [extendedPid]: { ...prev[extendedPid], maxTokens: nextVal },
+                                }));
                               }}
                             />
                           </div>
@@ -1526,22 +1764,26 @@ export function AIProviderSettings() {
                           <label className="ai-settings__checkbox-label">
                             <input
                               type="checkbox"
-                              checked={geminiStreamDefault}
+                              checked={cloudRuntimeForms[extendedPid].streamDefault}
                               onChange={(e) => {
-                                geminiFormDirtyRef.current = true;
-                                setGeminiStreamDefault(e.target.checked);
+                                cloudFormDirtyRef.current[extendedPid] = true;
+                                const checked = e.target.checked;
+                                setCloudRuntimeForms((prev) => ({
+                                  ...prev,
+                                  [extendedPid]: { ...prev[extendedPid], streamDefault: checked },
+                                }));
                               }}
                             />
-                            Stream Gemini responses by default
+                            Stream {extendedLabel} responses by default
                           </label>
                           <button
                             type="submit"
                             className="settings-page__secondary-btn"
                             disabled={busyAction !== null}
                           >
-                            {busyAction === 'gemini-config'
+                            {busyAction === `${extendedPid}-config`
                               ? 'Saving...'
-                              : 'Save Gemini Configuration'}
+                              : `Save ${extendedLabel} Configuration`}
                           </button>
                         </div>
                       </form>
@@ -1564,17 +1806,21 @@ export function AIProviderSettings() {
                               : 'Refresh models or test connection to discover installed models'}
                         </option>
                         {provider.selected_model &&
-                          !discoveredModels.some((m) => m.id === provider.selected_model) && (
+                          !discoveredModels.some(
+                            (m) => m.id === provider.selected_model && m.is_selectable !== false,
+                          ) && (
                             <option value={provider.selected_model}>
                               {provider.selected_model} (configured)
                             </option>
                           )}
-                        {discoveredModels.map((model) => (
-                          <option key={model.id} value={model.id}>
-                            {model.id}
-                            {model.parameter_size ? ` (${model.parameter_size})` : ''}
-                          </option>
-                        ))}
+                        {discoveredModels
+                          .filter((model) => model.is_selectable !== false)
+                          .map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.id}
+                              {model.parameter_size ? ` (${model.parameter_size})` : ''}
+                            </option>
+                          ))}
                       </select>
                       <button
                         type="button"
@@ -1593,7 +1839,7 @@ export function AIProviderSettings() {
                     </div>
 
                     {/* Per-provider timeout control (other cloud providers) */}
-                    {provider.provider_id !== 'ollama' && provider.provider_id !== 'gemini' && (
+                    {provider.provider_id !== 'ollama' && !isExtendedCloud && (
                       <div className="ai-settings__form-row">
                         <label className="ai-settings__note mono" htmlFor={`timeout-${provider.provider_id}`}>
                           Timeout (s):
@@ -1626,18 +1872,191 @@ export function AIProviderSettings() {
                         </button>
                       </div>
                     )}
-                    {/* Discovered Gemini Free Tier model capabilities & selection */}
-                    {provider.provider_id === 'gemini' && modelState && (
-                      <div className="ai-settings__installed-list" aria-label="Discovered Gemini models">
+                    {/* Discovered model capabilities, pricing & selection (Gemini / Groq / OpenRouter) */}
+                    {extendedPid && modelState && (
+                      <div
+                        className="ai-settings__installed-list"
+                        aria-label={`Discovered ${extendedLabel} models`}
+                      >
+                        {extendedPid === 'openrouter' && discoveredModels.length > 0 && (
+                          <div className="ai-settings__catalog-controls">
+                            <input
+                              type="search"
+                              className="ai-settings__input mono"
+                              aria-label="Search OpenRouter models"
+                              placeholder="Search OpenRouter models by ID, name, or provider..."
+                              value={openrouterSearchQuery}
+                              onChange={(e) => setOpenrouterSearchQuery(e.target.value)}
+                            />
+                            <select
+                              className="ai-settings__select mono"
+                              aria-label="Filter OpenRouter models"
+                              value={openrouterFilter}
+                              onChange={(e) =>
+                                setOpenrouterFilter(e.target.value as OpenRouterModelFilter)
+                              }
+                            >
+                              <option value="all">
+                                All discovered ({discoveredModels.length})
+                              </option>
+                              <option value="free_verified">Free ($0 verified only)</option>
+                              <option value="paid">Paid models</option>
+                              <option value="pricing_unavailable">Pricing unavailable</option>
+                              <option value="unavailable">Unavailable upstream</option>
+                            </select>
+                          </div>
+                        )}
                         {discoveredModels.length === 0 ? (
                           <p className="ai-settings__note">
-                            No verified Free Tier Gemini models returned for this API key.
+                            No verified Free Tier {extendedLabel} chat models returned for this API
+                            key.
                           </p>
+                        ) : extendedPid === 'openrouter' ? (
+                          (() => {
+                            const needle = openrouterSearchQuery.trim().toLowerCase();
+                            const visibleModels = discoveredModels.filter((model) => {
+                              const pStatus = String(
+                                model.pricing_status ??
+                                  model.details?.pricing_status ??
+                                  'pricing_unavailable',
+                              );
+                              const isAvail =
+                                model.is_available !== false &&
+                                model.details?.is_available !== false;
+                              if (openrouterFilter === 'unavailable' && isAvail) {
+                                return false;
+                              }
+                              if (openrouterFilter === 'free_verified' && (!isAvail || pStatus !== 'free_verified')) {
+                                return false;
+                              }
+                              if (openrouterFilter === 'paid' && (!isAvail || pStatus !== 'paid')) {
+                                return false;
+                              }
+                              if (
+                                openrouterFilter === 'pricing_unavailable' &&
+                                (!isAvail || pStatus !== 'pricing_unavailable')
+                              ) {
+                                return false;
+                              }
+                              if (!needle) {
+                                return true;
+                              }
+                              const owner = String(model.details?.owned_by ?? '').toLowerCase();
+                              return (
+                                model.id.toLowerCase().includes(needle) ||
+                                model.name.toLowerCase().includes(needle) ||
+                                owner.includes(needle)
+                              );
+                            });
+                            if (visibleModels.length === 0) {
+                              return (
+                                <p className="ai-settings__note">
+                                  No OpenRouter models match the active search or pricing filter.
+                                </p>
+                              );
+                            }
+                            return visibleModels.map((model) => {
+                              const isModelActive = provider.selected_model === model.id;
+                              const isSelectable =
+                                model.is_selectable !== false &&
+                                model.details?.is_selectable !== false;
+                              const isAvail =
+                                model.is_available !== false &&
+                                model.details?.is_available !== false;
+                              const pStatus = String(
+                                model.pricing_status ??
+                                  model.details?.pricing_status ??
+                                  'pricing_unavailable',
+                              );
+                              const pricingSummary = String(
+                                model.details?.pricing_summary ?? 'Pricing unavailable',
+                              );
+                              const blockedReason =
+                                typeof model.details?.blocked_reason === 'string'
+                                  ? model.details.blocked_reason
+                                  : null;
+                              const inputLimit =
+                                model.context_window ?? model.details?.input_token_limit;
+                              const outputLimit = model.details?.output_token_limit;
+                              const owner = model.details?.owned_by;
+                              const inMods = Array.isArray(model.details?.input_modalities)
+                                ? (model.details.input_modalities as string[]).join(', ')
+                                : 'text';
+                              const outMods = Array.isArray(model.details?.output_modalities)
+                                ? (model.details.output_modalities as string[]).join(', ')
+                                : 'text';
+                              const toolCalling = model.details?.supports_tool_calling;
+
+                              const tierBadge = !isAvail
+                                ? 'UNAVAILABLE'
+                                : pStatus === 'free_verified'
+                                  ? 'FREE ($0 VERIFIED)'
+                                  : pStatus === 'paid'
+                                    ? 'PAID'
+                                    : 'PRICING UNAVAILABLE';
+
+                              return (
+                                <div
+                                  key={model.id}
+                                  className={`ai-settings__installed-row ${
+                                    isModelActive ? 'ai-settings__installed-row--active' : ''
+                                  } ${!isSelectable ? 'ai-settings__installed-row--blocked' : ''}`}
+                                >
+                                  <div className="ai-settings__installed-info">
+                                    <span className="mono">
+                                      <strong>{model.name}</strong> ({model.id})
+                                    </span>
+                                    <span className="ai-settings__note mono">
+                                      <strong>{tierBadge}</strong> · {pricingSummary}
+                                      {typeof owner === 'string' && owner ? ` · ${owner}` : ''}
+                                      {typeof inputLimit === 'number'
+                                        ? ` · ${inputLimit.toLocaleString()} ctx`
+                                        : ''}
+                                      {typeof outputLimit === 'number'
+                                        ? ` / ${outputLimit.toLocaleString()} out`
+                                        : ''}
+                                      {` · ${inMods} -> ${outMods}`}
+                                      {typeof toolCalling === 'boolean'
+                                        ? toolCalling
+                                          ? ' · Tool Calling'
+                                          : ' · No Tool Calling'
+                                        : ''}
+                                      {model.supports_streaming ? ' · Streaming' : ''}
+                                      {model.supports_structured_output ? ' · JSON Schema' : ''}
+                                    </span>
+                                    {blockedReason && (
+                                      <span className="ai-settings__note mono">{blockedReason}</span>
+                                    )}
+                                  </div>
+                                  <div className="ai-settings__installed-actions">
+                                    <button
+                                      type="button"
+                                      className="settings-page__secondary-btn"
+                                      aria-label={`Use OpenRouter model ${model.id}`}
+                                      disabled={isModelActive || !isSelectable || busyAction !== null}
+                                      onClick={() => void handleSelectModel('openrouter', model.id)}
+                                    >
+                                      {isModelActive
+                                        ? 'Active Model'
+                                        : !isAvail
+                                          ? 'Unavailable'
+                                          : pStatus === 'pricing_unavailable'
+                                            ? 'Unverified Pricing'
+                                            : pStatus === 'paid' && openrouterFreeOnly
+                                              ? 'Paid (Blocked)'
+                                              : 'Use Model'}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            });
+                          })()
                         ) : (
                           discoveredModels.map((model) => {
                             const isModelActive = provider.selected_model === model.id;
-                            const inputLimit = model.details?.input_token_limit;
+                            const inputLimit = model.context_window ?? model.details?.input_token_limit;
                             const outputLimit = model.details?.output_token_limit;
+                            const owner = model.details?.owned_by;
                             return (
                               <div
                                 key={model.id}
@@ -1651,6 +2070,7 @@ export function AIProviderSettings() {
                                   </span>
                                   <span className="ai-settings__note mono">
                                     Free Tier ·
+                                    {typeof owner === 'string' && owner ? ` ${owner} ·` : ''}
                                     {typeof inputLimit === 'number'
                                       ? ` ${inputLimit.toLocaleString()} in`
                                       : ''}
@@ -1666,7 +2086,7 @@ export function AIProviderSettings() {
                                     type="button"
                                     className="settings-page__secondary-btn"
                                     disabled={isModelActive || busyAction !== null}
-                                    onClick={() => void handleSelectModel('gemini', model.id)}
+                                    onClick={() => void handleSelectModel(extendedPid, model.id)}
                                   >
                                     {isModelActive ? 'Active Model' : 'Use Model'}
                                   </button>
@@ -1981,6 +2401,17 @@ export function AIProviderSettings() {
         confirmLabel="Approve Fallback"
         onConfirm={() => void handleEnableApprovedFallback()}
         onCancel={() => setConfirmEnableFallback(false)}
+      />
+
+      <ConfirmDialog
+        open={pendingDisableFreeOnlyOpenRouter}
+        title="Disable OpenRouter Free Models Only restriction?"
+        description="Paid OpenRouter models charge per token from your OpenRouter balance and will become selectable manually. Automatic fallback to paid models and missing-pricing models remain disabled."
+        confirmLabel="Allow Paid Models"
+        variant="danger"
+        isSubmitting={busyAction === 'openrouter-free-mode'}
+        onConfirm={() => void handleSetOpenRouterFreeOnly(false, true)}
+        onCancel={() => setPendingDisableFreeOnlyOpenRouter(false)}
       />
     </div>
   );

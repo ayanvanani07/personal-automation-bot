@@ -1,6 +1,7 @@
 """AI configuration constants, verified free-tier rules, and safe config checks."""
 
 import ipaddress
+import math
 import re
 import socket
 from dataclasses import dataclass
@@ -34,7 +35,19 @@ GEMINI_MAX_STREAM_CHARS = 1_000_000
 GEMINI_API_DOCS_URL = "https://ai.google.dev/gemini-api/docs"
 GEMINI_AI_STUDIO_URL = "https://aistudio.google.com/"
 GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
+GROQ_DEFAULT_INFERENCE_TIMEOUT_SECONDS = 60.0
+GROQ_DOCS_RATE_LIMITS_URL = "https://console.groq.com/docs/rate-limits"
+OPENAI_COMPAT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+OPENAI_COMPAT_MAX_STREAM_CHARS = 1_000_000
 OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_DEFAULT_CONNECT_TIMEOUT_SECONDS = 15.0
+OPENROUTER_DEFAULT_INFERENCE_TIMEOUT_SECONDS = 60.0
+OPENROUTER_API_DOCS_URL = "https://openrouter.ai/docs/quickstart"
+OPENROUTER_PRICING_STATUS_FREE = "free_verified"
+OPENROUTER_PRICING_STATUS_PAID = "paid"
+OPENROUTER_PRICING_STATUS_UNVERIFIED = "pricing_unavailable"
+OPENROUTER_CATALOG_CACHE_TTL_SECONDS = 300.0
 
 PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
     OLLAMA_PROVIDER_ID: OLLAMA_DEFAULT_BASE_URL,
@@ -46,7 +59,7 @@ PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
 PROVIDER_DEFAULT_MODELS: dict[str, str | None] = {
     OLLAMA_PROVIDER_ID: None,
     GEMINI_PROVIDER_ID: None,
-    GROQ_PROVIDER_ID: "openai/gpt-oss-20b",
+    GROQ_PROVIDER_ID: None,
     OPENROUTER_PROVIDER_ID: "openrouter/free",
 }
 
@@ -70,6 +83,13 @@ INTERNAL_PROVIDER_CONFIG_KEYS: frozenset[str] = frozenset(
         "last_error_at",
         "installed_models",
         "ollama_installed",
+        "rate_limit_state",
+        "rate_limit_kind",
+        "retry_after_seconds",
+        "cooldown_until",
+        "rate_limit_details",
+        "openrouter_models_catalog",
+        "openrouter_catalog_fetched_at",
     }
 )
 
@@ -126,6 +146,9 @@ GROQ_EXCLUDED_NON_CHAT_MARKERS: tuple[str, ...] = (
     "distil-whisper",
     "playai-tts",
     "orpheus",
+    "prompt-guard",
+    "llama-guard",
+    "safeguard",
 )
 
 OPENROUTER_DEFAULT_FREE_MODEL = "openrouter/free"
@@ -272,12 +295,12 @@ def _is_loopback_ip(ip_text: str) -> bool:
     return bool(unwrapped.is_loopback)
 
 
-def validate_gemini_base_url(
+def validate_https_or_loopback_base_url(
     raw_url: str,
     *,
-    field_name: str = "gemini_base_url",
+    field_name: str = "base_url",
 ) -> str:
-    """Validate Google Gemini endpoint URL requiring HTTPS for remote hosts (loopback HTTP allowed in tests)."""
+    """Validate a cloud provider base URL requiring HTTPS for remote hosts (loopback HTTP allowed in tests)."""
     normalized = validate_http_base_url(raw_url, field_name=field_name)
     parsed = urlparse(normalized)
     if parsed.query or parsed.fragment:
@@ -289,10 +312,37 @@ def validate_gemini_base_url(
     is_loopback = host == "localhost" or _is_loopback_ip(host)
     if parsed.scheme != "https" and not is_loopback:
         raise DomainValidationError(
-            f"Blocked {field_name}: remote Gemini endpoints must use https://.",
+            f"Blocked {field_name}: remote cloud endpoints must use https://.",
             details={field_name: normalized},
         )
     return normalized
+
+
+def validate_gemini_base_url(
+    raw_url: str,
+    *,
+    field_name: str = "gemini_base_url",
+) -> str:
+    """Validate Google Gemini endpoint URL requiring HTTPS for remote hosts."""
+    return validate_https_or_loopback_base_url(raw_url, field_name=field_name)
+
+
+def validate_groq_base_url(
+    raw_url: str,
+    *,
+    field_name: str = "groq_base_url",
+) -> str:
+    """Validate Groq API endpoint URL requiring HTTPS for remote hosts."""
+    return validate_https_or_loopback_base_url(raw_url, field_name=field_name)
+
+
+def validate_openrouter_base_url(
+    raw_url: str,
+    *,
+    field_name: str = "openrouter_base_url",
+) -> str:
+    """Validate OpenRouter API endpoint URL requiring HTTPS for remote hosts."""
+    return validate_https_or_loopback_base_url(raw_url, field_name=field_name)
 
 
 def validate_ollama_base_url(
@@ -382,10 +432,16 @@ def assert_safe_provider_configuration(config: dict[str, Any] | None) -> dict[st
     sanitized: dict[str, Any] = {}
     for raw_key, raw_value in config.items():
         key_str = str(raw_key).lower()
+        key_header_norm = key_str.replace("-", "_")
         if any(marker in key_str for marker in SENSITIVE_KEY_MARKERS):
             raise DomainValidationError(
                 "API keys and secrets cannot be persisted in provider configuration; "
                 "use the encrypted credential vault.",
+                details={"key": str(raw_key)},
+            )
+        if key_header_norm in {"extra_headers", "headers", "http_referer", "x_title", "x_openrouter_title"}:
+            raise DomainValidationError(
+                "Custom HTTP or attribution headers cannot be injected via provider configuration.",
                 details={"key": str(raw_key)},
             )
         if isinstance(raw_value, str) and raw_value.strip().startswith(RAW_API_KEY_PREFIXES):
@@ -460,25 +516,109 @@ def is_groq_chat_model(model_id: str) -> bool:
     return not any(marker in normalized for marker in GROQ_EXCLUDED_NON_CHAT_MARKERS)
 
 
+def classify_openrouter_model_pricing(
+    model_id: str,
+    pricing: dict[str, Any] | None,
+) -> tuple[str, str | None]:
+    """Classify an OpenRouter model strictly from explicit API pricing metadata.
+
+    Never infers zero cost from model IDs or names containing 'free'. Missing,
+    incomplete, negative/dynamic (-1), or non-numeric pricing is rejected as
+    'pricing_unavailable'.
+    """
+    _ = model_id
+    if not isinstance(pricing, dict) or not pricing:
+        return (
+            OPENROUTER_PRICING_STATUS_UNVERIFIED,
+            "Pricing metadata is missing; model cannot be verified as free.",
+        )
+
+    for required_key in ("prompt", "completion"):
+        raw_req = pricing.get(required_key)
+        if raw_req is None or isinstance(raw_req, bool):
+            return (
+                OPENROUTER_PRICING_STATUS_UNVERIFIED,
+                f"Pricing field '{required_key}' is missing; model cannot be verified as free.",
+            )
+        if isinstance(raw_req, str) and not raw_req.strip():
+            return (
+                OPENROUTER_PRICING_STATUS_UNVERIFIED,
+                f"Pricing field '{required_key}' is blank; model cannot be verified as free.",
+            )
+
+    for key, raw_price in pricing.items():
+        if str(key).strip().lower() == "discount":
+            continue
+        if raw_price is None:
+            continue
+        if isinstance(raw_price, str) and not raw_price.strip():
+            continue
+        if isinstance(raw_price, bool):
+            return (
+                OPENROUTER_PRICING_STATUS_UNVERIFIED,
+                f"Pricing field '{key}' has ambiguous boolean value; model cannot be verified as free.",
+            )
+        try:
+            numeric = float(raw_price)
+        except (TypeError, ValueError):
+            return (
+                OPENROUTER_PRICING_STATUS_UNVERIFIED,
+                f"Pricing field '{key}' is non-numeric; model cannot be verified as free.",
+            )
+        if not math.isfinite(numeric) or numeric < 0.0:
+            return (
+                OPENROUTER_PRICING_STATUS_UNVERIFIED,
+                f"Pricing field '{key}' uses dynamic or negative sentinel pricing ({raw_price}); model cannot be verified as free.",
+            )
+        if numeric > 0.0:
+            return (
+                OPENROUTER_PRICING_STATUS_PAID,
+                f"Model charges non-zero API pricing ({key}={raw_price}) and requires OpenRouter credits.",
+            )
+
+    return OPENROUTER_PRICING_STATUS_FREE, None
+
+
+def format_openrouter_pricing_summary(
+    pricing_status: str,
+    pricing: dict[str, Any] | None,
+) -> str:
+    """Format a clear human-readable price summary without guessing missing values."""
+    if pricing_status == OPENROUTER_PRICING_STATUS_FREE:
+        return "$0 prompt / $0 completion (verified free)"
+    if pricing_status == OPENROUTER_PRICING_STATUS_PAID and isinstance(pricing, dict):
+        def _fmt_per_million(val: object) -> str:
+            try:
+                per_m = float(val) * 1_000_000  # type: ignore[arg-type]
+                return f"${per_m:.4g}/1M"
+            except (TypeError, ValueError):
+                return str(val)
+
+        prompt_s = _fmt_per_million(pricing.get("prompt", "?"))
+        comp_s = _fmt_per_million(pricing.get("completion", "?"))
+        extra = ""
+        req_val = pricing.get("request")
+        try:
+            if req_val is not None and float(req_val) > 0:
+                extra = f" · ${float(req_val):g}/req"
+        except (TypeError, ValueError):
+            pass
+        return f"Paid · {prompt_s} in / {comp_s} out{extra}"
+    return "Pricing unavailable (unverified)"
+
+
 def is_openrouter_model_free_tier_verified(
     model_id: str,
     pricing: dict[str, Any] | None = None,
 ) -> bool:
-    """Verify an OpenRouter model is strictly free ($0 prompt/completion) under zero-cost policy."""
+    """Verify an OpenRouter model is strictly free ($0) under zero-cost policy."""
     normalized = model_id.strip().lower()
     if not normalized:
         return False
-    if normalized != OPENROUTER_DEFAULT_FREE_MODEL and not normalized.endswith(":free"):
-        return False
-
     if pricing is not None:
-        for price_key in ("prompt", "completion", "request"):
-            raw_price = pricing.get(price_key)
-            if raw_price is None or raw_price == "":
-                continue
-            try:
-                if float(raw_price) > 0.0:
-                    return False
-            except (TypeError, ValueError):
-                return False
-    return True
+        status, _ = classify_openrouter_model_pricing(normalized, pricing)
+        return status == OPENROUTER_PRICING_STATUS_FREE
+    # Without explicit pricing metadata, only OpenRouter's dedicated free auto-router
+    # is permitted prior to catalog discovery; all other IDs (even *:free) require
+    # verified pricing metadata from /api/v1/models.
+    return normalized == OPENROUTER_DEFAULT_FREE_MODEL

@@ -33,6 +33,34 @@ async def test_provider_connection(
     eligible_ids = [str(m) for m in raw_models if isinstance(m, str) and m.strip()]
     raw_ollama_installed = result.details.get("ollama_installed")
     ollama_installed = bool(raw_ollama_installed) if isinstance(raw_ollama_installed, bool) else None
+    rl_kind = (
+        str(result.details["rate_limit_kind"])
+        if result.details.get("rate_limit_kind")
+        else None
+    )
+    raw_ra = result.details.get("retry_after_seconds")
+    retry_after = float(raw_ra) if isinstance(raw_ra, int | float) else None
+    cooldown_until = (
+        str(result.details["cooldown_until"])
+        if result.details.get("cooldown_until")
+        else None
+    )
+    rl_details = (
+        dict(result.details["rate_limit_details"])
+        if isinstance(result.details.get("rate_limit_details"), dict)
+        else None
+    )
+    rl_state: str | None = None
+    if result.success:
+        rl_state = "ok"
+    elif result.status == ProviderConnectionStatus.QUOTA_EXHAUSTED:
+        rl_state = "quota_exhausted"
+    elif rl_kind:
+        rl_state = "cooldown" if cooldown_until else "rate_limited"
+
+    raw_catalog = result.details.get("catalog_by_id")
+    catalog_by_id = dict(raw_catalog) if isinstance(raw_catalog, dict) else None
+
     record_provider_probe_state(
         row,
         success=result.success,
@@ -41,6 +69,13 @@ async def test_provider_connection(
         now=result.tested_at,
         installed_models=eligible_ids if result.success else ([] if result.available_models_count == 0 else None),
         ollama_installed=ollama_installed,
+        rate_limit_state=rl_state,
+        rate_limit_kind=rl_kind,
+        retry_after_seconds=retry_after,
+        cooldown_until=cooldown_until,
+        rate_limit_details=rl_details,
+        catalog_by_id=catalog_by_id if result.success else None,
+        catalog_fetched_at=result.tested_at.isoformat() if (result.success and catalog_by_id is not None) else None,
     )
     if result.success:
         auto_select_available_model_if_needed(db, manager, row, eligible_ids)

@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 15.2.2 Google Gemini Integration Complete (`0.14.0-rc.1`)**
-> Phase 15.2.2 completes full **Google Gemini** free-tier cloud AI integration alongside primary local **Ollama**, plus **Groq** and **OpenRouter** (`:free` / `openrouter/free` models only) via the unified `AIProvider` & `AIOrchestrator` architecture—complete with paginated `GET /v1beta/models` discovery (without stale hardcoded models), HTTPS enforcement, `x-goog-api-key` DPAPI encrypted credential storage, `API_KEY_INVALID` HTTP 400 error mapping, independent connection/inference timeouts & temperature/max-token/streaming defaults, manual Assistant/Settings provider switching with zero silent fallback, and orchestrator plan validation. See [Gemini Integration Guide](docs/GEMINI_INTEGRATION_GUIDE.md), [Ollama Integration Guide](docs/OLLAMA_INTEGRATION_GUIDE.md), and [Phase 15.2 Multi-Provider AI Report](docs/PHASE15_2_MULTI_PROVIDER_AI_REPORT.md).
+> **Current Status — Phase 15.2.3 Groq Diagnostics & Remediation Complete (`0.14.0-rc.1`)**
+> Phase 15.2.3 completes full **Groq** free-tier diagnostics, rate-limit handling, cooldown telemetry, and live integration validation alongside **Ollama** (local primary) and **Google Gemini** (free tier), plus **OpenRouter** (`:free` / `openrouter/free` models only) via the unified `AIProvider` & `AIOrchestrator` architecture—complete with HTTP 429/413 RPM/TPM/RPD/TPD classification, `retry-after` and `x-ratelimit-*` parsing, bounded retry with jitter (zero daily quota retry), reasoning-model budget guards, `prompt-guard`/`safeguard`/`whisper` filtering, cooldown countdown + Retry UI, DPAPI storage, and orchestrator plan validation. See [Groq Integration Guide](docs/GROQ_INTEGRATION_GUIDE.md), [Gemini Integration Guide](docs/GEMINI_INTEGRATION_GUIDE.md), and [Ollama Integration Guide](docs/OLLAMA_INTEGRATION_GUIDE.md).
 
 ---
 
@@ -78,7 +78,7 @@ To stop background dev processes cleanly:
 - `GET /api/v1/approvals`, `POST /api/v1/approvals`, `POST /api/v1/approvals/{id}/approve|reject` — Approval queue & snapshot verification
 - `GET /api/v1/tools`, `PATCH /api/v1/tools/{name}`, `POST /api/v1/tools/{name}/execute` — Tool registry & permission-gated execution
 - `GET /api/v1/settings/credentials`, `PUT|DELETE /api/v1/settings/credentials/{key}` — Write-only DPAPI encrypted credentials
-- `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/connect`, `POST /api/v1/ai/providers/{id}/test-connection`, `POST /api/v1/ai/providers/{id}/disconnect`, `GET /api/v1/ai/models`, `POST /api/v1/ai/providers/ollama/models/pull|pull/start`, `GET /api/v1/ai/providers/ollama/models/pull/{pull_id}`, `POST /api/v1/ai/providers/ollama/models/pull/{pull_id}/cancel`, `DELETE|POST /api/v1/ai/providers/{id}/models(/delete)`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Multi-provider zero-cost AI configuration (`ollama`, `gemini`, `groq`, `openrouter`), tracked local model pulls/deletes, disconnect, explicit cloud fallback, and cancellable inference
+- `GET|PATCH /api/v1/ai/providers`, `POST /api/v1/ai/providers/{id}/connect`, `POST /api/v1/ai/providers/{id}/test-connection`, `POST /api/v1/ai/providers/{id}/disconnect`, `GET /api/v1/ai/models` (`?include_all=true`), `POST /api/v1/ai/providers/ollama/models/pull|pull/start`, `GET /api/v1/ai/providers/ollama/models/pull/{pull_id}`, `POST /api/v1/ai/providers/ollama/models/pull/{pull_id}/cancel`, `DELETE|POST /api/v1/ai/providers/{id}/models(/delete)`, `GET|PUT /api/v1/ai/configuration`, `POST /api/v1/ai/generate`, `POST /api/v1/ai/generate/stream` — Multi-provider zero-cost AI configuration (`ollama`, `gemini`, `groq`, `openrouter` with strict pricing verification and explicit free-only toggle confirmation), tracked local model pulls/deletes, disconnect, explicit cloud fallback, and cancellable inference
 - `POST /api/v1/ai/understand`, `POST /api/v1/ai/plan`, `POST /api/v1/ai/chat`, `POST /api/v1/ai/conversations/{id}/continue`, `GET /api/v1/ai/plans`, `GET /api/v1/ai/plans/{id}`, `POST /api/v1/ai/plans/{id}/validate|cancel` — AI orchestration, clarification, and validated plan previews (no direct tool execution)
 - `POST /api/v1/executions`, `GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `DELETE /api/v1/executions/{id}`, `GET /api/v1/executions/{id}/steps`, `POST /api/v1/executions/{id}/resume|cancel|retry`, `GET /api/v1/executions/{id}/logs` — Plan-driven automation execution lifecycle, single-use approvals, cancellation, safe retry, terminal cleanup, and audit logs
 - `GET /api/v1/windows/session|applications|windows|filesystem/summary`, `POST /api/v1/windows/applications/refresh`, `POST|DELETE /api/v1/windows/applications/custom*` — Windows catalog discovery, custom exe registration, visible window inspection, and read-only workspace summaries
@@ -112,6 +112,8 @@ To stop background dev processes cleanly:
 - [AI Provider Guide](docs/AI_PROVIDER_GUIDE.md)
 - [Ollama Integration Guide](docs/OLLAMA_INTEGRATION_GUIDE.md)
 - [Gemini Integration Guide](docs/GEMINI_INTEGRATION_GUIDE.md)
+- [Groq Integration Guide](docs/GROQ_INTEGRATION_GUIDE.md)
+- [OpenRouter Integration Guide](docs/OPENROUTER_INTEGRATION_GUIDE.md)
 - [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
 - [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)

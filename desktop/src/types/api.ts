@@ -277,6 +277,12 @@ export interface AIProviderStatus {
   stream_by_default: boolean | null;
   selected_model_available: boolean | null;
   ollama_installed: boolean | null;
+  rate_limit_state: string | null;
+  rate_limit_kind: string | null;
+  retry_after_seconds: number | null;
+  cooldown_until: string | null;
+  rate_limit_details: Record<string, unknown> | null;
+  free_models_only: boolean | null;
   is_free_eligible: boolean;
   created_at: string;
   updated_at: string;
@@ -291,6 +297,8 @@ export interface AIProviderPatchPayload {
   temperature?: number;
   max_tokens?: number | null;
   stream_by_default?: boolean;
+  free_models_only?: boolean;
+  confirm_allow_paid_models?: boolean;
   api_key?: string;
   clear_api_key?: boolean;
 }
@@ -307,6 +315,9 @@ export interface AIModelInfo {
   is_free_tier_verified: boolean;
   supports_streaming: boolean;
   supports_structured_output: boolean;
+  pricing_status?: string | null;
+  is_available?: boolean;
+  is_selectable?: boolean;
   details: Record<string, unknown>;
 }
 
@@ -333,6 +344,9 @@ export interface AIModelsListResponse {
   models: AIModelInfo[];
   selected_model: string | null;
   selected_model_available: boolean | null;
+  free_models_only?: boolean | null;
+  total_discovered_count?: number | null;
+  excluded_models_count?: number | null;
   hardware: HardwareProfile | null;
   recommendations: ModelRecommendation[];
 }

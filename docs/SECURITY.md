@@ -242,9 +242,10 @@ PolicyEngine (ALLOW / REQUIRE_APPROVAL / DENY)
    - Redact `AIza*`, `gsk_*`, `sk-or-*`, and `sk-*` key prefixes alongside `Bearer` tokens before structured logs, `AIProviderError` responses, persisted `last_error` status strings, or diagnostic JSON bundles are emitted.
    - Provide atomic credential purge on `POST /api/v1/ai/providers/{id}/disconnect`.
 2. **Zero-Cost Model Enforcement & Opt-In Cloud Fallback (`configuration.py`, `providers/openrouter/`, `provider_manager.py`)**:
-   - OpenRouter adapters filter `GET /models` and reject generation/selection requests unless the model is `openrouter/free` or ends with `:free` **and** `pricing.prompt` / `completion` / `request` are strictly `0` (`403 PAID_PROVIDER_BLOCKED`).
-   - Local Ollama never falls back silently to any cloud provider (`cloud_fallback_enabled=false` by default; `allow_paid_fallback=false` always); cloud fallback activates only on default local connectivity/timeout failures when explicitly configured and confirmed by the user (`ai.cloud_fallback_enabled=true` and `ai.cloud_fallback_provider_id` with a configured DPAPI key).
-   - Verified in `tests/unit/test_phase15_2_multi_provider_ai.py` and `tests/api/test_phase15_2_ai_api.py`, including orchestration approval-bypass resistance across `groq` and `openrouter`.
+   - OpenRouter adapters filter `GET /models` using strict pricing metadata (`classify_openrouter_model_pricing`: `pricing.prompt == 0`, `pricing.completion == 0`, no positive fees, no dynamic `-1` sentinels, no missing/incomplete pricing, never trusting `:free`/`free` in model names alone), revalidate pricing metadata before generation, and block header injection via `assert_safe_provider_configuration`.
+   - Disabling OpenRouter's `free_models_only` mode requires explicit configuration consent (`confirm_allow_paid_models=true`) and never silently overwrites `selected_model`.
+   - Local Ollama never falls back silently to any cloud provider (`cloud_fallback_enabled=false` by default; `allow_paid_fallback=false` always); cloud fallback activates only on default local connectivity/timeout failures when explicitly configured and confirmed by the user (`ai.cloud_fallback_enabled=true` and `ai.cloud_fallback_provider_id` verified free with a configured DPAPI key—never targeting OpenRouter if `free_models_only=false`).
+   - Verified in `tests/unit/test_phase15_2_multi_provider_ai.py`, `tests/unit/test_phase15_2_4_openrouter.py`, `tests/api/test_phase15_2_ai_api.py`, and `tests/api/test_phase15_2_4_openrouter_api.py`, including orchestration approval-bypass resistance across `groq` and `openrouter`.
 
 
 

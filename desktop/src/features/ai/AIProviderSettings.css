@@ -401,6 +401,29 @@
   font-size: var(--text-xs);
 }
 
+.ai-settings__catalog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ai-settings__toggle-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-primary);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.ai-settings__installed-row--blocked {
+  opacity: 0.78;
+}
+
 @media (max-width: 900px) {
   .ai-settings__meta-grid,
   .ai-settings__provider-cards,

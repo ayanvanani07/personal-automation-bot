@@ -191,12 +191,14 @@ async def list_models(
     manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
     event_manager: Annotated[EventManager, Depends(get_event_manager)],
     provider_id: Annotated[str | None, Query(max_length=64)] = None,
+    include_all: Annotated[bool, Query()] = False,
 ) -> AIModelsListResponse:
     """Discover installed/eligible free models plus local hardware recommendations."""
     return await model_service.discover_models(
         db,
         manager,
         provider_id=provider_id,
+        include_all=include_all,
         event_manager=event_manager,
     )
 
@@ -211,12 +213,14 @@ async def list_provider_models(
     db: Annotated[Session, Depends(get_db_session)],
     manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
     event_manager: Annotated[EventManager, Depends(get_event_manager)],
+    include_all: Annotated[bool, Query()] = False,
 ) -> AIModelsListResponse:
     """Discover available models for the named provider."""
     return await model_service.discover_models(
         db,
         manager,
         provider_id=provider_id,
+        include_all=include_all,
         event_manager=event_manager,
     )
 

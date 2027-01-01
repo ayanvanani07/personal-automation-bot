@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.ai.configuration import (
     AI_SETTING_SELECTED_MODEL,
     OLLAMA_PROVIDER_ID,
+    OPENROUTER_PROVIDER_ID,
     is_ollama_local_model_tag,
 )
 from app.ai.exceptions import AIProviderError
@@ -146,6 +147,7 @@ async def discover_models(
     manager: AIProviderManager,
     *,
     provider_id: str | None = None,
+    include_all: bool = False,
     event_manager: EventManager | None = None,
 ) -> AIModelsListResponse:
     """Discover models for a provider and attach Ollama hardware advice when applicable."""
@@ -177,8 +179,32 @@ async def discover_models(
             for rec in recs
         ]
 
+    free_models_only: bool | None = None
+    total_discovered_count: int | None = None
+    excluded_models_count: int | None = None
+    catalog_by_id: dict[str, dict[str, object]] | None = None
+    catalog_fetched_at: str | None = None
+
     try:
-        discovered = await manager.list_provider_models(db, target_id)
+        if target_id == OPENROUTER_PROVIDER_ID:
+            provider, row = manager.resolve_provider(db, target_id, require_enabled=True)
+            if hasattr(provider, "list_catalog"):
+                selectable, all_models, stats = await provider.list_catalog()  # type: ignore[attr-defined]
+                discovered_ids = [m.id for m in selectable]
+                returned_models = all_models if include_all else selectable
+                free_models_only = bool((row.configuration or {}).get("free_models_only", True))
+                total_discovered_count = int(stats.get("total_count", len(all_models)))
+                excluded_models_count = max(0, len(all_models) - len(selectable))
+                catalog_by_id = provider.export_catalog_cache()  # type: ignore[attr-defined]
+                catalog_fetched_at = utc_now().isoformat()
+            else:
+                selectable = await manager.list_provider_models(db, target_id)
+                discovered_ids = [m.id for m in selectable]
+                returned_models = selectable
+        else:
+            selectable = await manager.list_provider_models(db, target_id)
+            discovered_ids = [m.id for m in selectable]
+            returned_models = selectable
     except AIProviderError as exc:
         now = utc_now()
         if exc.ai_error_code == AIErrorCode.PROVIDER_NOT_CONFIGURED:
@@ -189,26 +215,32 @@ async def discover_models(
             err_status = ProviderConnectionStatus.DISCONNECTED
         else:
             err_status = ProviderConnectionStatus.ERROR
+        err_details = exc.details if isinstance(exc.details, dict) else {}
         record_provider_probe_state(
             row,
             success=False,
             status=err_status,
             message=exc.message,
             now=now,
+            rate_limit_kind=str(err_details["rate_limit_kind"]) if err_details.get("rate_limit_kind") else None,
+            retry_after_seconds=float(err_details["retry_after_seconds"]) if isinstance(err_details.get("retry_after_seconds"), int | float) else None,
+            cooldown_until=str(err_details["cooldown_until"]) if err_details.get("cooldown_until") else None,
+            rate_limit_details=dict(err_details["rate_limit_details"]) if isinstance(err_details.get("rate_limit_details"), dict) else None,
         )
         db.commit()
         raise
 
     now = utc_now()
-    discovered_ids = [m.id for m in discovered]
     record_provider_probe_state(
         row,
         success=True,
         status=ProviderConnectionStatus.CONNECTED,
-        message=f"Discovered {len(discovered)} available model(s).",
+        message=f"Discovered {len(discovered_ids)} selectable model(s).",
         now=now,
         installed_models=discovered_ids,
         ollama_installed=True if target_id == OLLAMA_PROVIDER_ID else None,
+        catalog_by_id=catalog_by_id,
+        catalog_fetched_at=catalog_fetched_at,
     )
     auto_select_available_model_if_needed(db, manager, row, discovered_ids)
     db.commit()
@@ -218,7 +250,7 @@ async def discover_models(
             EventType.AI_MODEL_AVAILABILITY_CHANGED,
             {
                 "provider_id": row.provider_id,
-                "available_models_count": len(discovered),
+                "available_models_count": len(discovered_ids),
             },
         )
 
@@ -240,12 +272,30 @@ async def discover_models(
                 is_free_tier_verified=m.is_free_tier_verified,
                 supports_streaming=m.supports_streaming,
                 supports_structured_output=m.supports_structured_output,
+                pricing_status=(
+                    str(m.details["pricing_status"])
+                    if isinstance(m.details, dict) and m.details.get("pricing_status")
+                    else None
+                ),
+                is_available=(
+                    bool(m.details.get("is_available", True))
+                    if isinstance(m.details, dict)
+                    else True
+                ),
+                is_selectable=(
+                    bool(m.details.get("is_selectable", True))
+                    if isinstance(m.details, dict)
+                    else True
+                ),
                 details=m.details,
             )
-            for m in discovered
+            for m in returned_models
         ],
         selected_model=selected_model,
         selected_model_available=selected_available,
+        free_models_only=free_models_only,
+        total_discovered_count=total_discovered_count,
+        excluded_models_count=excluded_models_count,
         hardware=hardware_resp,
         recommendations=recommendations_resp,
     )

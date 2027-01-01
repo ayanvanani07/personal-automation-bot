@@ -10,7 +10,7 @@ Personal Automation Bot supports **four independent AI providers** unified behin
 | --- | --- | --- | --- | --- |
 | **Ollama** *(Default Primary)* | `ollama` | Local (`http://127.0.0.1:11434`) | None required | Loopback SSRF-locked local runtime; `:cloud` proxy tags blocked |
 | **Google Gemini** | `gemini` | Cloud (`generativelanguage.googleapis.com/v1beta`) | `ai.gemini.api_key` | Live `/v1beta/models` discovery (Flash / Flash-Lite / Hydrogen free tier); deprecated (`1.0`/`1.5`) & paid (`Pro`/`Ultra`/`Imagen`/`Veo`) blocked |
-| **Groq** | `groq` | Cloud (`https://api.groq.com/openai/v1`) | `ai.groq.api_key` | Chat endpoints without billing activation; audio/TTS endpoints filtered; org RPM/TPM/TPD limits apply |
+| **Groq** | `groq` | Cloud (`https://api.groq.com/openai/v1`) | `ai.groq.api_key` | Live `/models` chat discovery (`whisper`/`orpheus`/`prompt-guard`/`safeguard` filtered); RPM/RPD/TPM/TPD headers + cooldown tracking |
 | **OpenRouter** | `openrouter` | Cloud (`https://openrouter.ai/api/v1`) | `ai.openrouter.api_key` | Strictly restricted to `:free` and `openrouter/free` models verified at `$0` prompt & completion pricing |
 
 ### Strict Zero-Cost & Routing Rules
@@ -56,26 +56,28 @@ Pricing & Free Tier reference: [https://ai.google.dev/gemini-api/docs/pricing](h
 
 ## 4. Groq Setup (Free Tier)
 
-Official documentation: [https://console.groq.com/docs/overview](https://console.groq.com/docs/overview)
+Official documentation: [https://console.groq.com/docs/overview](https://console.groq.com/docs/overview) · Diagnostics & troubleshooting: [Groq Integration Guide](GROQ_INTEGRATION_GUIDE.md)
 
 1. Sign in to **Groq Console** ([https://console.groq.com/](https://console.groq.com/)) and generate an API key (`gsk_...`) without enabling paid billing.
-2. In **Settings -> AI Configuration**, expand **Groq -> Configure**, paste your `gsk_...` key, and click **Save Key** (DPAPI-encrypted under `ai.groq.api_key`).
-3. Click **Test Connection** to query `GET https://api.groq.com/openai/v1/models` and load eligible chat models (such as `openai/gpt-oss-20b` or other currently active models returned by your account; deprecated or audio/TTS endpoints like `whisper-*` are automatically excluded or replaced on connect).
-4. **Rate Limits**: Groq enforces organization-level **RPM**, **RPD**, **TPM** (commonly ~8,000 TPM on standard free endpoints), and **TPD** caps visible under *Settings -> Limits* in Groq Console. Exceeding limits returns `429 RATE_LIMIT_EXCEEDED` or `FREE_QUOTA_EXHAUSTED` cleanly.
+2. In **Settings -> AI Configuration -> Groq**, paste your `gsk_...` key and click **Save Key** (DPAPI-encrypted under `ai.groq.api_key`; removable via **Remove Key** or **Disconnect**).
+3. Click **Connect Groq** or **Test Connection** to query `GET https://api.groq.com/openai/v1/models` and load active chat/completion models (for example `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, or `allam-2-7b`; audio, TTS, and guardrail classifiers like `whisper-*` / `llama-prompt-guard*` / `safeguard` are excluded automatically).
+4. Configure independent **Connection Timeout (s)**, **Inference Timeout (s)**, **Default Temperature**, **Max Output Tokens**, and **Stream responses by default**, click **Save Groq Configuration**, or click **Set Groq Default**.
+5. **Rate Limits & Cooldown**: Groq enforces organization-level **RPM**, **RPD** (e.g. `100` RPD), **TPM** (`8,000+` TPM), and **TPD** limits. Transient short `429` bursts perform bounded backoff with jitter (`Retry-After`), daily quota `429` fails closed without retrying, and timed cooldown state plus `Retry` recovery appear directly in Settings.
 
 ---
 
-## 5. OpenRouter Setup (Free Models Only)
+## 5. OpenRouter Setup (Verified Free Models & Explicit Paid Opt-In)
 
-Official documentation: [https://openrouter.ai/docs/quickstart](https://openrouter.ai/docs/quickstart)
+Official documentation: [https://openrouter.ai/docs/quickstart](https://openrouter.ai/docs/quickstart) and [OpenRouter Integration Guide](OPENROUTER_INTEGRATION_GUIDE.md).
 
-1. Create an OpenRouter account at [https://openrouter.ai/](https://openrouter.ai/) and create an API key (`sk-or-v1-...`) without adding prepaid credits.
-2. In **Settings -> AI Configuration**, expand **OpenRouter -> Configure**, paste your `sk-or-v1-...` key, and click **Save Key** (DPAPI-encrypted under `ai.openrouter.api_key`).
-3. Click **Test Connection** to query `GET https://openrouter.ai/api/v1/models`.
-4. **Strict `$0` Model Filtering**:
-   - Only `openrouter/free` (OpenRouter's zero-cost auto router) and `:free` models whose `pricing.prompt`, `pricing.completion`, and `pricing.request` metadata all equal `0` are selectable.
-   - Paid pay-as-you-go models (e.g., `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`) are automatically hidden and hard-blocked with `403 PAID_PROVIDER_BLOCKED`.
-   - OpenRouter applies free-tier per-minute (`~20 RPM`) and daily (`~50 RPD`) rate limits on zero-balance accounts.
+1. Create an OpenRouter account at [https://openrouter.ai/](https://openrouter.ai/) and create an API key (`sk-or-v1-...`).
+2. In **Settings -> AI Configuration -> OpenRouter**, paste your `sk-or-v1-...` key and click **Save Key** (DPAPI-encrypted under `ai.openrouter.api_key`, replaceable via **Replace Key**, removable via **Remove Key** or **Disconnect**).
+3. Click **Connect OpenRouter** or **Test Connection** to query `GET https://openrouter.ai/api/v1/models` with application attribution headers (`HTTP-Referer`, `X-OpenRouter-Title`, `X-Title`).
+4. **Strict Pricing Verification (`free_models_only=true` by default)**:
+   - Discovered models are categorized distinctly into **Free ($0 Verified)**, **Paid**, **Pricing Unavailable** (missing, blank, ambiguous, or dynamic `-1` pricing metadata), and **Unavailable** (`active: false`). Models are never treated as free based on `:free` or `"free"` in their name/ID alone.
+   - Pre-generation checks revalidate `/api/v1/models` pricing whenever cached catalog metadata is missing or stale.
+   - You can search/filter models in Settings and toggle **Free models only** off only through explicit UI confirmation (`confirm_allow_paid_models=true`) without silently switching your selected model. Automatic fallback (`allow_paid_fallback=false`) never selects paid models.
+   - OpenRouter free accounts apply per-minute (`~20 RPM`) and daily (`~50 RPD`) rate limits surfaced clearly via cooldown timers cleanly without retrying daily exhaustion or auth/payment failures.
 
 ---
 

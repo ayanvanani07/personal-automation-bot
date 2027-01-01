@@ -130,6 +130,11 @@ class AIProviderFactory:
             api_key = self.credential_manager.get_secret(entry.metadata.credential_key)
 
         effective_model = selected_model_override or row.selected_model
+        free_models_only = bool(config.get("free_models_only", True))
+        raw_catalog = config.get("openrouter_models_catalog")
+        cached_models = raw_catalog if isinstance(raw_catalog, dict) else None
+        raw_fetched_at = config.get("openrouter_catalog_fetched_at")
+        catalog_fetched_at = str(raw_fetched_at) if isinstance(raw_fetched_at, str) else None
 
         provider = entry.builder(
             api_key=api_key,
@@ -138,6 +143,9 @@ class AIProviderFactory:
             connect_timeout_seconds=connect_timeout_seconds,
             default_temperature=default_temperature,
             default_max_tokens=default_max_tokens,
+            free_models_only=free_models_only,
+            cached_models=cached_models,
+            catalog_fetched_at=catalog_fetched_at,
             is_enabled=row.is_enabled,
             is_available=row.is_available,
             selected_model=effective_model,

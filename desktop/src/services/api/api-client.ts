@@ -301,10 +301,11 @@ export const apiClient = {
       { method: 'POST' },
     ),
 
-  listAIModels: (providerId?: string): Promise<AIModelsListResponse> => {
-    const path = providerId
+  listAIModels: (providerId?: string, includeAll = false): Promise<AIModelsListResponse> => {
+    const base = providerId
       ? `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/models`
       : `${API_CONFIG.endpoints.ai}/models`;
+    const path = includeAll ? `${base}?include_all=true` : base;
     return requestJson<AIModelsListResponse>(path, undefined, 25000);
   },
 

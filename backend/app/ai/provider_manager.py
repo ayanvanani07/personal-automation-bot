@@ -241,6 +241,10 @@ class AIProviderManager:
 
         try:
             verify_persisted_row_free_eligible(fb_row)
+            if fb_row.provider_id == "openrouter":
+                fb_cfg = dict(fb_row.configuration or {})
+                if fb_cfg.get("free_models_only") is False:
+                    return None
             return self.resolve_provider(db, fb_row.provider_id, require_enabled=True)
         except AIProviderError:
             return None

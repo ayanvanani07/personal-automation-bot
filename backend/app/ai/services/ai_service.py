@@ -18,13 +18,14 @@ from app.ai.models import (
 )
 from app.ai.provider_manager import AIProviderManager
 from app.ai.schemas import AIGenerateRequest, AIGenerateResponse, AIUsageResponse
-from app.ai.services.provider_status_service import record_provider_probe_state
-from app.core.constants import AIErrorCode, LogLevel, ProviderConnectionStatus
+from app.ai.services.provider_status_service import (
+    record_provider_failure_from_error,
+    record_provider_success_metadata,
+)
+from app.core.constants import AIErrorCode, LogLevel
 from app.core.exceptions import DomainValidationError
 from app.events.event_manager import EventManager
-from app.events.event_types import EventType
 from app.security.audit_manager import AuditManager
-from app.utils.datetime_utils import utc_now
 
 logger = logging.getLogger(__name__)
 _audit_manager = AuditManager()
@@ -111,63 +112,7 @@ def _handle_provider_failure(
     event_manager: EventManager | None,
 ) -> None:
     row = manager.get_provider_row(db, provider_id)
-    now = utc_now()
-
-    if exc.ai_error_code == AIErrorCode.FREE_QUOTA_EXHAUSTED:
-        record_provider_probe_state(
-            row,
-            success=False,
-            status=ProviderConnectionStatus.QUOTA_EXHAUSTED,
-            message=exc.message,
-            now=now,
-        )
-        db.commit()
-        if event_manager is not None:
-            event_manager.publish_sync(
-                EventType.AI_PROVIDER_QUOTA_EXHAUSTED,
-                {"provider_id": row.provider_id, "status": row.connection_status},
-            )
-    elif exc.ai_error_code in {AIErrorCode.CONNECTION_FAILED, AIErrorCode.PROVIDER_UNAVAILABLE}:
-        record_provider_probe_state(
-            row,
-            success=False,
-            status=ProviderConnectionStatus.DISCONNECTED,
-            message=exc.message,
-            now=now,
-        )
-        db.commit()
-        if event_manager is not None:
-            event_manager.publish_sync(
-                EventType.AI_PROVIDER_CONNECTION_FAILED,
-                {
-                    "provider_id": row.provider_id,
-                    "status": row.connection_status,
-                    "error_code": exc.ai_error_code.value,
-                },
-            )
-    elif exc.ai_error_code == AIErrorCode.AUTHENTICATION_FAILED:
-        record_provider_probe_state(
-            row,
-            success=False,
-            status=ProviderConnectionStatus.ERROR,
-            message=exc.message,
-            now=now,
-        )
-        db.commit()
-        if event_manager is not None:
-            event_manager.publish_sync(
-                EventType.AI_PROVIDER_STATUS_CHANGED,
-                {"provider_id": row.provider_id, "status": row.connection_status},
-            )
-    else:
-        cfg = dict(row.configuration or {})
-        cfg["last_error"] = exc.message
-        cfg["last_error_at"] = now.isoformat()
-        row.configuration = cfg
-        row.connection_message = exc.message
-        row.last_tested_at = now
-        row.updated_at = now
-        db.commit()
+    record_provider_failure_from_error(db, row, exc, event_manager=event_manager)
 
     _audit_manager.record(
         db,
@@ -213,6 +158,13 @@ async def generate_response(
                 event_manager=event_manager,
             )
         raise
+
+    if manager.registry.has_provider(result.provider_id):
+        record_provider_success_metadata(
+            db,
+            manager.get_provider_row(db, result.provider_id),
+            result.raw_metadata,
+        )
 
     _audit_manager.record(
         db,
@@ -281,6 +233,8 @@ async def prepare_and_stream_response(
                 allow_cloud_fallback=(payload.provider_id is None),
             ):
                 yield chunk
+            if manager.registry.has_provider(row.provider_id):
+                record_provider_success_metadata(db, row)
         except AIProviderError as exc:
             failed_id = (exc.provider_id or row.provider_id).strip().lower()
             _handle_provider_failure(

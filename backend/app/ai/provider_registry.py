@@ -108,69 +108,79 @@ def _build_ollama_provider(
     )
 
 
-def _build_gemini_provider(
-    *,
-    api_key: str | None = None,
-    base_url: str,
-    timeout_seconds: float,
-    connect_timeout_seconds: float = 10.0,
-    default_temperature: float | None = None,
-    default_max_tokens: int | None = None,
-    is_enabled: bool,
-    is_available: bool,
-    selected_model: str | None,
-    transport: httpx2.AsyncBaseTransport | None = None,
-    **_extra: Any,
-) -> AIProvider:
-    return GeminiProvider(
-        api_key=api_key,
-        base_url=base_url,
-        timeout_seconds=timeout_seconds,
-        connect_timeout_seconds=connect_timeout_seconds,
-        default_temperature=default_temperature,
-        default_max_tokens=default_max_tokens,
-        is_enabled=is_enabled,
-        is_available=is_available,
-        selected_model=selected_model,
-        transport=transport,
-    )
+def _make_extended_cloud_builder(provider_cls: type[AIProvider]) -> ProviderBuilder:
+    def _builder(
+        *,
+        api_key: str | None = None,
+        base_url: str,
+        timeout_seconds: float,
+        connect_timeout_seconds: float = 10.0,
+        default_temperature: float | None = None,
+        default_max_tokens: int | None = None,
+        is_enabled: bool,
+        is_available: bool,
+        selected_model: str | None,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        **_extra: Any,
+    ) -> AIProvider:
+        return provider_cls(  # type: ignore[call-arg]
+            api_key=api_key,
+            base_url=base_url,
+            timeout_seconds=timeout_seconds,
+            connect_timeout_seconds=connect_timeout_seconds,
+            default_temperature=default_temperature,
+            default_max_tokens=default_max_tokens,
+            is_enabled=is_enabled,
+            is_available=is_available,
+            selected_model=selected_model,
+            transport=transport,
+        )
+
+    return _builder
 
 
-def _build_cloud_provider(
-    provider_cls: type[AIProvider],
-    *,
-    api_key: str | None = None,
-    base_url: str,
-    timeout_seconds: float,
-    is_enabled: bool,
-    is_available: bool,
-    selected_model: str | None,
-    transport: httpx2.AsyncBaseTransport | None = None,
-    **_extra: Any,
-) -> AIProvider:
-    return provider_cls(  # type: ignore[call-arg]
-        api_key=api_key,
-        base_url=base_url,
-        timeout_seconds=timeout_seconds,
-        is_enabled=is_enabled,
-        is_available=is_available,
-        selected_model=selected_model,
-        transport=transport,
-    )
-
-
-def _make_cloud_builder(provider_cls: type[AIProvider]) -> ProviderBuilder:
-    def _builder(**kwargs: Any) -> AIProvider:
-        return _build_cloud_provider(provider_cls, **kwargs)
+def _make_openrouter_builder() -> ProviderBuilder:
+    def _builder(
+        *,
+        api_key: str | None = None,
+        base_url: str,
+        timeout_seconds: float,
+        connect_timeout_seconds: float = 15.0,
+        default_temperature: float | None = None,
+        default_max_tokens: int | None = None,
+        free_models_only: bool = True,
+        cached_models: dict[str, dict[str, Any]] | None = None,
+        catalog_fetched_at: str | None = None,
+        is_enabled: bool,
+        is_available: bool,
+        selected_model: str | None,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        **_extra: Any,
+    ) -> AIProvider:
+        return OpenRouterProvider(
+            api_key=api_key,
+            base_url=base_url,
+            timeout_seconds=timeout_seconds,
+            connect_timeout_seconds=connect_timeout_seconds,
+            default_temperature=default_temperature,
+            default_max_tokens=default_max_tokens,
+            free_models_only=free_models_only,
+            cached_models=cached_models,
+            catalog_fetched_at=catalog_fetched_at,
+            is_enabled=is_enabled,
+            is_available=is_available,
+            selected_model=selected_model,
+            transport=transport,
+        )
 
     return _builder
 
 
 _BUILTIN_BUILDERS: dict[str, ProviderBuilder] = {
     "ollama": _build_ollama_provider,
-    "gemini": _build_gemini_provider,
-    "groq": _make_cloud_builder(GroqProvider),
-    "openrouter": _make_cloud_builder(OpenRouterProvider),
+    "gemini": _make_extended_cloud_builder(GeminiProvider),
+    "groq": _make_extended_cloud_builder(GroqProvider),
+    "openrouter": _make_openrouter_builder(),
 }
 
 
