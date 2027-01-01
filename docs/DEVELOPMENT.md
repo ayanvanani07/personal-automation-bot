@@ -41,7 +41,7 @@ Backend settings are configured in `backend\.env` (never commit this file). Defa
 - `LOG_LEVEL=INFO`
 - `AUTO_RUN_MIGRATIONS=true`
 - `AI_DEFAULT_PROVIDER=ollama` *(supports `ollama`, `gemini`, `groq`, `openrouter`)*
-- `AI_OLLAMA_BASE_URL=http://localhost:11434`
+- `AI_OLLAMA_BASE_URL=http://127.0.0.1:11434`
 - `AI_REQUEST_TIMEOUT_SECONDS=60` *(overridable per provider via `PATCH /api/v1/ai/providers/{id}`)*
 - `AI_ALLOW_CLOUD_PROVIDERS=true`
 - `DATABASE_URL=` *(optional override; defaults to `sqlite:///.../storage/database/personal_automation_bot.db`)*

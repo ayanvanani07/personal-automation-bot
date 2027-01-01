@@ -39,6 +39,16 @@ def _parse_float_setting(raw: str | None, fallback: float) -> float:
         return fallback
 
 
+def _parse_optional_int(raw: object) -> int | None:
+    if raw is None:
+        return None
+    try:
+        parsed = int(raw)  # type: ignore[arg-type]
+        return parsed if parsed > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _build_domain_request(
     db: Session,
     manager: AIProviderManager,
@@ -50,14 +60,30 @@ def _build_domain_request(
     if not has_prompt and not payload.messages:
         raise DomainValidationError("Provide either 'prompt' or at least one entry in 'messages'.")
 
-    default_timeout = _parse_float_setting(
+    target_id = (payload.provider_id or manager.get_selected_provider_id(db)).strip().lower()
+    row_cfg: dict[str, object] = {}
+    if manager.registry.has_provider(target_id):
+        row = manager.get_provider_row(db, target_id)
+        row_cfg = dict(row.configuration or {})
+
+    global_timeout = _parse_float_setting(
         manager._get_setting_value(db, AI_SETTING_TIMEOUT_SECONDS),
         manager.factory.settings.ai_request_timeout_seconds,
     )
-    default_temp = _parse_float_setting(
+    provider_timeout = _parse_float_setting(
+        str(row_cfg["timeout_seconds"]) if row_cfg.get("timeout_seconds") is not None else None,
+        global_timeout,
+    )
+    global_temp = _parse_float_setting(
         manager._get_setting_value(db, AI_SETTING_TEMPERATURE),
         0.2,
     )
+    provider_temp = _parse_float_setting(
+        str(row_cfg["temperature"]) if row_cfg.get("temperature") is not None else None,
+        global_temp,
+    )
+    provider_max_tokens = _parse_optional_int(row_cfg.get("max_tokens"))
+
     return AIGenerationRequest(
         prompt=payload.prompt,
         system_prompt=payload.system_prompt,
@@ -65,10 +91,10 @@ def _build_domain_request(
             AIChatMessage(role=turn.role, content=turn.content) for turn in payload.messages
         ),
         model=payload.model_id,
-        temperature=payload.temperature if payload.temperature is not None else default_temp,
-        max_tokens=payload.max_tokens,
+        temperature=payload.temperature if payload.temperature is not None else provider_temp,
+        max_tokens=payload.max_tokens if payload.max_tokens is not None else provider_max_tokens,
         timeout_seconds=(
-            payload.timeout_seconds if payload.timeout_seconds is not None else default_timeout
+            payload.timeout_seconds if payload.timeout_seconds is not None else provider_timeout
         ),
         response_format=payload.response_format,
         json_schema=payload.json_schema,

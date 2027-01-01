@@ -105,6 +105,26 @@ class AIProviderFactory:
         except (TypeError, ValueError):
             timeout_seconds = self.settings.ai_request_timeout_seconds
 
+        raw_connect_timeout = config.get("connect_timeout_seconds")
+        try:
+            connect_timeout_seconds = (
+                float(raw_connect_timeout) if raw_connect_timeout is not None else 10.0
+            )
+        except (TypeError, ValueError):
+            connect_timeout_seconds = 10.0
+
+        raw_temp = config.get("temperature")
+        try:
+            default_temperature = float(raw_temp) if raw_temp is not None else None
+        except (TypeError, ValueError):
+            default_temperature = None
+
+        raw_max_tokens = config.get("max_tokens")
+        try:
+            default_max_tokens = int(raw_max_tokens) if raw_max_tokens is not None else None
+        except (TypeError, ValueError):
+            default_max_tokens = None
+
         api_key: str | None = None
         if entry.metadata.requires_api_key and entry.metadata.credential_key:
             api_key = self.credential_manager.get_secret(entry.metadata.credential_key)
@@ -115,6 +135,9 @@ class AIProviderFactory:
             api_key=api_key,
             base_url=base_url,
             timeout_seconds=timeout_seconds,
+            connect_timeout_seconds=connect_timeout_seconds,
+            default_temperature=default_temperature,
+            default_max_tokens=default_max_tokens,
             is_enabled=row.is_enabled,
             is_available=row.is_available,
             selected_model=effective_model,

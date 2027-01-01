@@ -8,7 +8,7 @@ Personal Automation Bot supports **four independent AI providers** unified behin
 
 | Provider | ID | Deployment | Credential Vault Key | Zero-Cost Policy Enforcement |
 | --- | --- | --- | --- | --- |
-| **Ollama** *(Default Primary)* | `ollama` | Local (`http://localhost:11434`) | None required | Runs local quantized models; `:cloud` proxy tags blocked |
+| **Ollama** *(Default Primary)* | `ollama` | Local (`http://127.0.0.1:11434`) | None required | Loopback SSRF-locked local runtime; `:cloud` proxy tags blocked |
 | **Google Gemini** | `gemini` | Cloud (`generativelanguage.googleapis.com/v1beta`) | `ai.gemini.api_key` | Curated Flash / Flash-Lite Free Tier allowlist only; Pro/Ultra/Imagen/Veo blocked (`403`) |
 | **Groq** | `groq` | Cloud (`https://api.groq.com/openai/v1`) | `ai.groq.api_key` | Chat endpoints without billing activation; audio/TTS endpoints filtered; org RPM/TPM/TPD limits apply |
 | **OpenRouter** | `openrouter` | Cloud (`https://openrouter.ai/api/v1`) | `ai.openrouter.api_key` | Strictly restricted to `:free` and `openrouter/free` models verified at `$0` prompt & completion pricing |
@@ -24,15 +24,15 @@ Personal Automation Bot supports **four independent AI providers** unified behin
 
 ## 2. Ollama Setup (Primary Local AI)
 
-Official documentation: [https://docs.ollama.com/](https://docs.ollama.com/)
+Official documentation: [https://docs.ollama.com/](https://docs.ollama.com/) | Detailed setup & troubleshooting: [Ollama Integration Guide](OLLAMA_INTEGRATION_GUIDE.md)
 
-1. Download and install Ollama for Windows from [https://ollama.com/download](https://ollama.com/download).
-2. Ensure the local daemon is running (`http://localhost:11434` default):
+1. Download and install Ollama for Windows from [https://ollama.com/download/windows](https://ollama.com/download/windows).
+2. Ensure the local daemon is running (`http://127.0.0.1:11434` default):
    ```powershell
    ollama serve
    ```
-3. Pull a local model via terminal (`ollama pull llama3.2:1b` or `ollama pull llama3.2:3b`) **or** open **Settings -> AI Configuration -> Ollama Local Model Manager**, review host hardware recommendations, and approve a download explicitly.
-4. Click **Test Connection** on the Ollama card. Remote `:cloud` tags remain blocked under the local-only policy.
+3. Pull a local model via terminal (`ollama pull llama3.2:1b` or `ollama pull llama3.2:3b`) **or** open **Settings -> AI Configuration -> Ollama Local Model Manager**, approve a confirmed download with tracked progress & safe cancellation, or delete unused models with explicit confirmation.
+4. Click **Connect** or **Test Connection** on the Ollama card and configure connection timeout, inference timeout, default temperature, max tokens, or streaming preferences. Remote `:cloud` tags and non-loopback endpoints remain blocked under the local-only security policy.
 
 | System RAM | Recommended Models | Approx. Download |
 | --- | --- | --- |

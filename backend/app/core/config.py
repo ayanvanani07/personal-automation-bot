@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     require_approval_for_high_risk: bool = True
 
     ai_default_provider: str = "ollama"
-    ai_ollama_base_url: str = "http://localhost:11434"
+    ai_ollama_base_url: str = "http://127.0.0.1:11434"
     ai_request_timeout_seconds: float = 60.0
     ai_allow_cloud_providers: bool = True
     execution_step_timeout_seconds: float = 30.0

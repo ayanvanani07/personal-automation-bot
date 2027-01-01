@@ -66,3 +66,15 @@ class OllamaChatResponse(BaseModel):
     eval_count: int | None = None
     error: str | None = None
     raw: dict[str, Any] = Field(default_factory=dict)
+
+
+class OllamaPullProgressWire(BaseModel):
+    """Streaming NDJSON progress chunk emitted by POST /api/pull."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: str = ""
+    digest: str | None = None
+    total: int | None = None
+    completed: int | None = None
+    error: str | None = None

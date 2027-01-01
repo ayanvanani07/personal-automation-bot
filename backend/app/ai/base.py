@@ -10,7 +10,9 @@ from app.ai.models import (
     AIConnectionTestResult,
     AIGenerationRequest,
     AIGenerationResult,
+    AIModelDeleteResult,
     AIModelInfo,
+    AIModelPullProgress,
     AIModelPullResult,
     AIProviderMetadata,
     AIStreamChunk,
@@ -92,6 +94,35 @@ class AIProvider(ABC):
         raise AIProviderError(
             AIErrorCode.UNSUPPORTED_CAPABILITY,
             f"Provider '{self.provider_id}' does not support local model downloads.",
+            provider_id=self.provider_id,
+            model_id=model_id,
+        )
+
+    async def pull_model_stream(
+        self,
+        model_id: str,
+        *,
+        confirm_download: bool = False,
+    ) -> AsyncIterator[AIModelPullProgress]:
+        """Stream incremental download progress for a local model when confirmed."""
+        raise AIProviderError(
+            AIErrorCode.UNSUPPORTED_CAPABILITY,
+            f"Provider '{self.provider_id}' does not support streaming model downloads.",
+            provider_id=self.provider_id,
+            model_id=model_id,
+        )
+        yield  # pragma: no cover
+
+    async def delete_model(
+        self,
+        model_id: str,
+        *,
+        confirm_delete: bool = False,
+    ) -> AIModelDeleteResult:
+        """Remove a local model from disk only when explicitly confirmed."""
+        raise AIProviderError(
+            AIErrorCode.UNSUPPORTED_CAPABILITY,
+            f"Provider '{self.provider_id}' does not support deleting local models.",
             provider_id=self.provider_id,
             model_id=model_id,
         )

@@ -23,7 +23,9 @@ from app.ai.models import (
     AIConnectionTestResult,
     AIGenerationRequest,
     AIGenerationResult,
+    AIModelDeleteResult,
     AIModelInfo,
+    AIModelPullProgress,
     AIModelPullResult,
     AIStreamChunk,
 )
@@ -425,3 +427,35 @@ class AIProviderManager:
     ) -> AIModelPullResult:
         provider, _ = self.resolve_provider(db, provider_id, require_enabled=True)
         return await provider.pull_model(model_id, confirm_download=confirm_download)
+
+    async def pull_model_stream(
+        self,
+        db: Session,
+        provider_id: str,
+        model_id: str,
+        *,
+        confirm_download: bool,
+        cancel_event: object | None = None,
+    ) -> AsyncIterator[AIModelPullProgress]:
+        provider, _ = self.resolve_provider(db, provider_id, require_enabled=True)
+        if provider_id.strip().lower() == OLLAMA_PROVIDER_ID:
+            async for frame in provider.pull_model_stream(  # type: ignore[call-arg]
+                model_id,
+                confirm_download=confirm_download,
+                cancel_event=cancel_event,
+            ):
+                yield frame
+            return
+        async for frame in provider.pull_model_stream(model_id, confirm_download=confirm_download):
+            yield frame
+
+    async def delete_model(
+        self,
+        db: Session,
+        provider_id: str,
+        model_id: str,
+        *,
+        confirm_delete: bool,
+    ) -> AIModelDeleteResult:
+        provider, _ = self.resolve_provider(db, provider_id, require_enabled=True)
+        return await provider.delete_model(model_id, confirm_delete=confirm_delete)

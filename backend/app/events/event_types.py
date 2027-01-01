@@ -23,6 +23,7 @@ class EventType(StrEnum):
     AUDIT_CREATED = "audit.created"
     AI_PROVIDER_STATUS_CHANGED = "ai.provider_status_changed"
     AI_MODEL_AVAILABILITY_CHANGED = "ai.model_availability_changed"
+    AI_MODEL_PULL_PROGRESS = "ai.model_pull_progress"
     AI_PROVIDER_CONNECTION_FAILED = "ai.provider_connection_failed"
     AI_PROVIDER_QUOTA_EXHAUSTED = "ai.provider_quota_exhausted"
     AI_INTENT_DETECTED = "ai.intent_detected"

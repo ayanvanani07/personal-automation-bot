@@ -16,6 +16,7 @@ from app.ai.configuration import (
     GEMINI_PROVIDER_ID,
     GROQ_PROVIDER_ID,
     INTERNAL_PROVIDER_CONFIG_KEYS,
+    OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS,
     OLLAMA_PROVIDER_ID,
     OPENROUTER_PROVIDER_ID,
     PROVIDER_DEFAULT_MODELS,
@@ -26,11 +27,13 @@ from app.ai.configuration import (
     is_ollama_local_model_tag,
     is_openrouter_model_free_tier_verified,
     validate_http_base_url,
+    validate_ollama_base_url,
 )
 from app.ai.exceptions import AIProviderError
 from app.ai.models import QUALIFYING_FREE_PRICING_CATEGORIES
 from app.ai.provider_factory import verify_persisted_row_free_eligible
 from app.ai.provider_manager import AIProviderManager
+from app.ai.providers.ollama.client import detect_ollama_installation
 from app.ai.schemas import (
     AIConfigurationResponse,
     AIConfigurationUpdateRequest,
@@ -75,6 +78,8 @@ def record_provider_probe_state(
     message: str,
     now: datetime | None = None,
     clear_history: bool = False,
+    installed_models: list[str] | None = None,
+    ollama_installed: bool | None = None,
 ) -> None:
     """Persist safe connection status, last successful timestamp, and redacted last error."""
     ts = now or utc_now()
@@ -84,6 +89,7 @@ def record_provider_probe_state(
         cfg.pop("last_connected_at", None)
         cfg.pop("last_error", None)
         cfg.pop("last_error_at", None)
+        cfg.pop("installed_models", None)
     elif success:
         cfg["last_connected_at"] = ts.isoformat()
         cfg.pop("last_error", None)
@@ -91,6 +97,11 @@ def record_provider_probe_state(
     else:
         cfg["last_error"] = safe_msg
         cfg["last_error_at"] = ts.isoformat()
+
+    if installed_models is not None and not clear_history:
+        cfg["installed_models"] = list(installed_models)
+    if ollama_installed is not None:
+        cfg["ollama_installed"] = bool(ollama_installed)
 
     row.is_available = success
     row.connection_status = status.value
@@ -158,6 +169,51 @@ def to_provider_status_response(
     except (TypeError, ValueError):
         effective_timeout = float(manager.factory.settings.ai_request_timeout_seconds)
 
+    raw_connect_timeout = raw_cfg.get("connect_timeout_seconds")
+    try:
+        effective_connect_timeout = (
+            float(raw_connect_timeout)
+            if raw_connect_timeout is not None
+            else (
+                OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS
+                if row.provider_id == OLLAMA_PROVIDER_ID
+                else None
+            )
+        )
+    except (TypeError, ValueError):
+        effective_connect_timeout = (
+            OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS if row.provider_id == OLLAMA_PROVIDER_ID else None
+        )
+
+    raw_temp = raw_cfg.get("temperature")
+    try:
+        effective_temp = float(raw_temp) if raw_temp is not None else 0.2
+    except (TypeError, ValueError):
+        effective_temp = 0.2
+
+    raw_max_tokens = raw_cfg.get("max_tokens")
+    try:
+        effective_max_tokens = (
+            int(raw_max_tokens) if raw_max_tokens is not None and int(raw_max_tokens) > 0 else None
+        )
+    except (TypeError, ValueError):
+        effective_max_tokens = None
+
+    raw_stream = raw_cfg.get("stream_by_default")
+    effective_stream = bool(raw_stream) if isinstance(raw_stream, bool) else True
+
+    installed_models = raw_cfg.get("installed_models")
+    selected_model_available: bool | None = None
+    if row.selected_model and isinstance(installed_models, list):
+        selected_model_available = row.selected_model in installed_models
+
+    ollama_installed: bool | None = None
+    if row.provider_id == OLLAMA_PROVIDER_ID:
+        if isinstance(raw_cfg.get("ollama_installed"), bool):
+            ollama_installed = bool(raw_cfg["ollama_installed"])
+        else:
+            ollama_installed = detect_ollama_installation()[0]
+
     public_cfg = {
         k: v for k, v in raw_cfg.items() if k not in INTERNAL_PROVIDER_CONFIG_KEYS
     } or None
@@ -185,7 +241,13 @@ def to_provider_status_response(
         last_tested_at=row.last_tested_at,
         last_connected_at=last_connected_at,
         last_error=last_error,
+        connect_timeout_seconds=effective_connect_timeout,
         timeout_seconds=effective_timeout,
+        temperature=effective_temp,
+        max_tokens=effective_max_tokens,
+        stream_by_default=effective_stream,
+        selected_model_available=selected_model_available,
+        ollama_installed=ollama_installed,
         is_free_eligible=is_free_eligible,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -307,20 +369,47 @@ def update_provider(
     if "configuration" in fields and payload.configuration is not None:
         safe_cfg = assert_safe_provider_configuration(payload.configuration) or {}
         if safe_cfg.get("base_url"):
-            safe_cfg["base_url"] = validate_http_base_url(str(safe_cfg["base_url"]))
+            safe_cfg["base_url"] = (
+                validate_ollama_base_url(str(safe_cfg["base_url"]))
+                if row.provider_id == OLLAMA_PROVIDER_ID
+                else validate_http_base_url(str(safe_cfg["base_url"]))
+            )
         config.update(safe_cfg)
         row.configuration = config
 
     if "base_url" in fields and payload.base_url is not None:
-        normalized_url = validate_http_base_url(payload.base_url)
+        normalized_url = (
+            validate_ollama_base_url(payload.base_url)
+            if row.provider_id == OLLAMA_PROVIDER_ID
+            else validate_http_base_url(payload.base_url)
+        )
         config["base_url"] = normalized_url
         row.configuration = config
         row.is_available = False
         row.connection_status = ProviderConnectionStatus.UNKNOWN.value
         row.connection_message = "Endpoint URL updated. Run Test Connection to verify reachability."
 
+    if "connect_timeout_seconds" in fields and payload.connect_timeout_seconds is not None:
+        config["connect_timeout_seconds"] = payload.connect_timeout_seconds
+        row.configuration = config
+
     if "timeout_seconds" in fields and payload.timeout_seconds is not None:
         config["timeout_seconds"] = payload.timeout_seconds
+        row.configuration = config
+
+    if "temperature" in fields and payload.temperature is not None:
+        config["temperature"] = payload.temperature
+        row.configuration = config
+
+    if "max_tokens" in fields:
+        if payload.max_tokens is None:
+            config.pop("max_tokens", None)
+        else:
+            config["max_tokens"] = payload.max_tokens
+        row.configuration = config or None
+
+    if "stream_by_default" in fields and payload.stream_by_default is not None:
+        config["stream_by_default"] = payload.stream_by_default
         row.configuration = config
 
     if "selected_model" in fields:

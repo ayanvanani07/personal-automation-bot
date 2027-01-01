@@ -1,11 +1,12 @@
 """API endpoints for free-tier AI provider management, models, config, and test inference."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -29,8 +30,11 @@ from app.ai.schemas import (
     AIGenerateRequest,
     AIGenerateResponse,
     AIModelsListResponse,
+    AIOllamaModelDeleteRequest,
+    AIOllamaModelDeleteResponse,
     AIOllamaModelPullRequest,
     AIOllamaModelPullResponse,
+    AIOllamaPullJobResponse,
     AIProviderPatchRequest,
     AIProviderStatusResponse,
 )
@@ -138,6 +142,26 @@ async def test_provider_connection(
 
 
 @router.post(
+    "/providers/{provider_id}/connect",
+    response_model=AIConnectionTestResponse,
+    summary="Enable and connect to an AI provider after live verification",
+)
+async def connect_provider_endpoint(
+    provider_id: str,
+    db: Annotated[Session, Depends(get_db_session)],
+    manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
+) -> AIConnectionTestResponse:
+    """Enable a provider logically and verify live connectivity before marking Connected."""
+    return await connection_service.connect_provider(
+        db,
+        manager,
+        provider_id,
+        event_manager=event_manager,
+    )
+
+
+@router.post(
     "/providers/{provider_id}/disconnect",
     response_model=AIProviderStatusResponse,
     summary="Disconnect an AI provider and purge any stored API key",
@@ -220,6 +244,114 @@ async def pull_provider_model(
     )
 
 
+@router.post(
+    "/providers/{provider_id}/models/pull/start",
+    response_model=AIOllamaPullJobResponse,
+    summary="Start a tracked local model download with progress and cancellation support",
+)
+async def start_provider_model_pull(
+    provider_id: str,
+    payload: AIOllamaModelPullRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
+) -> AIOllamaPullJobResponse:
+    """Start a tracked streaming local Ollama pull job only when confirm_download=true."""
+    return await model_service.start_pull_job(
+        db,
+        manager,
+        provider_id=provider_id,
+        model_id=payload.model,
+        confirm_download=payload.confirm_download,
+        event_manager=event_manager,
+    )
+
+
+@router.get(
+    "/providers/ollama/models/pull/jobs",
+    response_model=list[AIOllamaPullJobResponse],
+    summary="List active and recent Ollama model download jobs",
+)
+def list_ollama_pull_jobs() -> list[AIOllamaPullJobResponse]:
+    """Retrieve tracked Ollama download progress records."""
+    return model_service.list_pull_jobs()
+
+
+@router.get(
+    "/providers/ollama/models/pull/{pull_id}",
+    response_model=AIOllamaPullJobResponse,
+    summary="Get download progress for a tracked Ollama model pull job",
+)
+def get_ollama_pull_job(pull_id: str) -> AIOllamaPullJobResponse:
+    """Retrieve current byte count, percentage, and stage for a pull job."""
+    return model_service.get_pull_job(pull_id)
+
+
+@router.post(
+    "/providers/ollama/models/pull/{pull_id}/cancel",
+    response_model=AIOllamaPullJobResponse,
+    summary="Cancel an active local Ollama model download safely",
+)
+async def cancel_ollama_pull_job(
+    pull_id: str,
+    db: Annotated[Session, Depends(get_db_session)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
+) -> AIOllamaPullJobResponse:
+    """Abort an in-progress Ollama pull job cleanly without leaving errors."""
+    return await model_service.cancel_pull_job(
+        db,
+        pull_id=pull_id,
+        event_manager=event_manager,
+    )
+
+
+@router.delete(
+    "/providers/{provider_id}/models",
+    response_model=AIOllamaModelDeleteResponse,
+    summary="Delete a locally installed model with explicit confirmation",
+)
+async def delete_provider_model(
+    provider_id: str,
+    model: Annotated[str, Query(min_length=1, max_length=200)],
+    db: Annotated[Session, Depends(get_db_session)],
+    manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
+    confirm_delete: Annotated[bool, Query()] = False,
+) -> AIOllamaModelDeleteResponse:
+    """Permanently delete a local model when confirm_delete=true."""
+    return await model_service.delete_local_model(
+        db,
+        manager,
+        provider_id=provider_id,
+        model_id=model,
+        confirm_delete=confirm_delete,
+        event_manager=event_manager,
+    )
+
+
+@router.post(
+    "/providers/{provider_id}/models/delete",
+    response_model=AIOllamaModelDeleteResponse,
+    summary="Delete a locally installed model via explicit JSON confirmation",
+)
+async def delete_provider_model_post(
+    provider_id: str,
+    payload: AIOllamaModelDeleteRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
+    event_manager: Annotated[EventManager, Depends(get_event_manager)],
+) -> AIOllamaModelDeleteResponse:
+    """Permanently delete a local model when confirm_delete=true."""
+    return await model_service.delete_local_model(
+        db,
+        manager,
+        provider_id=provider_id,
+        model_id=payload.model,
+        confirm_delete=payload.confirm_delete,
+        event_manager=event_manager,
+    )
+
+
 @router.get(
     "/configuration",
     response_model=AIConfigurationResponse,
@@ -278,6 +410,7 @@ async def generate(
     summary="Stream normalized AI generation chunks via Server-Sent Events",
 )
 async def generate_stream(
+    request: Request,
     payload: AIGenerateRequest,
     db: Annotated[Session, Depends(get_db_session)],
     manager: Annotated[AIProviderManager, Depends(get_ai_provider_manager)],
@@ -294,6 +427,8 @@ async def generate_stream(
     async def _sse_stream(chunks: AsyncIterator[AIStreamChunk]) -> AsyncIterator[str]:
         try:
             async for chunk in chunks:
+                if await request.is_disconnected():
+                    break
                 frame: dict[str, object] = {
                     "type": "chunk",
                     "provider_id": chunk.provider_id,
@@ -309,7 +444,10 @@ async def generate_stream(
                         "total_tokens": chunk.usage.total_tokens,
                     }
                 yield f"data: {json.dumps(frame)}\n\n"
-            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+            if not await request.is_disconnected():
+                yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        except asyncio.CancelledError:
+            pass
         except AIProviderError as exc:
             err_frame = {
                 "type": "error",
@@ -318,6 +456,10 @@ async def generate_stream(
                 "provider_id": exc.provider_id,
             }
             yield f"data: {json.dumps(err_frame)}\n\n"
+        finally:
+            aclose = getattr(chunks, "aclose", None)
+            if callable(aclose):
+                await aclose()
 
     return StreamingResponse(
         _sse_stream(iterator),

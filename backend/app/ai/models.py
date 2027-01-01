@@ -164,3 +164,29 @@ class AIModelPullResult:
     status: str
     message: str
     completed: bool
+
+
+@dataclass(frozen=True)
+class AIModelPullProgress:
+    """Incremental download progress frame reported while pulling a local model."""
+
+    provider_id: str
+    model: str
+    status: str
+    digest: str | None = None
+    total_bytes: int | None = None
+    completed_bytes: int | None = None
+    percent: float = 0.0
+    done: bool = False
+    cancelled: bool = False
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class AIModelDeleteResult:
+    """Result of an explicit user-confirmed local model removal."""
+
+    provider_id: str
+    model: str
+    deleted: bool
+    message: str

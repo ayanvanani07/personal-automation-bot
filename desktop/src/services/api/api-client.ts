@@ -5,7 +5,9 @@ import type {
   AIGeneratePayload,
   AIGenerateResponse,
   AIModelsListResponse,
+  AIOllamaModelDeleteResponse,
   AIOllamaModelPullResponse,
+  AIOllamaPullJobResponse,
   AIPlanItem,
   AIProviderPatchPayload,
   AIProviderStatus,
@@ -286,6 +288,13 @@ export const apiClient = {
       25000,
     ),
 
+  connectAIProvider: (providerId: string): Promise<AIConnectionTestResponse> =>
+    requestJson<AIConnectionTestResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/connect`,
+      { method: 'POST' },
+      25000,
+    ),
+
   disconnectAIProvider: (providerId: string): Promise<AIProviderStatus> =>
     requestJson<AIProviderStatus>(
       `${API_CONFIG.endpoints.ai}/providers/${encodeURIComponent(providerId)}/disconnect`,
@@ -312,6 +321,48 @@ export const apiClient = {
       300000,
     ),
 
+  startOllamaModelPull: (
+    model: string,
+    confirmDownload: boolean,
+  ): Promise<AIOllamaPullJobResponse> =>
+    requestJson<AIOllamaPullJobResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/ollama/models/pull/start`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ model, confirm_download: confirmDownload }),
+      },
+      25000,
+    ),
+
+  getOllamaPullJob: (pullId: string): Promise<AIOllamaPullJobResponse> =>
+    requestJson<AIOllamaPullJobResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/ollama/models/pull/${encodeURIComponent(pullId)}`,
+    ),
+
+  listOllamaPullJobs: (): Promise<AIOllamaPullJobResponse[]> =>
+    requestJson<AIOllamaPullJobResponse[]>(
+      `${API_CONFIG.endpoints.ai}/providers/ollama/models/pull/jobs`,
+    ),
+
+  cancelOllamaPullJob: (pullId: string): Promise<AIOllamaPullJobResponse> =>
+    requestJson<AIOllamaPullJobResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/ollama/models/pull/${encodeURIComponent(pullId)}/cancel`,
+      { method: 'POST' },
+    ),
+
+  deleteOllamaModel: (
+    model: string,
+    confirmDelete: boolean,
+  ): Promise<AIOllamaModelDeleteResponse> =>
+    requestJson<AIOllamaModelDeleteResponse>(
+      `${API_CONFIG.endpoints.ai}/providers/ollama/models/delete`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ model, confirm_delete: confirmDelete }),
+      },
+      30000,
+    ),
+
   getAIConfiguration: (): Promise<AIConfiguration> =>
     requestJson<AIConfiguration>(`${API_CONFIG.endpoints.ai}/configuration`),
 
@@ -323,12 +374,16 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
-  generateAITest: (payload: AIGeneratePayload): Promise<AIGenerateResponse> =>
+  generateAITest: (
+    payload: AIGeneratePayload,
+    signal?: AbortSignal,
+  ): Promise<AIGenerateResponse> =>
     requestJson<AIGenerateResponse>(
       `${API_CONFIG.endpoints.ai}/generate`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
+        signal,
       },
       65000,
     ),

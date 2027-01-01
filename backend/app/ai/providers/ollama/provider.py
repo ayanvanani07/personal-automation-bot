@@ -5,13 +5,19 @@ from collections.abc import AsyncIterator
 import httpx2
 
 from app.ai.base import AIProvider
-from app.ai.configuration import OLLAMA_DEFAULT_BASE_URL, PROVIDER_SPEC_BY_ID
+from app.ai.configuration import (
+    OLLAMA_DEFAULT_BASE_URL,
+    OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    PROVIDER_SPEC_BY_ID,
+)
 from app.ai.exceptions import AIProviderError
 from app.ai.models import (
     AIConnectionTestResult,
     AIGenerationRequest,
     AIGenerationResult,
+    AIModelDeleteResult,
     AIModelInfo,
+    AIModelPullProgress,
     AIModelPullResult,
     AIProviderMetadata,
     AIStreamChunk,
@@ -28,6 +34,9 @@ class OllamaProvider(AIProvider):
         *,
         base_url: str = OLLAMA_DEFAULT_BASE_URL,
         timeout_seconds: float = 60.0,
+        connect_timeout_seconds: float = OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        default_temperature: float | None = None,
+        default_max_tokens: int | None = None,
         is_enabled: bool = True,
         is_available: bool = False,
         selected_model: str | None = None,
@@ -55,6 +64,9 @@ class OllamaProvider(AIProvider):
         self._client = OllamaClient(
             base_url=base_url,
             timeout_seconds=timeout_seconds,
+            connect_timeout_seconds=connect_timeout_seconds,
+            default_temperature=default_temperature,
+            default_max_tokens=default_max_tokens,
             transport=transport,
         )
 
@@ -104,3 +116,27 @@ class OllamaProvider(AIProvider):
     ) -> AIModelPullResult:
         self.ensure_free_tier_eligible()
         return await self._client.pull_model(model_id, confirm_download=confirm_download)
+
+    async def pull_model_stream(
+        self,
+        model_id: str,
+        *,
+        confirm_download: bool = False,
+        cancel_event: object | None = None,
+    ) -> AsyncIterator[AIModelPullProgress]:
+        self.ensure_free_tier_eligible()
+        async for progress in self._client.pull_model_stream(
+            model_id,
+            confirm_download=confirm_download,
+            cancel_event=cancel_event,  # type: ignore[arg-type]
+        ):
+            yield progress
+
+    async def delete_model(
+        self,
+        model_id: str,
+        *,
+        confirm_delete: bool = False,
+    ) -> AIModelDeleteResult:
+        self.ensure_free_tier_eligible()
+        return await self._client.delete_model(model_id, confirm_delete=confirm_delete)

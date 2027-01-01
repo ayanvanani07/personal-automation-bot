@@ -39,7 +39,13 @@ class AIProviderStatusResponse(BaseModel):
     last_tested_at: datetime | None = None
     last_connected_at: datetime | None = None
     last_error: str | None = None
+    connect_timeout_seconds: float | None = None
     timeout_seconds: float | None = None
+    temperature: float | None = None
+    max_tokens: int | None = None
+    stream_by_default: bool | None = None
+    selected_model_available: bool | None = None
+    ollama_installed: bool | None = None
     is_free_eligible: bool
     created_at: datetime
     updated_at: datetime
@@ -51,7 +57,11 @@ class AIProviderPatchRequest(BaseModel):
     is_enabled: bool | None = None
     selected_model: str | None = Field(default=None, max_length=200)
     base_url: str | None = Field(default=None, min_length=4, max_length=300)
+    connect_timeout_seconds: float | None = Field(default=None, ge=1.0, le=60.0)
     timeout_seconds: float | None = Field(default=None, ge=1.0, le=600.0)
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    max_tokens: int | None = Field(default=None, ge=1, le=32768)
+    stream_by_default: bool | None = None
     configuration: dict[str, Any] | None = None
     api_key: str | None = Field(default=None, min_length=6, max_length=512)
     clear_api_key: bool = False
@@ -102,6 +112,7 @@ class AIModelsListResponse(BaseModel):
     provider_id: str
     models: list[AIModelInfoResponse]
     selected_model: str | None = None
+    selected_model_available: bool | None = None
     hardware: HardwareProfileResponse | None = None
     recommendations: list[ModelRecommendationResponse] = Field(default_factory=list)
 
@@ -124,6 +135,44 @@ class AIOllamaModelPullResponse(BaseModel):
     status: str
     message: str
     completed: bool
+
+
+class AIOllamaPullJobResponse(BaseModel):
+    """Tracked download job progress for an explicit-consent Ollama model pull."""
+
+    pull_id: str
+    provider_id: str
+    model: str
+    status: Literal["starting", "pulling", "verifying", "completed", "cancelled", "failed"]
+    progress_message: str
+    digest: str | None = None
+    total_bytes: int | None = None
+    completed_bytes: int | None = None
+    percent: float = 0.0
+    completed: bool = False
+    cancelled: bool = False
+    error: str | None = None
+    started_at: datetime
+    updated_at: datetime
+
+
+class AIOllamaModelDeleteRequest(BaseModel):
+    """Explicit user-confirmed local model removal request."""
+
+    model: str = Field(..., min_length=1, max_length=200)
+    confirm_delete: bool = Field(
+        default=False,
+        description="Must be true to authorize permanently deleting a local Ollama model.",
+    )
+
+
+class AIOllamaModelDeleteResponse(BaseModel):
+    """Result payload after explicit user-confirmed local model deletion."""
+
+    provider_id: str
+    model: str
+    deleted: bool
+    message: str
 
 
 class AIConnectionTestResponse(BaseModel):

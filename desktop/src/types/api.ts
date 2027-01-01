@@ -134,6 +134,7 @@ export type RealtimeEventType =
   | 'audit.created'
   | 'ai.provider_status_changed'
   | 'ai.model_availability_changed'
+  | 'ai.model_pull_progress'
   | 'ai.provider_connection_failed'
   | 'ai.provider_quota_exhausted'
   | 'ai.intent_detected'
@@ -269,7 +270,13 @@ export interface AIProviderStatus {
   last_tested_at: string | null;
   last_connected_at: string | null;
   last_error: string | null;
+  connect_timeout_seconds: number | null;
   timeout_seconds: number | null;
+  temperature: number | null;
+  max_tokens: number | null;
+  stream_by_default: boolean | null;
+  selected_model_available: boolean | null;
+  ollama_installed: boolean | null;
   is_free_eligible: boolean;
   created_at: string;
   updated_at: string;
@@ -279,7 +286,11 @@ export interface AIProviderPatchPayload {
   is_enabled?: boolean;
   selected_model?: string | null;
   base_url?: string;
+  connect_timeout_seconds?: number;
   timeout_seconds?: number;
+  temperature?: number;
+  max_tokens?: number | null;
+  stream_by_default?: boolean;
   api_key?: string;
   clear_api_key?: boolean;
 }
@@ -321,6 +332,7 @@ export interface AIModelsListResponse {
   provider_id: string;
   models: AIModelInfo[];
   selected_model: string | null;
+  selected_model_available: boolean | null;
   hardware: HardwareProfile | null;
   recommendations: ModelRecommendation[];
 }
@@ -331,6 +343,30 @@ export interface AIOllamaModelPullResponse {
   status: string;
   message: string;
   completed: boolean;
+}
+
+export interface AIOllamaPullJobResponse {
+  pull_id: string;
+  provider_id: string;
+  model: string;
+  status: 'starting' | 'pulling' | 'verifying' | 'completed' | 'cancelled' | 'failed';
+  progress_message: string;
+  digest: string | null;
+  total_bytes: number | null;
+  completed_bytes: number | null;
+  percent: number;
+  completed: boolean;
+  cancelled: boolean;
+  error: string | null;
+  started_at: string;
+  updated_at: string;
+}
+
+export interface AIOllamaModelDeleteResponse {
+  provider_id: string;
+  model: string;
+  deleted: boolean;
+  message: string;
 }
 
 export interface AIConnectionTestResponse {
@@ -374,6 +410,8 @@ export interface AIGeneratePayload {
   provider_id?: string;
   model_id?: string;
   temperature?: number;
+  max_tokens?: number;
+  timeout_seconds?: number;
   response_format?: 'text' | 'json';
 }
 
@@ -398,6 +436,11 @@ export interface AIStreamEventFrame {
   delta?: string;
   done?: boolean;
   finish_reason?: string | null;
+  usage?: {
+    prompt_tokens: number | null;
+    completion_tokens: number | null;
+    total_tokens: number | null;
+  };
   error?: string;
   message?: string;
 }

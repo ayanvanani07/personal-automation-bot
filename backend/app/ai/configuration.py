@@ -1,5 +1,7 @@
 """AI configuration constants, verified free-tier rules, and safe config checks."""
 
+import ipaddress
+import socket
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -17,7 +19,12 @@ GEMINI_PROVIDER_ID = "gemini"
 GROQ_PROVIDER_ID = "groq"
 OPENROUTER_PROVIDER_ID = "openrouter"
 
-OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434"
+OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
+OLLAMA_DEFAULT_INFERENCE_TIMEOUT_SECONDS = 60.0
+OLLAMA_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+OLLAMA_MAX_STREAM_CHARS = 1_000_000
+OLLAMA_WINDOWS_DOWNLOAD_URL = "https://ollama.com/download/windows"
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
@@ -50,7 +57,13 @@ AI_SETTING_CLOUD_FALLBACK_ENABLED = "ai.cloud_fallback_enabled"
 AI_SETTING_CLOUD_FALLBACK_PROVIDER = "ai.cloud_fallback_provider_id"
 
 INTERNAL_PROVIDER_CONFIG_KEYS: frozenset[str] = frozenset(
-    {"last_connected_at", "last_error", "last_error_at"}
+    {
+        "last_connected_at",
+        "last_error",
+        "last_error_at",
+        "installed_models",
+        "ollama_installed",
+    }
 )
 
 # Official verification timestamp against docs.ollama.com and ai.google.dev/gemini-api/docs/pricing
@@ -227,6 +240,95 @@ def validate_http_base_url(raw_url: str, *, field_name: str = "base_url") -> str
             details={field_name: parsed.netloc},
         )
     return stripped
+
+
+def _is_loopback_ip(ip_text: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(ip_text)
+    except ValueError:
+        return False
+    unwrapped = getattr(ip_obj, "ipv4_mapped", None) or ip_obj
+    return bool(unwrapped.is_loopback)
+
+
+def validate_ollama_base_url(
+    raw_url: str,
+    *,
+    field_name: str = "ollama_base_url",
+) -> str:
+    """Validate an Ollama base URL strictly confined to local loopback addresses (SSRF guard)."""
+    normalized = validate_http_base_url(raw_url, field_name=field_name)
+    parsed = urlparse(normalized)
+    if parsed.query or parsed.fragment or parsed.path not in {"", "/"}:
+        raise DomainValidationError(
+            f"Invalid {field_name}: path, query, and fragment components are not allowed.",
+            details={field_name: normalized},
+        )
+
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise DomainValidationError(
+            f"Invalid {field_name}: port must be a valid integer between 1 and 65535.",
+            details={field_name: normalized},
+        ) from exc
+
+    raw_host = parsed.hostname
+    if not raw_host:
+        raise DomainValidationError(
+            f"Invalid {field_name}: missing hostname.",
+            details={field_name: normalized},
+        )
+    host = raw_host.strip().lower().rstrip(".")
+    if host.endswith((".local", ".internal")):
+        raise DomainValidationError(
+            f"Blocked {field_name}: '{host}' is not permitted; use http://127.0.0.1:11434 or http://localhost:11434.",
+            details={field_name: normalized},
+        )
+
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        if not _is_loopback_ip(str(ip_obj)):
+            raise DomainValidationError(
+                f"Blocked {field_name} by SSRF policy: Ollama endpoint must use a loopback address "
+                "(127.0.0.1, localhost, or ::1).",
+                details={field_name: normalized},
+            )
+        return normalized
+
+    if host != "localhost":
+        raise DomainValidationError(
+            f"Blocked {field_name} by SSRF policy: remote host '{host}' is not allowed. "
+            "Use local loopback (http://127.0.0.1:11434 or http://localhost:11434).",
+            details={field_name: normalized},
+        )
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        resolved = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise DomainValidationError(
+            f"Unable to resolve local Ollama host '{host}'. Use http://127.0.0.1:11434.",
+            details={field_name: normalized},
+        ) from exc
+
+    if not resolved:
+        raise DomainValidationError(
+            f"No loopback address resolved for '{host}'. Use http://127.0.0.1:11434.",
+            details={field_name: normalized},
+        )
+    for info in resolved:
+        ip_addr = str(info[4][0]).split("%", 1)[0]
+        if not _is_loopback_ip(ip_addr):
+            raise DomainValidationError(
+                f"Blocked {field_name} by SSRF policy: '{host}' resolved to non-loopback IP '{ip_addr}'.",
+                details={field_name: normalized},
+            )
+    return normalized
 
 
 def assert_safe_provider_configuration(config: dict[str, Any] | None) -> dict[str, Any] | None:

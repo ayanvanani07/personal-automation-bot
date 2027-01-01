@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
@@ -8,6 +8,7 @@ import { websocketClient } from '@/services/websocket/websocket-client';
 import type {
   AIConfiguration,
   AIModelsListResponse,
+  AIOllamaPullJobResponse,
   AIProviderConnectionStatus,
   AIProviderStatus,
 } from '@/types/api';
@@ -100,6 +101,20 @@ function authStatusLabel(provider: AIProviderStatus): string {
   return provider.has_api_key ? 'API KEY STORED (DPAPI)' : 'MISSING API KEY';
 }
 
+function formatBytes(rawBytes: number | null | undefined): string {
+  if (rawBytes === null || rawBytes === undefined || !Number.isFinite(rawBytes) || rawBytes <= 0) {
+    return 'Size unavailable';
+  }
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = rawBytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(unitIndex >= 2 ? 2 : 0)} ${units[unitIndex]}`;
+}
+
 export function AIProviderSettings() {
   const { showToast } = useToast();
 
@@ -107,7 +122,14 @@ export function AIProviderSettings() {
   const [config, setConfig] = useState<AIConfiguration | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
+  const [ollamaUrl, setOllamaUrl] = useState('http://127.0.0.1:11434');
+  const [ollamaConnectTimeout, setOllamaConnectTimeout] = useState('10');
+  const [ollamaInferenceTimeout, setOllamaInferenceTimeout] = useState('60');
+  const [ollamaTemperature, setOllamaTemperature] = useState('0.2');
+  const [ollamaMaxTokens, setOllamaMaxTokens] = useState('');
+  const [ollamaStreamDefault, setOllamaStreamDefault] = useState(true);
+  const ollamaFormDirtyRef = useRef(false);
+
   const [modelsByProvider, setModelsByProvider] = useState<Record<string, AIModelsListResponse>>({});
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
   const [timeoutInputs, setTimeoutInputs] = useState<Record<string, string>>({});
@@ -115,7 +137,8 @@ export function AIProviderSettings() {
 
   const [pullModelInput, setPullModelInput] = useState('');
   const [pendingPullModel, setPendingPullModel] = useState<string | null>(null);
-  const [isPulling, setIsPulling] = useState(false);
+  const [activePullJob, setActivePullJob] = useState<AIOllamaPullJobResponse | null>(null);
+  const [pendingDeleteModel, setPendingDeleteModel] = useState<string | null>(null);
 
   const [pendingDisconnectProvider, setPendingDisconnectProvider] =
     useState<AIProviderStatus | null>(null);
@@ -126,9 +149,18 @@ export function AIProviderSettings() {
   const [testPrompt, setTestPrompt] = useState('Reply with a brief greeting confirming readiness.');
   const [testJsonMode, setTestJsonMode] = useState(false);
   const [testStreamMode, setTestStreamMode] = useState(true);
+  const testStreamTouchedRef = useRef(false);
+  const testAbortRef = useRef<AbortController | null>(null);
   const [testOutput, setTestOutput] = useState('');
   const [testMeta, setTestMeta] = useState<string | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
   const [lastQuotaAlert, setLastQuotaAlert] = useState<string | null>(null);
+
+  const isPulling =
+    activePullJob !== null &&
+    (activePullJob.status === 'starting' ||
+      activePullJob.status === 'pulling' ||
+      activePullJob.status === 'verifying');
 
   const loadAIState = useCallback(async () => {
     try {
@@ -148,10 +180,24 @@ export function AIProviderSettings() {
       setTimeoutInputs((prev) => ({ ...nextTimeouts, ...prev }));
 
       const ollama = providersRes.find((p) => p.provider_id === 'ollama');
-      const configuredUrl = ollama?.configuration?.base_url;
-      if (typeof configuredUrl === 'string' && configuredUrl.trim()) {
-        setOllamaUrl(configuredUrl);
+      if (ollama && !ollamaFormDirtyRef.current) {
+        const configuredUrl = ollama.configuration?.base_url;
+        if (typeof configuredUrl === 'string' && configuredUrl.trim()) {
+          setOllamaUrl(configuredUrl);
+        }
+        setOllamaConnectTimeout(String(ollama.connect_timeout_seconds ?? 10));
+        setOllamaInferenceTimeout(String(ollama.timeout_seconds ?? configRes.timeout_seconds ?? 60));
+        setOllamaTemperature(String(ollama.temperature ?? configRes.temperature ?? 0.2));
+        setOllamaMaxTokens(ollama.max_tokens !== null && ollama.max_tokens !== undefined ? String(ollama.max_tokens) : '');
+        setOllamaStreamDefault(ollama.stream_by_default ?? configRes.stream_by_default ?? true);
       }
+
+      if (!testStreamTouchedRef.current) {
+        const activeStream =
+          configRes.active_provider?.stream_by_default ?? configRes.stream_by_default ?? true;
+        setTestStreamMode(activeStream);
+      }
+
       if (configRes.cloud_fallback_provider_id) {
         setFallbackProviderDraft(configRes.cloud_fallback_provider_id);
       }
@@ -162,6 +208,32 @@ export function AIProviderSettings() {
       setIsLoading(false);
     }
   }, [showToast]);
+
+  const handleRefreshModels = useCallback(
+    async (providerId: string, silent = false) => {
+      setBusyAction(`models-${providerId}`);
+      try {
+        const res = await apiClient.listAIModels(providerId);
+        setModelsByProvider((prev) => ({ ...prev, [providerId]: res }));
+        if (!silent) {
+          showToast({
+            title: 'Models Refreshed',
+            message: `Discovered ${res.models.length} model(s) on ${providerId}.`,
+            variant: 'default',
+          });
+        }
+        await loadAIState();
+      } catch (error) {
+        const message = error instanceof ApiError ? error.message : 'Failed to discover models.';
+        if (!silent) {
+          showToast({ title: 'Model Discovery Failed', message, variant: 'critical' });
+        }
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [loadAIState, showToast],
+  );
 
   useEffect(() => {
     void loadAIState();
@@ -174,9 +246,61 @@ export function AIProviderSettings() {
       ) {
         void loadAIState();
       }
+      if (event.event_type === 'ai.model_pull_progress') {
+        const p = event.payload;
+        setActivePullJob((prev) => {
+          if (!prev || prev.pull_id !== p.pull_id) {
+            return prev;
+          }
+          return {
+            ...prev,
+            status: (p.status as AIOllamaPullJobResponse['status']) ?? prev.status,
+            progress_message: String(p.progress_message ?? prev.progress_message),
+            percent: typeof p.percent === 'number' ? p.percent : prev.percent,
+            completed_bytes:
+              typeof p.completed_bytes === 'number' ? p.completed_bytes : prev.completed_bytes,
+            total_bytes: typeof p.total_bytes === 'number' ? p.total_bytes : prev.total_bytes,
+            completed: Boolean(p.completed),
+            cancelled: Boolean(p.cancelled),
+            error: typeof p.error === 'string' ? p.error : prev.error,
+          };
+        });
+      }
     });
     return () => unsubscribe();
   }, [loadAIState]);
+
+  useEffect(() => {
+    if (!activePullJob || !isPulling) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void apiClient
+        .getOllamaPullJob(activePullJob.pull_id)
+        .then((latest) => {
+          setActivePullJob(latest);
+          if (latest.completed) {
+            setPullModelInput('');
+            showToast({
+              title: 'Ollama Model Ready',
+              message: latest.progress_message,
+              variant: 'default',
+            });
+            void handleRefreshModels('ollama', true);
+          } else if (latest.status === 'failed' && latest.error) {
+            showToast({
+              title: 'Model Download Failed',
+              message: latest.error,
+              variant: 'critical',
+            });
+          }
+        })
+        .catch(() => {
+          // Ignore transient polling error; WebSocket or retry handles updates
+        });
+    }, 350);
+    return () => window.clearInterval(timer);
+  }, [activePullJob, handleRefreshModels, isPulling, showToast]);
 
   const ollamaProvider = providers.find((p) => p.provider_id === 'ollama') ?? null;
   const activeProvider =
@@ -254,46 +378,103 @@ export function AIProviderSettings() {
     }
   };
 
-  const handleSaveOllamaUrl = async (event: FormEvent) => {
+  const handleSaveOllamaConfig = async (event: FormEvent) => {
     event.preventDefault();
     if (!ollamaUrl.trim()) {
       return;
     }
-    setBusyAction('ollama-url');
-    try {
-      await apiClient.patchAIProvider('ollama', { base_url: ollamaUrl.trim() });
+    const connectT = Number(ollamaConnectTimeout);
+    if (!Number.isFinite(connectT) || connectT < 1 || connectT > 60) {
       showToast({
-        title: 'Ollama URL Saved',
-        message: 'Run Test Connection to verify the local Ollama server.',
+        title: 'Invalid Connection Timeout',
+        message: 'Connection timeout must be between 1 and 60 seconds.',
+        variant: 'critical',
+      });
+      return;
+    }
+    const inferT = Number(ollamaInferenceTimeout);
+    if (!Number.isFinite(inferT) || inferT < 1 || inferT > 600) {
+      showToast({
+        title: 'Invalid Inference Timeout',
+        message: 'Inference timeout must be between 1 and 600 seconds.',
+        variant: 'critical',
+      });
+      return;
+    }
+    const tempVal = Number(ollamaTemperature);
+    if (!Number.isFinite(tempVal) || tempVal < 0 || tempVal > 2) {
+      showToast({
+        title: 'Invalid Temperature',
+        message: 'Temperature must be between 0.0 and 2.0.',
+        variant: 'critical',
+      });
+      return;
+    }
+    let maxTokVal: number | null = null;
+    if (ollamaMaxTokens.trim()) {
+      const parsedMax = Number(ollamaMaxTokens);
+      if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 32768) {
+        showToast({
+          title: 'Invalid Max Output Tokens',
+          message: 'Max output tokens must be an integer between 1 and 32768.',
+          variant: 'critical',
+        });
+        return;
+      }
+      maxTokVal = parsedMax;
+    }
+
+    setBusyAction('ollama-config');
+    try {
+      await apiClient.patchAIProvider('ollama', {
+        base_url: ollamaUrl.trim(),
+        connect_timeout_seconds: connectT,
+        timeout_seconds: inferT,
+        temperature: tempVal,
+        max_tokens: maxTokVal,
+        stream_by_default: ollamaStreamDefault,
+      });
+      ollamaFormDirtyRef.current = false;
+      if (!testStreamTouchedRef.current) {
+        setTestStreamMode(ollamaStreamDefault);
+      }
+      showToast({
+        title: 'Ollama Configuration Saved',
+        message: 'Run Connect or Test Connection to verify the local Ollama daemon.',
         variant: 'default',
       });
       await loadAIState();
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : 'Invalid Ollama URL.';
-      showToast({ title: 'Save Failed', message, variant: 'critical' });
+      const message = error instanceof ApiError ? error.message : 'Invalid Ollama configuration.';
+      showToast({ title: 'Save Configuration Failed', message, variant: 'critical' });
     } finally {
       setBusyAction(null);
     }
   };
 
-  const handleRefreshModels = async (providerId: string, silent = false) => {
-    setBusyAction(`models-${providerId}`);
+  const handleConnectProvider = async (providerId: string) => {
+    setBusyAction(`connect-${providerId}`);
     try {
-      const res = await apiClient.listAIModels(providerId);
-      setModelsByProvider((prev) => ({ ...prev, [providerId]: res }));
-      if (!silent) {
+      const result = await apiClient.connectAIProvider(providerId);
+      if (result.success) {
+        setLastQuotaAlert(null);
         showToast({
-          title: 'Models Refreshed',
-          message: `Discovered ${res.models.length} model(s) on ${providerId}.`,
+          title: 'Provider Connected',
+          message: result.message,
           variant: 'default',
+        });
+        await handleRefreshModels(providerId, true);
+      } else {
+        showToast({
+          title: 'Connection Failed',
+          message: result.message,
+          variant: 'critical',
         });
       }
       await loadAIState();
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : 'Failed to discover models.';
-      if (!silent) {
-        showToast({ title: 'Model Discovery Failed', message, variant: 'critical' });
-      }
+      const message = error instanceof ApiError ? error.message : 'Connect operation failed.';
+      showToast({ title: 'Connect Failed', message, variant: 'critical' });
     } finally {
       setBusyAction(null);
     }
@@ -354,22 +535,66 @@ export function AIProviderSettings() {
     if (!pendingPullModel) {
       return;
     }
-    setIsPulling(true);
+    const targetModel = pendingPullModel;
+    setBusyAction('pull-start');
     try {
-      const res = await apiClient.pullOllamaModel(pendingPullModel, true);
+      const job = await apiClient.startOllamaModelPull(targetModel, true);
+      setActivePullJob(job);
+      setPendingPullModel(null);
       showToast({
-        title: 'Ollama Model Ready',
+        title: 'Model Download Started',
+        message: `Tracking download progress for '${targetModel}'.`,
+        variant: 'default',
+      });
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : 'Failed to start model download.';
+      showToast({ title: 'Model Download Failed', message, variant: 'critical' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCancelPullJob = async () => {
+    if (!activePullJob) {
+      return;
+    }
+    setBusyAction('pull-cancel');
+    try {
+      const cancelled = await apiClient.cancelOllamaPullJob(activePullJob.pull_id);
+      setActivePullJob(cancelled);
+      showToast({
+        title: 'Download Cancelled',
+        message: cancelled.progress_message,
+        variant: 'default',
+      });
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : 'Failed to cancel download.';
+      showToast({ title: 'Cancel Failed', message, variant: 'critical' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConfirmDeleteModel = async () => {
+    if (!pendingDeleteModel) {
+      return;
+    }
+    const target = pendingDeleteModel;
+    setBusyAction(`delete-model-${target}`);
+    try {
+      const res = await apiClient.deleteOllamaModel(target, true);
+      setPendingDeleteModel(null);
+      showToast({
+        title: 'Model Deleted',
         message: res.message,
         variant: 'default',
       });
-      setPullModelInput('');
-      setPendingPullModel(null);
       await handleRefreshModels('ollama', true);
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : 'Model download failed.';
-      showToast({ title: 'Model Download Failed', message, variant: 'critical' });
+      const message = error instanceof ApiError ? error.message : 'Failed to delete model.';
+      showToast({ title: 'Model Deletion Failed', message, variant: 'critical' });
     } finally {
-      setIsPulling(false);
+      setBusyAction(null);
     }
   };
 
@@ -493,16 +718,23 @@ export function AIProviderSettings() {
     if (!testPrompt.trim()) {
       return;
     }
+    testAbortRef.current?.abort();
+    const controller = new AbortController();
+    testAbortRef.current = controller;
+
     setBusyAction('generate-test');
     setTestOutput('');
     setTestMeta(null);
+    setTestError(null);
     setLastQuotaAlert(null);
+    const startedMs = performance.now();
 
     try {
       if (testStreamMode && !testJsonMode) {
         let collected = '';
         let modelName = '';
         let providerName = '';
+        let usageText = '';
         await apiClient.streamAITest(
           {
             prompt: testPrompt.trim(),
@@ -519,18 +751,26 @@ export function AIProviderSettings() {
               collected += frame.delta ?? '';
               modelName = frame.model ?? modelName;
               providerName = frame.provider_id ?? providerName;
+              if (frame.usage?.total_tokens) {
+                usageText = `, ${frame.usage.total_tokens} tokens`;
+              }
               setTestOutput(collected);
             }
           },
+          controller.signal,
         );
+        const durationMs = Math.round(performance.now() - startedMs);
         setTestMeta(
-          `Stream completed (${providerName || activeProvider?.provider_id} / ${modelName})`,
+          `Completed in ${durationMs}ms (${providerName || activeProvider?.provider_id} / ${modelName || activeProvider?.selected_model || 'default'}${usageText})`,
         );
       } else {
-        const res = await apiClient.generateAITest({
-          prompt: testPrompt.trim(),
-          response_format: testJsonMode ? 'json' : 'text',
-        });
+        const res = await apiClient.generateAITest(
+          {
+            prompt: testPrompt.trim(),
+            response_format: testJsonMode ? 'json' : 'text',
+          },
+          controller.signal,
+        );
         setTestOutput(
           res.structured_output ? JSON.stringify(res.structured_output, null, 2) : res.content,
         );
@@ -540,16 +780,35 @@ export function AIProviderSettings() {
         );
       }
     } catch (error) {
-      const apiErr = error instanceof ApiError ? error : null;
-      const message = apiErr ? apiErr.message : 'AI generation failed.';
-      if (apiErr?.code === 'FREE_QUOTA_EXHAUSTED') {
-        setLastQuotaAlert(message);
+      const isCancelled =
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === 'AbortError');
+      if (isCancelled) {
+        setTestError('Inference request cancelled by user.');
+        setTestMeta('Cancelled');
+        showToast({
+          title: 'Inference Cancelled',
+          message: 'Stopped pending AI inference request.',
+          variant: 'default',
+        });
+      } else {
+        const apiErr = error instanceof ApiError ? error : null;
+        const message = apiErr ? apiErr.message : 'AI generation failed.';
+        setTestError(message);
+        if (apiErr?.code === 'FREE_QUOTA_EXHAUSTED') {
+          setLastQuotaAlert(message);
+        }
+        showToast({ title: 'AI Generation Failed', message, variant: 'critical' });
+        await loadAIState();
       }
-      showToast({ title: 'AI Generation Failed', message, variant: 'critical' });
-      await loadAIState();
     } finally {
+      testAbortRef.current = null;
       setBusyAction(null);
     }
+  };
+
+  const handleCancelTestPrompt = () => {
+    testAbortRef.current?.abort();
   };
 
   if (isLoading) {
@@ -741,19 +1000,57 @@ export function AIProviderSettings() {
                     {provider.pricing_category.toUpperCase()}
                   </span>
                   <span className="ai-settings__tag mono">{authStatusLabel(provider)}</span>
+                  {provider.provider_id === 'ollama' && provider.ollama_installed !== null && (
+                    <span className="ai-settings__tag mono">
+                      {provider.ollama_installed ? 'BINARY DETECTED' : 'NOT INSTALLED'}
+                    </span>
+                  )}
                 </div>
 
                 <div className="ai-settings__provider-stats mono">
+                  {provider.provider_id === 'ollama' && (
+                    <div>
+                      Endpoint:{' '}
+                      <strong>
+                        {String(provider.configuration?.base_url ?? 'http://127.0.0.1:11434')}
+                      </strong>
+                    </div>
+                  )}
                   <div>
-                    Model:{' '}
+                    Active Model:{' '}
                     <strong>
                       {provider.selected_model ??
                         (meta ? meta.defaultModelHint : 'None selected')}
                     </strong>
+                    {provider.provider_id === 'ollama' &&
+                      provider.selected_model &&
+                      provider.selected_model_available === false && (
+                        <span> (MISSING LOCALLY)</span>
+                      )}
                   </div>
                   <div>Last Connected: {formatTimestamp(provider.last_connected_at)}</div>
-                  <div>Timeout: {provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s</div>
+                  <div>
+                    Timeouts:{' '}
+                    {provider.provider_id === 'ollama'
+                      ? `connect ${provider.connect_timeout_seconds ?? 10}s / inference ${provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s`
+                      : `${provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s`}
+                  </div>
                 </div>
+
+                {provider.provider_id === 'ollama' &&
+                  provider.selected_model &&
+                  provider.selected_model_available === false && (
+                    <p className="ai-settings__warning-line mono" role="status">
+                      Selected model &apos;{provider.selected_model}&apos; is not currently
+                      installed locally. Select another model or pull it below.
+                    </p>
+                  )}
+
+                {provider.provider_id === 'ollama' && provider.ollama_installed === false && (
+                  <p className="ai-settings__note mono">
+                    Windows install: https://ollama.com/download/windows (never auto-installed)
+                  </p>
+                )}
 
                 {provider.last_error && (
                   <p className="ai-settings__error-line mono" role="status">
@@ -774,6 +1071,16 @@ export function AIProviderSettings() {
                   >
                     {isSelected ? 'Default Provider' : `Set ${meta ? meta.title : 'Ollama'} Default`}
                   </button>
+                  {provider.provider_id === 'ollama' && (
+                    <button
+                      type="button"
+                      className="settings-page__secondary-btn"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleConnectProvider('ollama')}
+                    >
+                      {busyAction === 'connect-ollama' ? 'Connecting...' : 'Connect'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="settings-page__secondary-btn"
@@ -821,25 +1128,118 @@ export function AIProviderSettings() {
                   <div className="ai-settings__config-drawer">
                     {provider.provider_id === 'ollama' ? (
                       <form
-                        className="ai-settings__form-row"
-                        onSubmit={(e) => void handleSaveOllamaUrl(e)}
+                        className="ai-settings__config-drawer"
+                        onSubmit={(e) => void handleSaveOllamaConfig(e)}
                       >
-                        <input
-                          type="url"
-                          className="ai-settings__input mono"
-                          aria-label="Ollama server URL"
-                          placeholder="http://localhost:11434"
-                          value={ollamaUrl}
-                          onChange={(e) => setOllamaUrl(e.target.value)}
-                          required
-                        />
-                        <button
-                          type="submit"
-                          className="settings-page__secondary-btn"
-                          disabled={busyAction !== null}
-                        >
-                          {busyAction === 'ollama-url' ? 'Saving...' : 'Save URL'}
-                        </button>
+                        <div className="ai-settings__field">
+                          <label htmlFor="ollama-base-url">Service Endpoint (Loopback Only)</label>
+                          <input
+                            id="ollama-base-url"
+                            type="url"
+                            className="ai-settings__input mono"
+                            aria-label="Ollama server URL"
+                            placeholder="http://127.0.0.1:11434"
+                            value={ollamaUrl}
+                            onChange={(e) => {
+                              ollamaFormDirtyRef.current = true;
+                              setOllamaUrl(e.target.value);
+                            }}
+                            required
+                          />
+                        </div>
+
+                        <div className="ai-settings__field-grid">
+                          <div className="ai-settings__field">
+                            <label htmlFor="ollama-connect-timeout">Connection Timeout (s)</label>
+                            <input
+                              id="ollama-connect-timeout"
+                              type="number"
+                              min={1}
+                              max={60}
+                              step="any"
+                              className="ai-settings__input mono"
+                              aria-label="Ollama connection timeout seconds"
+                              value={ollamaConnectTimeout}
+                              onChange={(e) => {
+                                ollamaFormDirtyRef.current = true;
+                                setOllamaConnectTimeout(e.target.value);
+                              }}
+                            />
+                          </div>
+                          <div className="ai-settings__field">
+                            <label htmlFor="ollama-inference-timeout">Inference Timeout (s)</label>
+                            <input
+                              id="ollama-inference-timeout"
+                              type="number"
+                              min={1}
+                              max={600}
+                              step="any"
+                              className="ai-settings__input mono"
+                              aria-label="Ollama timeout seconds"
+                              value={ollamaInferenceTimeout}
+                              onChange={(e) => {
+                                ollamaFormDirtyRef.current = true;
+                                setOllamaInferenceTimeout(e.target.value);
+                              }}
+                            />
+                          </div>
+                          <div className="ai-settings__field">
+                            <label htmlFor="ollama-temperature">Default Temperature (0–2)</label>
+                            <input
+                              id="ollama-temperature"
+                              type="number"
+                              min={0}
+                              max={2}
+                              step="any"
+                              className="ai-settings__input mono"
+                              aria-label="Ollama default temperature"
+                              value={ollamaTemperature}
+                              onChange={(e) => {
+                                ollamaFormDirtyRef.current = true;
+                                setOllamaTemperature(e.target.value);
+                              }}
+                            />
+                          </div>
+                          <div className="ai-settings__field">
+                            <label htmlFor="ollama-max-tokens">Max Output Tokens</label>
+                            <input
+                              id="ollama-max-tokens"
+                              type="number"
+                              min={1}
+                              max={32768}
+                              step={1}
+                              placeholder="Model default"
+                              className="ai-settings__input mono"
+                              aria-label="Ollama max output tokens"
+                              value={ollamaMaxTokens}
+                              onChange={(e) => {
+                                ollamaFormDirtyRef.current = true;
+                                setOllamaMaxTokens(e.target.value);
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="ai-settings__form-row">
+                          <label className="ai-settings__checkbox-label">
+                            <input
+                              type="checkbox"
+                              checked={ollamaStreamDefault}
+                              onChange={(e) => {
+                                ollamaFormDirtyRef.current = true;
+                                setOllamaStreamDefault(e.target.checked);
+                              }}
+                            />
+                            Stream Ollama responses by default
+                          </label>
+                          <button
+                            type="submit"
+                            className="settings-page__secondary-btn"
+                            disabled={busyAction !== null}
+                          >
+                            {busyAction === 'ollama-config' ? 'Saving...' : 'Save Configuration'}
+                          </button>
+                        </div>
                       </form>
                     ) : (
                       meta && (
@@ -928,38 +1328,40 @@ export function AIProviderSettings() {
                       </button>
                     </div>
 
-                    {/* Per-provider timeout control */}
-                    <div className="ai-settings__form-row">
-                      <label className="ai-settings__note mono" htmlFor={`timeout-${provider.provider_id}`}>
-                        Timeout (s):
-                      </label>
-                      <input
-                        id={`timeout-${provider.provider_id}`}
-                        type="number"
-                        min={1}
-                        max={600}
-                        step={1}
-                        className="ai-settings__input ai-settings__input--compact mono"
-                        aria-label={`${provider.provider_name} timeout seconds`}
-                        value={timeoutInputs[provider.provider_id] ?? '60'}
-                        onChange={(e) =>
-                          setTimeoutInputs((prev) => ({
-                            ...prev,
-                            [provider.provider_id]: e.target.value,
-                          }))
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="settings-page__secondary-btn"
-                        disabled={busyAction !== null}
-                        onClick={() => void handleSaveTimeout(provider.provider_id)}
-                      >
-                        {busyAction === `timeout-${provider.provider_id}`
-                          ? 'Saving...'
-                          : 'Save Timeout'}
-                      </button>
-                    </div>
+                    {/* Per-provider timeout control (cloud providers) */}
+                    {provider.provider_id !== 'ollama' && (
+                      <div className="ai-settings__form-row">
+                        <label className="ai-settings__note mono" htmlFor={`timeout-${provider.provider_id}`}>
+                          Timeout (s):
+                        </label>
+                        <input
+                          id={`timeout-${provider.provider_id}`}
+                          type="number"
+                          min={1}
+                          max={600}
+                          step={1}
+                          className="ai-settings__input ai-settings__input--compact mono"
+                          aria-label={`${provider.provider_name} timeout seconds`}
+                          value={timeoutInputs[provider.provider_id] ?? '60'}
+                          onChange={(e) =>
+                            setTimeoutInputs((prev) => ({
+                              ...prev,
+                              [provider.provider_id]: e.target.value,
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="settings-page__secondary-btn"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleSaveTimeout(provider.provider_id)}
+                        >
+                          {busyAction === `timeout-${provider.provider_id}`
+                            ? 'Saving...'
+                            : 'Save Timeout'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </article>
@@ -973,12 +1375,75 @@ export function AIProviderSettings() {
         <section className="settings-page__panel">
           <div className="settings-page__header">
             <h2>Ollama Local Model Manager</h2>
-            <span className="settings-page__hint">
-              Explicit download consent · CLI fallback: <code className="mono">ollama pull llama3.2:3b</code>
-            </span>
+            <button
+              type="button"
+              className="settings-page__secondary-btn"
+              disabled={busyAction !== null || !ollamaProvider.is_enabled}
+              onClick={() => void handleRefreshModels('ollama')}
+            >
+              {busyAction === 'models-ollama' ? 'Refreshing...' : 'Refresh Installed Models'}
+            </button>
           </div>
 
           <div className="ai-settings__hardware">
+            {/* Installed models list */}
+            {modelsByProvider.ollama ? (
+              modelsByProvider.ollama.models.length === 0 ? (
+                <p className="ai-settings__note">
+                  No local Ollama models are installed yet. Pull a model below or run{' '}
+                  <code className="mono">ollama pull llama3.2:1b</code>.
+                </p>
+              ) : (
+                <div className="ai-settings__installed-list" aria-label="Installed Ollama models">
+                  {modelsByProvider.ollama.models.map((model) => {
+                    const isModelActive = ollamaProvider.selected_model === model.id;
+                    return (
+                      <div
+                        key={model.id}
+                        className={`ai-settings__installed-row ${
+                          isModelActive ? 'ai-settings__installed-row--active' : ''
+                        }`}
+                      >
+                        <div className="ai-settings__installed-info">
+                          <span className="mono">
+                            <strong>{model.name}</strong> ({model.id})
+                          </span>
+                          <span className="ai-settings__note mono">
+                            {formatBytes(model.size_bytes)}
+                            {model.parameter_size ? ` · ${model.parameter_size}` : ''}
+                            {model.quantization ? ` · ${model.quantization}` : ''}
+                          </span>
+                        </div>
+                        <div className="ai-settings__installed-actions">
+                          <button
+                            type="button"
+                            className="settings-page__secondary-btn"
+                            disabled={isModelActive || busyAction !== null}
+                            onClick={() => void handleSelectModel('ollama', model.id)}
+                          >
+                            {isModelActive ? 'Active Model' : 'Use Model'}
+                          </button>
+                          <button
+                            type="button"
+                            className="settings-page__danger-btn"
+                            disabled={busyAction !== null || isPulling}
+                            onClick={() => setPendingDeleteModel(model.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : (
+              <p className="ai-settings__note">
+                Click <strong>Connect</strong>, <strong>Test Connection</strong>, or{' '}
+                <strong>Refresh Installed Models</strong> to inspect local Ollama models.
+              </p>
+            )}
+
             <div className="ai-settings__form-row">
               <input
                 type="text"
@@ -997,6 +1462,44 @@ export function AIProviderSettings() {
                 Download Model...
               </button>
             </div>
+
+            {activePullJob && (
+              <div className="ai-settings__progress-card" role="status" aria-label="Model download progress">
+                <div className="ai-settings__progress-header">
+                  <span className="mono">
+                    <strong>{activePullJob.model}</strong> · {activePullJob.status.toUpperCase()} (
+                    {activePullJob.percent.toFixed(1)}%)
+                  </span>
+                  {isPulling && (
+                    <button
+                      type="button"
+                      className="settings-page__danger-btn"
+                      disabled={busyAction === 'pull-cancel'}
+                      onClick={() => void handleCancelPullJob()}
+                    >
+                      Cancel Download
+                    </button>
+                  )}
+                </div>
+                <div className="ai-settings__progress-track">
+                  <div
+                    className="ai-settings__progress-fill"
+                    style={{ width: `${Math.min(100, Math.max(0, activePullJob.percent))}%` }}
+                  />
+                </div>
+                <span className="ai-settings__note mono">
+                  {activePullJob.progress_message}
+                  {activePullJob.total_bytes
+                    ? ` · ${formatBytes(activePullJob.completed_bytes)} / ${formatBytes(
+                        activePullJob.total_bytes,
+                      )}`
+                    : ''}
+                </span>
+                {activePullJob.error && (
+                  <p className="ai-settings__error-line mono">{activePullJob.error}</p>
+                )}
+              </div>
+            )}
 
             {modelsByProvider.ollama?.hardware && (
               <>
@@ -1057,8 +1560,11 @@ export function AIProviderSettings() {
               <input
                 type="checkbox"
                 checked={testStreamMode}
-                onChange={(e) => setTestStreamMode(e.target.checked)}
-                disabled={testJsonMode}
+                onChange={(e) => {
+                  testStreamTouchedRef.current = true;
+                  setTestStreamMode(e.target.checked);
+                }}
+                disabled={testJsonMode || busyAction === 'generate-test'}
               />
               Stream chunks
             </label>
@@ -1066,6 +1572,7 @@ export function AIProviderSettings() {
               <input
                 type="checkbox"
                 checked={testJsonMode}
+                disabled={busyAction === 'generate-test'}
                 onChange={(e) => setTestJsonMode(e.target.checked)}
               />
               Structured JSON output
@@ -1077,11 +1584,25 @@ export function AIProviderSettings() {
             >
               {busyAction === 'generate-test' ? 'Generating...' : 'Run Provider Test'}
             </button>
+            {busyAction === 'generate-test' && (
+              <button
+                type="button"
+                className="settings-page__danger-btn"
+                onClick={handleCancelTestPrompt}
+              >
+                Cancel Request
+              </button>
+            )}
           </div>
         </form>
 
-        {(testOutput || testMeta) && (
+        {(testOutput || testMeta || testError) && (
           <div className="ai-settings__overview">
+            {testError && (
+              <p className="ai-settings__error-line mono" role="alert">
+                {testError}
+              </p>
+            )}
             {testMeta && <span className="ai-settings__note mono">{testMeta}</span>}
             {testOutput && <pre className="ai-settings__output mono">{testOutput}</pre>}
           </div>
@@ -1093,13 +1614,24 @@ export function AIProviderSettings() {
         title={`Download Ollama model '${pendingPullModel ?? ''}'?`}
         description="Large model downloads consume local disk space and bandwidth. Local inference remains free of API charges."
         confirmLabel="Confirm Download"
-        isSubmitting={isPulling}
+        isSubmitting={busyAction === 'pull-start'}
         onConfirm={() => void handleConfirmPullModel()}
         onCancel={() => {
-          if (!isPulling) {
+          if (busyAction !== 'pull-start') {
             setPendingPullModel(null);
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteModel !== null}
+        title={`Delete local Ollama model '${pendingDeleteModel ?? ''}'?`}
+        description="This permanently removes the downloaded model files from local disk. Existing settings will clear if this model is currently selected."
+        confirmLabel="Delete Model"
+        variant="danger"
+        isSubmitting={busyAction !== null && busyAction.startsWith('delete-model-')}
+        onConfirm={() => void handleConfirmDeleteModel()}
+        onCancel={() => setPendingDeleteModel(null)}
       />
 
       <ConfirmDialog

@@ -63,10 +63,14 @@ class ModelRouter:
             else self._provider_manager.get_selected_provider_id(db)
         )
         effective_model = model_id
-        if effective_model is None and self._provider_manager.registry.has_provider(
-            resolved_provider_id
-        ):
-            effective_model = self._provider_manager.get_selected_model_id(db, resolved_provider_id)
+        provider_cfg: dict[str, object] = {}
+        if self._provider_manager.registry.has_provider(resolved_provider_id):
+            row = self._provider_manager.get_provider_row(db, resolved_provider_id)
+            provider_cfg = dict(row.configuration or {})
+            if effective_model is None:
+                effective_model = self._provider_manager.get_selected_model_id(
+                    db, resolved_provider_id
+                )
 
         if self._event_manager is not None:
             self._event_manager.publish_sync(
@@ -79,11 +83,17 @@ class ModelRouter:
                 },
             )
 
+        raw_max_tokens = provider_cfg.get("max_tokens")
+        effective_max_tokens: int | None = None
+        if isinstance(raw_max_tokens, int) and raw_max_tokens > 0:
+            effective_max_tokens = raw_max_tokens
+
         request = AIGenerationRequest(
             system_prompt=system_prompt,
             prompt=user_prompt,
             model=effective_model,
             temperature=temperature,
+            max_tokens=effective_max_tokens,
             response_format="json" if response_format == "json" else "text",
             stream=False,
         )
