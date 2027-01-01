@@ -78,11 +78,19 @@ try {
         throw "Failed to install desktop npm dependencies."
     }
 
-    # Fallback for Node 26 where yauzl/extract-zip in electron's install.js can stall silently
+    # Electron 45+ removes npm postinstall and installs its binary lazily or via install-electron
     $ElectronDir = Join-Path $DesktopDir "node_modules\electron"
     $ElectronExe = Join-Path $ElectronDir "dist\electron.exe"
     if ((Test-Path $ElectronDir) -and (-not (Test-Path $ElectronExe))) {
-        Write-Host "==> Electron binary missing after npm install; checking local Electron cache..." -ForegroundColor Yellow
+        Write-Host "==> Installing Electron binary distribution..." -ForegroundColor Yellow
+        node (Join-Path $ElectronDir "install.js")
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "node_modules/electron/install.js returned exit code $LASTEXITCODE; checking local Electron cache..."
+        }
+    }
+
+    if ((Test-Path $ElectronDir) -and (-not (Test-Path $ElectronExe))) {
+        Write-Host "==> Electron binary still missing; checking local Electron cache..." -ForegroundColor Yellow
         $ElectronPkg = Get-Content (Join-Path $ElectronDir "package.json") -Raw | ConvertFrom-Json
         $ElectronVer = $ElectronPkg.version
         $ZipName = "electron-v$ElectronVer-win32-x64.zip"

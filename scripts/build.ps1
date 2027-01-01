@@ -45,6 +45,14 @@ try {
         throw "Desktop production build failed."
     }
     if ($Package) {
+        $ElectronDistExe = Join-Path $DesktopDir "node_modules\electron\dist\electron.exe"
+        if (-not (Test-Path $ElectronDistExe)) {
+            Write-Host "==> Installing Electron binary distribution..." -ForegroundColor Yellow
+            node node_modules/electron/install.js
+            if ($LASTEXITCODE -ne 0) {
+                throw "Failed to install Electron binary distribution."
+            }
+        }
         Write-Host "==> Generating Windows NSIS installer via electron-builder..." -ForegroundColor Cyan
         npx electron-builder --win nsis --publish never
         if ($LASTEXITCODE -ne 0) {
