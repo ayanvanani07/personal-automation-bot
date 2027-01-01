@@ -11,8 +11,13 @@ class GeminiModelWire(BaseModel):
     name: str
     displayName: str | None = None
     description: str | None = None
+    version: str | None = None
     inputTokenLimit: int | None = None
     outputTokenLimit: int | None = None
+    temperature: float | None = None
+    maxTemperature: float | None = None
+    topP: float | None = None
+    topK: int | None = None
     supportedGenerationMethods: list[str] = Field(default_factory=list)
 
 
@@ -22,6 +27,7 @@ class GeminiModelsListResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     models: list[GeminiModelWire] = Field(default_factory=list)
+    nextPageToken: str | None = None
 
 
 class GeminiPartWire(BaseModel):
@@ -48,6 +54,7 @@ class GeminiCandidateWire(BaseModel):
 
     content: GeminiContentWire | None = None
     finishReason: str | None = None
+    finishMessage: str | None = None
 
 
 class GeminiUsageMetadataWire(BaseModel):

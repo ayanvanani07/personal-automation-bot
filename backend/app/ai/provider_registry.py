@@ -108,6 +108,34 @@ def _build_ollama_provider(
     )
 
 
+def _build_gemini_provider(
+    *,
+    api_key: str | None = None,
+    base_url: str,
+    timeout_seconds: float,
+    connect_timeout_seconds: float = 10.0,
+    default_temperature: float | None = None,
+    default_max_tokens: int | None = None,
+    is_enabled: bool,
+    is_available: bool,
+    selected_model: str | None,
+    transport: httpx2.AsyncBaseTransport | None = None,
+    **_extra: Any,
+) -> AIProvider:
+    return GeminiProvider(
+        api_key=api_key,
+        base_url=base_url,
+        timeout_seconds=timeout_seconds,
+        connect_timeout_seconds=connect_timeout_seconds,
+        default_temperature=default_temperature,
+        default_max_tokens=default_max_tokens,
+        is_enabled=is_enabled,
+        is_available=is_available,
+        selected_model=selected_model,
+        transport=transport,
+    )
+
+
 def _build_cloud_provider(
     provider_cls: type[AIProvider],
     *,
@@ -140,7 +168,7 @@ def _make_cloud_builder(provider_cls: type[AIProvider]) -> ProviderBuilder:
 
 _BUILTIN_BUILDERS: dict[str, ProviderBuilder] = {
     "ollama": _build_ollama_provider,
-    "gemini": _make_cloud_builder(GeminiProvider),
+    "gemini": _build_gemini_provider,
     "groq": _make_cloud_builder(GroqProvider),
     "openrouter": _make_cloud_builder(OpenRouterProvider),
 }

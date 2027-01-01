@@ -32,8 +32,8 @@ const CLOUD_PROVIDER_META: Record<string, CloudProviderUiMeta> = {
     keyLabel: 'Google AI Studio API key',
     keyPlaceholder: 'Paste Google AI Studio Free Tier key (AIza...)',
     keyHint:
-      'Restricted strictly to verified Flash / Flash-Lite Free Tier models. Paid Pro/Ultra/Imagen/Veo endpoints stay blocked.',
-    defaultModelHint: 'gemini-2.5-flash-lite (default if unselected)',
+      'Verified Free Tier models (Flash / Flash-Lite / Hydrogen) subject to Google AI Studio RPM, TPM, and RPD limits (no unlimited free usage guarantee). Keys are encrypted via Windows DPAPI and paid Pro/Ultra/Imagen/Veo endpoints remain blocked.',
+    defaultModelHint: 'Discovered dynamically on connect / refresh',
     bullets: [
       'Cloud AI via Google AI Studio',
       'Free-tier RPM / TPM / RPD limits apply',
@@ -130,6 +130,13 @@ export function AIProviderSettings() {
   const [ollamaStreamDefault, setOllamaStreamDefault] = useState(true);
   const ollamaFormDirtyRef = useRef(false);
 
+  const [geminiConnectTimeout, setGeminiConnectTimeout] = useState('10');
+  const [geminiInferenceTimeout, setGeminiInferenceTimeout] = useState('60');
+  const [geminiTemperature, setGeminiTemperature] = useState('0.2');
+  const [geminiMaxTokens, setGeminiMaxTokens] = useState('');
+  const [geminiStreamDefault, setGeminiStreamDefault] = useState(true);
+  const geminiFormDirtyRef = useRef(false);
+
   const [modelsByProvider, setModelsByProvider] = useState<Record<string, AIModelsListResponse>>({});
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
   const [timeoutInputs, setTimeoutInputs] = useState<Record<string, string>>({});
@@ -140,6 +147,8 @@ export function AIProviderSettings() {
   const [activePullJob, setActivePullJob] = useState<AIOllamaPullJobResponse | null>(null);
   const [pendingDeleteModel, setPendingDeleteModel] = useState<string | null>(null);
 
+  const [pendingRemoveKeyProvider, setPendingRemoveKeyProvider] =
+    useState<AIProviderStatus | null>(null);
   const [pendingDisconnectProvider, setPendingDisconnectProvider] =
     useState<AIProviderStatus | null>(null);
   const [fallbackProviderDraft, setFallbackProviderDraft] = useState<string>('groq');
@@ -190,6 +199,15 @@ export function AIProviderSettings() {
         setOllamaTemperature(String(ollama.temperature ?? configRes.temperature ?? 0.2));
         setOllamaMaxTokens(ollama.max_tokens !== null && ollama.max_tokens !== undefined ? String(ollama.max_tokens) : '');
         setOllamaStreamDefault(ollama.stream_by_default ?? configRes.stream_by_default ?? true);
+      }
+
+      const gemini = providersRes.find((p) => p.provider_id === 'gemini');
+      if (gemini && !geminiFormDirtyRef.current) {
+        setGeminiConnectTimeout(String(gemini.connect_timeout_seconds ?? 10));
+        setGeminiInferenceTimeout(String(gemini.timeout_seconds ?? configRes.timeout_seconds ?? 60));
+        setGeminiTemperature(String(gemini.temperature ?? configRes.temperature ?? 0.2));
+        setGeminiMaxTokens(gemini.max_tokens !== null && gemini.max_tokens !== undefined ? String(gemini.max_tokens) : '');
+        setGeminiStreamDefault(gemini.stream_by_default ?? configRes.stream_by_default ?? true);
       }
 
       if (!testStreamTouchedRef.current) {
@@ -608,15 +626,118 @@ export function AIProviderSettings() {
     try {
       await apiClient.patchAIProvider(providerId, { api_key: trimmed });
       setApiKeyInputs((prev) => ({ ...prev, [providerId]: '' }));
+      setModelsByProvider((prev) => {
+        const next = { ...prev };
+        delete next[providerId];
+        return next;
+      });
       showToast({
         title: 'API Key Encrypted',
-        message: `Stored '${providerId}' key via Windows DPAPI. Run Test Connection to verify access.`,
+        message: `Stored '${providerId}' key via Windows DPAPI. Run Connect or Test Connection to verify access.`,
         variant: 'default',
       });
       await loadAIState();
     } catch (error) {
       const message = error instanceof ApiError ? error.message : 'Failed to save API key.';
       showToast({ title: 'Credential Save Failed', message, variant: 'critical' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConfirmRemoveCloudKey = async () => {
+    if (!pendingRemoveKeyProvider) {
+      return;
+    }
+    const target = pendingRemoveKeyProvider;
+    setBusyAction(`remove-key-${target.provider_id}`);
+    try {
+      await apiClient.patchAIProvider(target.provider_id, { clear_api_key: true });
+      setModelsByProvider((prev) => {
+        const next = { ...prev };
+        delete next[target.provider_id];
+        return next;
+      });
+      setPendingRemoveKeyProvider(null);
+      showToast({
+        title: 'API Key Removed',
+        message: `Deleted encrypted credential for '${target.provider_name}' from Windows DPAPI vault.`,
+        variant: 'default',
+      });
+      await loadAIState();
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : 'Failed to remove API key.';
+      showToast({ title: 'Credential Removal Failed', message, variant: 'critical' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveGeminiConfig = async (event: FormEvent) => {
+    event.preventDefault();
+    const connectT = Number(geminiConnectTimeout);
+    if (!Number.isFinite(connectT) || connectT < 1 || connectT > 60) {
+      showToast({
+        title: 'Invalid Connection Timeout',
+        message: 'Connection timeout must be between 1 and 60 seconds.',
+        variant: 'critical',
+      });
+      return;
+    }
+    const inferT = Number(geminiInferenceTimeout);
+    if (!Number.isFinite(inferT) || inferT < 1 || inferT > 600) {
+      showToast({
+        title: 'Invalid Inference Timeout',
+        message: 'Inference timeout must be between 1 and 600 seconds.',
+        variant: 'critical',
+      });
+      return;
+    }
+    const tempVal = Number(geminiTemperature);
+    if (!Number.isFinite(tempVal) || tempVal < 0 || tempVal > 2) {
+      showToast({
+        title: 'Invalid Temperature',
+        message: 'Temperature must be between 0.0 and 2.0.',
+        variant: 'critical',
+      });
+      return;
+    }
+    let maxTokVal: number | null = null;
+    if (geminiMaxTokens.trim()) {
+      const parsedMax = Number(geminiMaxTokens);
+      if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 32768) {
+        showToast({
+          title: 'Invalid Max Output Tokens',
+          message: 'Max output tokens must be an integer between 1 and 32768.',
+          variant: 'critical',
+        });
+        return;
+      }
+      maxTokVal = parsedMax;
+    }
+
+    setBusyAction('gemini-config');
+    try {
+      await apiClient.patchAIProvider('gemini', {
+        connect_timeout_seconds: connectT,
+        timeout_seconds: inferT,
+        temperature: tempVal,
+        max_tokens: maxTokVal,
+        stream_by_default: geminiStreamDefault,
+      });
+      geminiFormDirtyRef.current = false;
+      if (!testStreamTouchedRef.current && config?.selected_provider_id === 'gemini') {
+        setTestStreamMode(geminiStreamDefault);
+      }
+      showToast({
+        title: 'Gemini Configuration Saved',
+        message: 'Saved independent Google Gemini connection and generation defaults.',
+        variant: 'default',
+      });
+      await loadAIState();
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : 'Invalid Gemini configuration.';
+      showToast({ title: 'Save Configuration Failed', message, variant: 'critical' });
     } finally {
       setBusyAction(null);
     }
@@ -1027,11 +1148,16 @@ export function AIProviderSettings() {
                       provider.selected_model_available === false && (
                         <span> (MISSING LOCALLY)</span>
                       )}
+                    {provider.provider_id === 'gemini' &&
+                      provider.selected_model &&
+                      provider.selected_model_available === false && (
+                        <span> (UNAVAILABLE / DEPRECATED)</span>
+                      )}
                   </div>
                   <div>Last Connected: {formatTimestamp(provider.last_connected_at)}</div>
                   <div>
                     Timeouts:{' '}
-                    {provider.provider_id === 'ollama'
+                    {provider.provider_id === 'ollama' || provider.provider_id === 'gemini'
                       ? `connect ${provider.connect_timeout_seconds ?? 10}s / inference ${provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s`
                       : `${provider.timeout_seconds ?? config?.timeout_seconds ?? 60}s`}
                   </div>
@@ -1046,9 +1172,25 @@ export function AIProviderSettings() {
                     </p>
                   )}
 
+                {provider.provider_id === 'gemini' &&
+                  provider.selected_model &&
+                  provider.selected_model_available === false && (
+                    <p className="ai-settings__warning-line mono" role="status">
+                      Selected Gemini model &apos;{provider.selected_model}&apos; is deprecated or
+                      unavailable for this key. Click Refresh Models and choose a verified Free Tier
+                      model.
+                    </p>
+                  )}
+
                 {provider.provider_id === 'ollama' && provider.ollama_installed === false && (
                   <p className="ai-settings__note mono">
                     Windows install: https://ollama.com/download/windows (never auto-installed)
+                  </p>
+                )}
+
+                {provider.provider_id === 'gemini' && !provider.has_api_key && (
+                  <p className="ai-settings__note mono">
+                    Free Tier AI Studio key: https://aistudio.google.com/ (RPM/TPM/RPD limits apply)
                   </p>
                 )}
 
@@ -1079,6 +1221,16 @@ export function AIProviderSettings() {
                       onClick={() => void handleConnectProvider('ollama')}
                     >
                       {busyAction === 'connect-ollama' ? 'Connecting...' : 'Connect'}
+                    </button>
+                  )}
+                  {provider.provider_id === 'gemini' && (
+                    <button
+                      type="button"
+                      className="settings-page__secondary-btn"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleConnectProvider('gemini')}
+                    >
+                      {busyAction === 'connect-gemini' ? 'Connecting...' : 'Connect Gemini'}
                     </button>
                   )}
                   <button
@@ -1278,9 +1430,121 @@ export function AIProviderSettings() {
                                   ? 'Replace Key'
                                   : 'Save Key'}
                             </button>
+                            {provider.provider_id === 'gemini' && provider.has_api_key && (
+                              <button
+                                type="button"
+                                className="settings-page__danger-btn"
+                                disabled={busyAction !== null}
+                                onClick={() => setPendingRemoveKeyProvider(provider)}
+                              >
+                                Remove Key
+                              </button>
+                            )}
                           </form>
                         </>
                       )
+                    )}
+
+                    {/* Full Google Gemini runtime configuration */}
+                    {provider.provider_id === 'gemini' && (
+                      <form
+                        className="ai-settings__config-drawer"
+                        onSubmit={(e) => void handleSaveGeminiConfig(e)}
+                      >
+                        <div className="ai-settings__field-grid">
+                          <div className="ai-settings__field">
+                            <label htmlFor="gemini-connect-timeout">Connection Timeout (s)</label>
+                            <input
+                              id="gemini-connect-timeout"
+                              type="number"
+                              min={1}
+                              max={60}
+                              step="any"
+                              className="ai-settings__input mono"
+                              aria-label="Gemini connection timeout seconds"
+                              value={geminiConnectTimeout}
+                              onChange={(e) => {
+                                geminiFormDirtyRef.current = true;
+                                setGeminiConnectTimeout(e.target.value);
+                              }}
+                            />
+                          </div>
+                          <div className="ai-settings__field">
+                            <label htmlFor="gemini-inference-timeout">Inference Timeout (s)</label>
+                            <input
+                              id="gemini-inference-timeout"
+                              type="number"
+                              min={1}
+                              max={600}
+                              step="any"
+                              className="ai-settings__input mono"
+                              aria-label="Gemini timeout seconds"
+                              value={geminiInferenceTimeout}
+                              onChange={(e) => {
+                                geminiFormDirtyRef.current = true;
+                                setGeminiInferenceTimeout(e.target.value);
+                              }}
+                            />
+                          </div>
+                          <div className="ai-settings__field">
+                            <label htmlFor="gemini-temperature">Default Temperature (0–2)</label>
+                            <input
+                              id="gemini-temperature"
+                              type="number"
+                              min={0}
+                              max={2}
+                              step="any"
+                              className="ai-settings__input mono"
+                              aria-label="Gemini default temperature"
+                              value={geminiTemperature}
+                              onChange={(e) => {
+                                geminiFormDirtyRef.current = true;
+                                setGeminiTemperature(e.target.value);
+                              }}
+                            />
+                          </div>
+                          <div className="ai-settings__field">
+                            <label htmlFor="gemini-max-tokens">Max Output Tokens</label>
+                            <input
+                              id="gemini-max-tokens"
+                              type="number"
+                              min={1}
+                              max={32768}
+                              step={1}
+                              placeholder="Model default"
+                              className="ai-settings__input mono"
+                              aria-label="Gemini max output tokens"
+                              value={geminiMaxTokens}
+                              onChange={(e) => {
+                                geminiFormDirtyRef.current = true;
+                                setGeminiMaxTokens(e.target.value);
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <div className="ai-settings__form-row">
+                          <label className="ai-settings__checkbox-label">
+                            <input
+                              type="checkbox"
+                              checked={geminiStreamDefault}
+                              onChange={(e) => {
+                                geminiFormDirtyRef.current = true;
+                                setGeminiStreamDefault(e.target.checked);
+                              }}
+                            />
+                            Stream Gemini responses by default
+                          </label>
+                          <button
+                            type="submit"
+                            className="settings-page__secondary-btn"
+                            disabled={busyAction !== null}
+                          >
+                            {busyAction === 'gemini-config'
+                              ? 'Saving...'
+                              : 'Save Gemini Configuration'}
+                          </button>
+                        </div>
+                      </form>
                     )}
 
                     {/* Model refresh + selection */}
@@ -1328,8 +1592,8 @@ export function AIProviderSettings() {
                       </button>
                     </div>
 
-                    {/* Per-provider timeout control (cloud providers) */}
-                    {provider.provider_id !== 'ollama' && (
+                    {/* Per-provider timeout control (other cloud providers) */}
+                    {provider.provider_id !== 'ollama' && provider.provider_id !== 'gemini' && (
                       <div className="ai-settings__form-row">
                         <label className="ai-settings__note mono" htmlFor={`timeout-${provider.provider_id}`}>
                           Timeout (s):
@@ -1360,6 +1624,57 @@ export function AIProviderSettings() {
                             ? 'Saving...'
                             : 'Save Timeout'}
                         </button>
+                      </div>
+                    )}
+                    {/* Discovered Gemini Free Tier model capabilities & selection */}
+                    {provider.provider_id === 'gemini' && modelState && (
+                      <div className="ai-settings__installed-list" aria-label="Discovered Gemini models">
+                        {discoveredModels.length === 0 ? (
+                          <p className="ai-settings__note">
+                            No verified Free Tier Gemini models returned for this API key.
+                          </p>
+                        ) : (
+                          discoveredModels.map((model) => {
+                            const isModelActive = provider.selected_model === model.id;
+                            const inputLimit = model.details?.input_token_limit;
+                            const outputLimit = model.details?.output_token_limit;
+                            return (
+                              <div
+                                key={model.id}
+                                className={`ai-settings__installed-row ${
+                                  isModelActive ? 'ai-settings__installed-row--active' : ''
+                                }`}
+                              >
+                                <div className="ai-settings__installed-info">
+                                  <span className="mono">
+                                    <strong>{model.name}</strong> ({model.id})
+                                  </span>
+                                  <span className="ai-settings__note mono">
+                                    Free Tier ·
+                                    {typeof inputLimit === 'number'
+                                      ? ` ${inputLimit.toLocaleString()} in`
+                                      : ''}
+                                    {typeof outputLimit === 'number'
+                                      ? ` / ${outputLimit.toLocaleString()} out`
+                                      : ''}
+                                    {model.supports_streaming ? ' · Streaming' : ''}
+                                    {model.supports_structured_output ? ' · JSON Schema' : ''}
+                                  </span>
+                                </div>
+                                <div className="ai-settings__installed-actions">
+                                  <button
+                                    type="button"
+                                    className="settings-page__secondary-btn"
+                                    disabled={isModelActive || busyAction !== null}
+                                    onClick={() => void handleSelectModel('gemini', model.id)}
+                                  >
+                                    {isModelActive ? 'Active Model' : 'Use Model'}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
                     )}
                   </div>
@@ -1632,6 +1947,17 @@ export function AIProviderSettings() {
         isSubmitting={busyAction !== null && busyAction.startsWith('delete-model-')}
         onConfirm={() => void handleConfirmDeleteModel()}
         onCancel={() => setPendingDeleteModel(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingRemoveKeyProvider !== null}
+        title={`Remove stored ${pendingRemoveKeyProvider?.provider_name ?? ''} API key?`}
+        description="This permanently deletes the encrypted API key from the Windows DPAPI vault and resets the provider to UNCONFIGURED."
+        confirmLabel="Remove API Key"
+        variant="danger"
+        isSubmitting={busyAction !== null && busyAction.startsWith('remove-key-')}
+        onConfirm={() => void handleConfirmRemoveCloudKey()}
+        onCancel={() => setPendingRemoveKeyProvider(null)}
       />
 
       <ConfirmDialog

@@ -1,6 +1,7 @@
 """AI configuration constants, verified free-tier rules, and safe config checks."""
 
 import ipaddress
+import re
 import socket
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,6 +27,12 @@ OLLAMA_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 OLLAMA_MAX_STREAM_CHARS = 1_000_000
 OLLAMA_WINDOWS_DOWNLOAD_URL = "https://ollama.com/download/windows"
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+GEMINI_DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
+GEMINI_DEFAULT_INFERENCE_TIMEOUT_SECONDS = 60.0
+GEMINI_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+GEMINI_MAX_STREAM_CHARS = 1_000_000
+GEMINI_API_DOCS_URL = "https://ai.google.dev/gemini-api/docs"
+GEMINI_AI_STUDIO_URL = "https://aistudio.google.com/"
 GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 
@@ -38,7 +45,7 @@ PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
 
 PROVIDER_DEFAULT_MODELS: dict[str, str | None] = {
     OLLAMA_PROVIDER_ID: None,
-    GEMINI_PROVIDER_ID: "gemini-2.5-flash-lite",
+    GEMINI_PROVIDER_ID: None,
     GROQ_PROVIDER_ID: "openai/gpt-oss-20b",
     OPENROUTER_PROVIDER_ID: "openrouter/free",
 }
@@ -69,18 +76,32 @@ INTERNAL_PROVIDER_CONFIG_KEYS: frozenset[str] = frozenset(
 # Official verification timestamp against docs.ollama.com and ai.google.dev/gemini-api/docs/pricing
 FREE_TIER_VERIFICATION_TIMESTAMP = datetime(2026, 12, 30, 0, 0, tzinfo=UTC)
 
-# Explicitly verified Gemini Developer API free-tier model identifiers & flash-lite/flash families.
-# Paid-only tiers (pro, ultra, imagen, veo, specialized image/live endpoints) are excluded.
+# Known Free Tier Gemini Flash / Flash-Lite / Hydrogen model notes (augmented dynamically via GET /v1beta/models).
+# Paid-only tiers (pro, ultra, neon, carbon, imagen, veo, audio/live, embedding) are excluded.
 GEMINI_VERIFIED_FREE_MODELS: dict[str, str] = {
+    "gemini-4-hydrogen": "Lightweight free-tier Gemini Hydrogen model (subject to AI Studio RPM/TPM/RPD caps).",
+    "gemini-3.8-flash": "High-efficiency Gemini 3.8 Flash model subject to free-tier limits.",
+    "gemini-3.6-flash": "Balanced Gemini 3.6 Flash free-tier model.",
+    "gemini-3-flash-preview": "Preview Gemini 3 Flash free-tier model.",
+    "gemini-3.5-flash-lite": "Lightweight Gemini 3.5 Flash-Lite free-tier model.",
+    "gemini-3.1-flash-lite": "Lightweight Gemini 3.1 Flash-Lite free-tier model.",
     "gemini-2.5-flash": "Balanced free-tier multimodal model subject to AI Studio RPM/TPM/RPD limits.",
     "gemini-2.5-flash-lite": "Lightweight low-latency free-tier model with generous free limits.",
-    "gemini-2.0-flash": "Fast general-purpose free-tier Flash model.",
+    "gemini-2.0-flash": "Fast general-purpose Gemini 2.0 Flash free-tier model.",
     "gemini-2.0-flash-001": "Pinned Gemini 2.0 Flash free-tier release.",
     "gemini-2.0-flash-lite": "Lightweight Gemini 2.0 Flash-Lite free-tier model.",
     "gemini-2.0-flash-lite-001": "Pinned Gemini 2.0 Flash-Lite free-tier release.",
-    "gemini-3.5-flash-lite": "Lightweight Gemini 3.5 Flash-Lite free-tier model.",
     "gemini-helium": "Lightweight Gemini Helium free-tier model.",
 }
+
+GEMINI_DEPRECATED_PREFIXES: tuple[str, ...] = (
+    "gemini-1.0",
+    "gemini-1.5",
+)
+
+_GEMINI_FREE_FLASH_FAMILY_RE = re.compile(
+    r"^gemini-(2|3|4)(\.\d+)?-(flash(-lite)?|hydrogen)([.-].*)?$"
+)
 
 GEMINI_PAID_OR_EXCLUDED_MARKERS: tuple[str, ...] = (
     "pro",
@@ -251,6 +272,29 @@ def _is_loopback_ip(ip_text: str) -> bool:
     return bool(unwrapped.is_loopback)
 
 
+def validate_gemini_base_url(
+    raw_url: str,
+    *,
+    field_name: str = "gemini_base_url",
+) -> str:
+    """Validate Google Gemini endpoint URL requiring HTTPS for remote hosts (loopback HTTP allowed in tests)."""
+    normalized = validate_http_base_url(raw_url, field_name=field_name)
+    parsed = urlparse(normalized)
+    if parsed.query or parsed.fragment:
+        raise DomainValidationError(
+            f"Invalid {field_name}: query and fragment components are not permitted.",
+            details={field_name: normalized},
+        )
+    host = (parsed.hostname or "").strip().lower()
+    is_loopback = host == "localhost" or _is_loopback_ip(host)
+    if parsed.scheme != "https" and not is_loopback:
+        raise DomainValidationError(
+            f"Blocked {field_name}: remote Gemini endpoints must use https://.",
+            details={field_name: normalized},
+        )
+    return normalized
+
+
 def validate_ollama_base_url(
     raw_url: str,
     *,
@@ -363,31 +407,48 @@ def is_ollama_local_model_tag(model_name: str) -> bool:
     return not (normalized.endswith((":cloud", "-cloud")) or ":cloud-" in normalized)
 
 
+def classify_gemini_model_tier(
+    model_id: str,
+    supported_methods: list[str] | tuple[str, ...] | None = None,
+    description: str | None = None,
+) -> str:
+    """Classify a Gemini model into 'free_tier_eligible', 'deprecated_or_unavailable', or 'paid_or_excluded'."""
+    normalized = model_id.removeprefix("models/").strip().lower()
+    if not normalized:
+        return "deprecated_or_unavailable"
+
+    if any(marker in normalized for marker in GEMINI_PAID_OR_EXCLUDED_MARKERS):
+        return "paid_or_excluded"
+
+    if normalized.startswith(GEMINI_DEPRECATED_PREFIXES):
+        return "deprecated_or_unavailable"
+
+    desc_lower = (description or "").lower()
+    if any(marker in desc_lower for marker in ("deprecated", "discontinued", "will be shut down", "retired")):
+        return "deprecated_or_unavailable"
+
+    if supported_methods is not None and "generateContent" not in supported_methods:
+        return "deprecated_or_unavailable"
+
+    if normalized in GEMINI_VERIFIED_FREE_MODELS or _GEMINI_FREE_FLASH_FAMILY_RE.match(normalized):
+        return "free_tier_eligible"
+
+    return "paid_or_excluded"
+
+
 def is_gemini_model_free_tier_verified(
     model_id: str,
     supported_methods: list[str] | tuple[str, ...] | None = None,
+    description: str | None = None,
 ) -> bool:
     """Verify a Gemini model is on the curated Free Tier allowlist and supports generateContent."""
-    normalized = model_id.removeprefix("models/").strip().lower()
-    if not normalized:
-        return False
-
-    if supported_methods is not None and "generateContent" not in supported_methods:
-        return False
-
-    if any(marker in normalized for marker in GEMINI_PAID_OR_EXCLUDED_MARKERS):
-        return False
-
-    if normalized in GEMINI_VERIFIED_FREE_MODELS:
-        return True
-
-    # Allow dated/pinned free flash variants (e.g. gemini-2.5-flash-preview-05-20 or -lite)
-    return normalized.startswith(
-        (
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-3.5-flash-lite",
+    return (
+        classify_gemini_model_tier(
+            model_id,
+            supported_methods=supported_methods,
+            description=description,
         )
+        == "free_tier_eligible"
     )
 
 

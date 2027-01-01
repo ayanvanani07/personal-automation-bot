@@ -13,6 +13,7 @@ from app.ai.configuration import (
     AI_SETTING_STREAM_BY_DEFAULT,
     AI_SETTING_TEMPERATURE,
     AI_SETTING_TIMEOUT_SECONDS,
+    GEMINI_DEFAULT_CONNECT_TIMEOUT_SECONDS,
     GEMINI_PROVIDER_ID,
     GROQ_PROVIDER_ID,
     INTERNAL_PROVIDER_CONFIG_KEYS,
@@ -22,10 +23,12 @@ from app.ai.configuration import (
     PROVIDER_DEFAULT_MODELS,
     PROVIDER_SPEC_BY_ID,
     assert_safe_provider_configuration,
+    classify_gemini_model_tier,
     is_gemini_model_free_tier_verified,
     is_groq_chat_model,
     is_ollama_local_model_tag,
     is_openrouter_model_free_tier_verified,
+    validate_gemini_base_url,
     validate_http_base_url,
     validate_ollama_base_url,
 )
@@ -170,20 +173,23 @@ def to_provider_status_response(
         effective_timeout = float(manager.factory.settings.ai_request_timeout_seconds)
 
     raw_connect_timeout = raw_cfg.get("connect_timeout_seconds")
+    default_connect_timeout = (
+        OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS
+        if row.provider_id == OLLAMA_PROVIDER_ID
+        else (
+            GEMINI_DEFAULT_CONNECT_TIMEOUT_SECONDS
+            if row.provider_id == GEMINI_PROVIDER_ID
+            else None
+        )
+    )
     try:
         effective_connect_timeout = (
             float(raw_connect_timeout)
             if raw_connect_timeout is not None
-            else (
-                OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS
-                if row.provider_id == OLLAMA_PROVIDER_ID
-                else None
-            )
+            else default_connect_timeout
         )
     except (TypeError, ValueError):
-        effective_connect_timeout = (
-            OLLAMA_DEFAULT_CONNECT_TIMEOUT_SECONDS if row.provider_id == OLLAMA_PROVIDER_ID else None
-        )
+        effective_connect_timeout = default_connect_timeout
 
     raw_temp = raw_cfg.get("temperature")
     try:
@@ -204,8 +210,13 @@ def to_provider_status_response(
 
     installed_models = raw_cfg.get("installed_models")
     selected_model_available: bool | None = None
-    if row.selected_model and isinstance(installed_models, list):
-        selected_model_available = row.selected_model in installed_models
+    if row.selected_model:
+        if row.provider_id == GEMINI_PROVIDER_ID and not is_gemini_model_free_tier_verified(
+            row.selected_model
+        ):
+            selected_model_available = False
+        elif isinstance(installed_models, list):
+            selected_model_available = row.selected_model in installed_models
 
     ollama_installed: bool | None = None
     if row.provider_id == OLLAMA_PROVIDER_ID:
@@ -258,13 +269,23 @@ def _validate_provider_model_id(provider_id: str, model_id: str) -> str:
     cleaned = model_id.strip()
     if not cleaned:
         raise DomainValidationError("Model identifier cannot be empty.")
-    if provider_id == GEMINI_PROVIDER_ID and not is_gemini_model_free_tier_verified(cleaned):
-        raise AIProviderError(
-            AIErrorCode.PAID_PROVIDER_BLOCKED,
-            f"Gemini model '{cleaned}' is not on the verified Free Tier allowlist and cannot be selected.",
-            provider_id=provider_id,
-            model_id=cleaned,
-        )
+    if provider_id == GEMINI_PROVIDER_ID:
+        tier = classify_gemini_model_tier(cleaned)
+        if tier == "deprecated_or_unavailable":
+            raise AIProviderError(
+                AIErrorCode.MODEL_NOT_AVAILABLE,
+                f"Gemini model '{cleaned}' is deprecated or unsupported for generateContent. "
+                "Refresh models in Settings and select an available model.",
+                provider_id=provider_id,
+                model_id=cleaned,
+            )
+        if tier != "free_tier_eligible":
+            raise AIProviderError(
+                AIErrorCode.PAID_PROVIDER_BLOCKED,
+                f"Gemini model '{cleaned}' is not on the verified Free Tier allowlist and cannot be selected.",
+                provider_id=provider_id,
+                model_id=cleaned,
+            )
     if provider_id == OLLAMA_PROVIDER_ID and not is_ollama_local_model_tag(cleaned):
         raise AIProviderError(
             AIErrorCode.PAID_PROVIDER_BLOCKED,
@@ -331,14 +352,18 @@ def update_provider(
             raise DomainValidationError(
                 f"Provider '{row.provider_id}' operates locally and does not accept API keys."
             )
-        manager.factory.credential_manager.set_secret(entry.metadata.credential_key, payload.api_key.strip())
+        trimmed_key = payload.api_key.strip()
+        if len(trimmed_key) < 6:
+            raise DomainValidationError("API key must contain at least 6 non-whitespace characters.")
+        manager.factory.credential_manager.set_secret(entry.metadata.credential_key, trimmed_key)
         cfg = dict(row.configuration or {})
         cfg.pop("last_error", None)
         cfg.pop("last_error_at", None)
+        cfg.pop("installed_models", None)
         row.configuration = cfg or None
         row.is_available = False
         row.connection_status = ProviderConnectionStatus.UNKNOWN.value
-        row.connection_message = "API key saved securely. Run Test Connection to verify access."
+        row.connection_message = "API key saved securely. Run Connect or Test Connection to verify access."
     elif payload.clear_api_key:
         if not row.requires_api_key or not entry.metadata.credential_key:
             raise DomainValidationError(
@@ -369,20 +394,22 @@ def update_provider(
     if "configuration" in fields and payload.configuration is not None:
         safe_cfg = assert_safe_provider_configuration(payload.configuration) or {}
         if safe_cfg.get("base_url"):
-            safe_cfg["base_url"] = (
-                validate_ollama_base_url(str(safe_cfg["base_url"]))
-                if row.provider_id == OLLAMA_PROVIDER_ID
-                else validate_http_base_url(str(safe_cfg["base_url"]))
-            )
+            if row.provider_id == OLLAMA_PROVIDER_ID:
+                safe_cfg["base_url"] = validate_ollama_base_url(str(safe_cfg["base_url"]))
+            elif row.provider_id == GEMINI_PROVIDER_ID:
+                safe_cfg["base_url"] = validate_gemini_base_url(str(safe_cfg["base_url"]))
+            else:
+                safe_cfg["base_url"] = validate_http_base_url(str(safe_cfg["base_url"]))
         config.update(safe_cfg)
         row.configuration = config
 
     if "base_url" in fields and payload.base_url is not None:
-        normalized_url = (
-            validate_ollama_base_url(payload.base_url)
-            if row.provider_id == OLLAMA_PROVIDER_ID
-            else validate_http_base_url(payload.base_url)
-        )
+        if row.provider_id == OLLAMA_PROVIDER_ID:
+            normalized_url = validate_ollama_base_url(payload.base_url)
+        elif row.provider_id == GEMINI_PROVIDER_ID:
+            normalized_url = validate_gemini_base_url(payload.base_url)
+        else:
+            normalized_url = validate_http_base_url(payload.base_url)
         config["base_url"] = normalized_url
         row.configuration = config
         row.is_available = False

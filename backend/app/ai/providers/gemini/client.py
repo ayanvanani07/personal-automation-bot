@@ -1,5 +1,6 @@
 """Async HTTP client for Google Gemini Developer API free-tier inference."""
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -8,10 +9,16 @@ from typing import Any
 import httpx2
 
 from app.ai.configuration import (
+    GEMINI_API_DOCS_URL,
     GEMINI_DEFAULT_BASE_URL,
+    GEMINI_DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    GEMINI_DEFAULT_INFERENCE_TIMEOUT_SECONDS,
+    GEMINI_MAX_RESPONSE_BYTES,
+    GEMINI_MAX_STREAM_CHARS,
     GEMINI_PROVIDER_ID,
-    is_gemini_model_free_tier_verified,
-    validate_http_base_url,
+    GEMINI_VERIFIED_FREE_MODELS,
+    classify_gemini_model_tier,
+    validate_gemini_base_url,
 )
 from app.ai.exceptions import AIProviderError
 from app.ai.models import (
@@ -40,12 +47,18 @@ class GeminiClient:
         *,
         api_key: str | None,
         base_url: str = GEMINI_DEFAULT_BASE_URL,
-        timeout_seconds: float = 60.0,
+        timeout_seconds: float = GEMINI_DEFAULT_INFERENCE_TIMEOUT_SECONDS,
+        connect_timeout_seconds: float = GEMINI_DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        default_temperature: float | None = None,
+        default_max_tokens: int | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip() if api_key else ""
-        self.base_url = validate_http_base_url(base_url, field_name="gemini_base_url")
-        self.timeout_seconds = timeout_seconds
+        self.base_url = validate_gemini_base_url(base_url, field_name="gemini_base_url")
+        self.timeout_seconds = max(1.0, float(timeout_seconds))
+        self.connect_timeout_seconds = max(1.0, float(connect_timeout_seconds))
+        self.default_temperature = default_temperature
+        self.default_max_tokens = default_max_tokens
         self._transport = transport
 
     def _secrets(self) -> tuple[str, ...]:
@@ -62,12 +75,13 @@ class GeminiClient:
 
     def _build_client(self, timeout_seconds: float | None = None) -> httpx2.AsyncClient:
         api_key = self._require_api_key()
-        effective_timeout = timeout_seconds or self.timeout_seconds
+        effective_timeout = max(1.0, float(timeout_seconds or self.timeout_seconds))
+        effective_connect = min(max(1.0, float(self.connect_timeout_seconds)), effective_timeout)
         timeout = httpx2.Timeout(
-            connect=min(10.0, effective_timeout),
+            connect=effective_connect,
             read=effective_timeout,
             write=min(15.0, effective_timeout),
-            pool=min(10.0, effective_timeout),
+            pool=effective_connect,
         )
         return httpx2.AsyncClient(
             base_url=self.base_url,
@@ -77,30 +91,68 @@ class GeminiClient:
                 "Content-Type": "application/json",
             },
             transport=self._transport,
+            trust_env=False,
         )
+
+    def _parse_bounded_json(self, raw_bytes: bytes, *, context: str, model_id: str | None = None) -> Any:
+        if len(raw_bytes) > GEMINI_MAX_RESPONSE_BYTES:
+            raise AIProviderError(
+                AIErrorCode.INVALID_RESPONSE,
+                f"Google Gemini {context} response exceeded the {GEMINI_MAX_RESPONSE_BYTES} byte limit.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=self._secrets(),
+            )
+        try:
+            return json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise AIProviderError(
+                AIErrorCode.INVALID_RESPONSE,
+                f"Google Gemini returned malformed JSON from {context}.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=self._secrets(),
+            ) from exc
 
     def _assert_free_tier_model(self, model_id: str) -> str:
         normalized = model_id.removeprefix("models/").strip()
-        if not is_gemini_model_free_tier_verified(normalized):
+        tier = classify_gemini_model_tier(normalized)
+        if tier == "deprecated_or_unavailable":
+            raise AIProviderError(
+                AIErrorCode.MODEL_NOT_AVAILABLE,
+                f"Gemini model '{normalized}' is deprecated or unsupported for generateContent. "
+                "Refresh models in Settings to select a current Free Tier model.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=normalized,
+                secrets_to_scrub=self._secrets(),
+            )
+        if tier != "free_tier_eligible":
             raise AIProviderError(
                 AIErrorCode.PAID_PROVIDER_BLOCKED,
                 f"Gemini model '{normalized}' is not on the verified Free Tier allowlist and is blocked "
-                "under the zero-cost policy. Select a verified Flash or Flash-Lite model, or switch to Ollama.",
+                "under the zero-cost policy. Select a verified Flash/Flash-Lite/Hydrogen model, or switch to Ollama.",
                 provider_id=GEMINI_PROVIDER_ID,
                 model_id=normalized,
                 secrets_to_scrub=self._secrets(),
             )
         return normalized
 
-    def _extract_error_detail(self, body_text: str) -> tuple[str, str]:
+    def _extract_error_detail(self, body_text: str) -> tuple[str, str, str]:
         try:
             parsed = json.loads(body_text)
             if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
                 err_obj = parsed["error"]
-                return str(err_obj.get("status", "")), str(err_obj.get("message", ""))
+                reason = ""
+                details = err_obj.get("details")
+                if isinstance(details, list):
+                    for item in details:
+                        if isinstance(item, dict) and item.get("reason"):
+                            reason = str(item["reason"])
+                            break
+                return str(err_obj.get("status", "")), str(err_obj.get("message", "")), reason
         except json.JSONDecodeError:
             pass
-        return "", body_text.strip()
+        return "", body_text.strip(), ""
 
     def _map_http_error(
         self,
@@ -109,23 +161,54 @@ class GeminiClient:
         *,
         model_id: str | None = None,
     ) -> AIProviderError:
-        upstream_status, upstream_msg = self._extract_error_detail(body_text)
-        lowered = f"{upstream_status} {upstream_msg}".lower()
+        upstream_status, upstream_msg, upstream_reason = self._extract_error_detail(body_text)
+        lowered = f"{upstream_status} {upstream_reason} {upstream_msg}".lower()
         secrets = self._secrets()
 
-        if status_code in {401, 403}:
-            if "billing" in lowered or "paid" in lowered:
-                return AIProviderError(
-                    AIErrorCode.PAID_PROVIDER_BLOCKED,
-                    "Google Gemini rejected this request because billing or a paid tier is required. "
-                    "Paid usage is blocked by the zero-cost policy.",
-                    provider_id=GEMINI_PROVIDER_ID,
-                    model_id=model_id,
-                    secrets_to_scrub=secrets,
-                )
+        if "billing" in lowered or "paid tier" in lowered or "enable billing" in lowered:
+            return AIProviderError(
+                AIErrorCode.PAID_PROVIDER_BLOCKED,
+                "Google Gemini rejected this request because billing or a paid tier is required. "
+                "Paid usage is blocked by the zero-cost policy.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=secrets,
+            )
+
+        auth_markers = (
+            "api_key_invalid",
+            "api_key_expired",
+            "api key not valid",
+            "api key expired",
+            "invalid api key",
+            "permission denied",
+            "unauthenticated",
+            "revoked",
+        )
+        if status_code in {401, 403} or (status_code == 400 and any(m in lowered for m in auth_markers)):
             return AIProviderError(
                 AIErrorCode.AUTHENTICATION_FAILED,
-                "Google Gemini authentication failed. Verify your AI Studio API key in Settings.",
+                "Google Gemini authentication failed (invalid, expired, or revoked API key). "
+                "Verify or replace your Google AI Studio API key in Settings.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=secrets,
+            )
+
+        if status_code == 400 and any(
+            m in lowered
+            for m in (
+                "not supported for generatecontent",
+                "is deprecated",
+                "no longer available",
+                "not found for api version",
+                "unknown model",
+            )
+        ):
+            return AIProviderError(
+                AIErrorCode.MODEL_NOT_AVAILABLE,
+                f"Gemini model '{model_id or 'requested'}' is unavailable or deprecated for generateContent. "
+                "Refresh models in Settings and select a current Free Tier model.",
                 provider_id=GEMINI_PROVIDER_ID,
                 model_id=model_id,
                 secrets_to_scrub=secrets,
@@ -134,7 +217,7 @@ class GeminiClient:
         if status_code == 404:
             return AIProviderError(
                 AIErrorCode.MODEL_NOT_FOUND,
-                f"Gemini model '{model_id or 'requested'}' was not found upstream.",
+                f"Gemini model '{model_id or 'requested'}' was not found upstream (or may have been deprecated).",
                 provider_id=GEMINI_PROVIDER_ID,
                 model_id=model_id,
                 secrets_to_scrub=secrets,
@@ -169,20 +252,29 @@ class GeminiClient:
 
     def _to_model_info(self, wire: GeminiModelWire) -> AIModelInfo:
         normalized_id = wire.name.removeprefix("models/").strip()
+        free_note = GEMINI_VERIFIED_FREE_MODELS.get(
+            normalized_id.lower(),
+            "Free-tier eligible Gemini model (subject to Google AI Studio RPM/TPM/RPD limits; not unlimited).",
+        )
         return AIModelInfo(
             id=normalized_id,
             name=wire.displayName or normalized_id,
             provider_id=GEMINI_PROVIDER_ID,
-            description=wire.description,
+            description=wire.description or free_note,
             context_window=wire.inputTokenLimit,
             is_free_tier_verified=True,
             supports_streaming=True,
             supports_structured_output=True,
             details={
                 "resource_name": wire.name,
+                "version": wire.version,
                 "input_token_limit": wire.inputTokenLimit,
                 "output_token_limit": wire.outputTokenLimit,
                 "supported_methods": wire.supportedGenerationMethods,
+                "supports_system_instruction": True,
+                "tier_status": "free_tier_eligible",
+                "tier_note": free_note,
+                "docs_url": GEMINI_API_DOCS_URL,
             },
         )
 
@@ -202,6 +294,14 @@ class GeminiClient:
         if request.prompt and request.prompt.strip():
             contents.append({"role": "user", "parts": [{"text": request.prompt.strip()}]})
 
+        if not contents:
+            raise AIProviderError(
+                AIErrorCode.INVALID_RESPONSE,
+                "Gemini request requires a non-empty prompt or conversation message.",
+                provider_id=GEMINI_PROVIDER_ID,
+                secrets_to_scrub=self._secrets(),
+            )
+
         payload: dict[str, Any] = {"contents": contents}
         if system_chunks:
             payload["systemInstruction"] = {
@@ -209,10 +309,16 @@ class GeminiClient:
             }
 
         gen_config: dict[str, Any] = {}
-        if request.temperature is not None:
-            gen_config["temperature"] = request.temperature
-        if request.max_tokens is not None:
-            gen_config["maxOutputTokens"] = request.max_tokens
+        effective_temp = (
+            request.temperature if request.temperature is not None else self.default_temperature
+        )
+        effective_max_tokens = (
+            request.max_tokens if request.max_tokens is not None else self.default_max_tokens
+        )
+        if effective_temp is not None:
+            gen_config["temperature"] = effective_temp
+        if effective_max_tokens is not None:
+            gen_config["maxOutputTokens"] = effective_max_tokens
         if request.response_format == "json":
             gen_config["responseMimeType"] = "application/json"
             if request.json_schema:
@@ -246,15 +352,72 @@ class GeminiClient:
         candidate = parsed.candidates[0]
         parts = candidate.content.parts if candidate.content else []
         text = "".join(part.text or "" for part in parts)
+        if not text and candidate.finishReason in {
+            "SAFETY",
+            "RECITATION",
+            "BLOCKLIST",
+            "PROHIBITED_CONTENT",
+            "SPII",
+        }:
+            raise AIProviderError(
+                AIErrorCode.MODEL_NOT_AVAILABLE,
+                f"Gemini blocked generated output ({candidate.finishReason}).",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=model_id,
+                secrets_to_scrub=self._secrets(),
+            )
         return text, candidate.finishReason
 
     async def list_models(self) -> tuple[list[AIModelInfo], int]:
-        """List only Gemini models verified eligible on the Free Tier."""
+        """List Gemini models discovered via GET /v1beta/models restricted to Free Tier eligible models."""
+        collected: list[GeminiModelWire] = []
+        page_token: str | None = None
+
         try:
             async with self._build_client(timeout_seconds=min(20.0, self.timeout_seconds)) as client:
-                resp = await client.get("/models")
+                for _page in range(5):
+                    params: dict[str, Any] = {"pageSize": 100}
+                    if page_token:
+                        params["pageToken"] = page_token
+                    resp = await client.get("/models", params=params)
+                    if resp.status_code >= 400:
+                        raise self._map_http_error(resp.status_code, resp.text)
+
+                    parsed_json = self._parse_bounded_json(resp.content, context="/v1beta/models")
+                    if not isinstance(parsed_json, dict) or (
+                        "models" not in parsed_json and parsed_json != {}
+                    ):
+                        raise AIProviderError(
+                            AIErrorCode.INVALID_RESPONSE,
+                            "Google Gemini returned unexpected JSON schema from /v1beta/models.",
+                            provider_id=GEMINI_PROVIDER_ID,
+                            secrets_to_scrub=self._secrets(),
+                        )
+                    try:
+                        raw = GeminiModelsListResponse.model_validate(parsed_json)
+                    except Exception as exc:
+                        raise AIProviderError(
+                            AIErrorCode.INVALID_RESPONSE,
+                            "Google Gemini returned malformed JSON from /v1beta/models.",
+                            provider_id=GEMINI_PROVIDER_ID,
+                            secrets_to_scrub=self._secrets(),
+                        ) from exc
+
+                    collected.extend(raw.models)
+                    if not raw.nextPageToken:
+                        break
+                    page_token = raw.nextPageToken
+        except asyncio.CancelledError:
+            raise
         except AIProviderError:
             raise
+        except httpx2.ConnectTimeout as exc:
+            raise AIProviderError(
+                AIErrorCode.REQUEST_TIMEOUT,
+                f"Connection to Google Gemini API timed out after {self.connect_timeout_seconds:g}s.",
+                provider_id=GEMINI_PROVIDER_ID,
+                secrets_to_scrub=self._secrets(),
+            ) from exc
         except httpx2.TimeoutException as exc:
             raise AIProviderError(
                 AIErrorCode.REQUEST_TIMEOUT,
@@ -270,24 +433,20 @@ class GeminiClient:
                 secrets_to_scrub=self._secrets(),
             ) from exc
 
-        if resp.status_code >= 400:
-            raise self._map_http_error(resp.status_code, resp.text)
-
-        try:
-            raw = GeminiModelsListResponse.model_validate(resp.json())
-        except Exception as exc:
-            raise AIProviderError(
-                AIErrorCode.INVALID_RESPONSE,
-                "Google Gemini returned malformed JSON from /v1beta/models.",
-                provider_id=GEMINI_PROVIDER_ID,
-                secrets_to_scrub=self._secrets(),
-            ) from exc
-
         eligible: list[AIModelInfo] = []
+        seen_ids: set[str] = set()
         excluded_count = 0
-        for item in raw.models:
-            if is_gemini_model_free_tier_verified(item.name, item.supportedGenerationMethods):
-                eligible.append(self._to_model_info(item))
+        for item in collected:
+            tier = classify_gemini_model_tier(
+                item.name,
+                supported_methods=item.supportedGenerationMethods,
+                description=item.description,
+            )
+            if tier == "free_tier_eligible":
+                info = self._to_model_info(item)
+                if info.id not in seen_ids:
+                    seen_ids.add(info.id)
+                    eligible.append(info)
             else:
                 excluded_count += 1
         return eligible, excluded_count
@@ -365,6 +524,16 @@ class GeminiClient:
                     f"/models/{normalized_model}:generateContent",
                     json=payload,
                 )
+        except asyncio.CancelledError:
+            raise
+        except httpx2.ConnectTimeout as exc:
+            raise AIProviderError(
+                AIErrorCode.REQUEST_TIMEOUT,
+                f"Connection to Google Gemini timed out for model '{normalized_model}'.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=normalized_model,
+                secrets_to_scrub=self._secrets(),
+            ) from exc
         except httpx2.TimeoutException as exc:
             raise AIProviderError(
                 AIErrorCode.REQUEST_TIMEOUT,
@@ -385,8 +554,13 @@ class GeminiClient:
         if resp.status_code >= 400:
             raise self._map_http_error(resp.status_code, resp.text, model_id=normalized_model)
 
+        parsed_json = self._parse_bounded_json(
+            resp.content,
+            context="generateContent",
+            model_id=normalized_model,
+        )
         try:
-            parsed = GeminiGenerateResponse.model_validate(resp.json())
+            parsed = GeminiGenerateResponse.model_validate(parsed_json)
         except Exception as exc:
             raise AIProviderError(
                 AIErrorCode.INVALID_RESPONSE,
@@ -417,7 +591,7 @@ class GeminiClient:
         *,
         model_id: str,
     ) -> AsyncIterator[AIStreamChunk]:
-        """Stream SSE chunks from Gemini streamGenerateContent?alt=sse."""
+        """Stream SSE chunks from Gemini streamGenerateContent?alt=sse with size and cancellation safety."""
         normalized_model = self._assert_free_tier_model(model_id)
         payload = self._build_generate_payload(request)
 
@@ -440,6 +614,7 @@ class GeminiClient:
                         )
 
                     emitted_any = False
+                    streamed_chars = 0
                     async for raw_line in resp.aiter_lines():
                         line = raw_line.strip()
                         if not line or not line.startswith("data:"):
@@ -462,6 +637,15 @@ class GeminiClient:
                             parsed,
                             model_id=normalized_model,
                         )
+                        streamed_chars += len(text)
+                        if streamed_chars > GEMINI_MAX_STREAM_CHARS:
+                            raise AIProviderError(
+                                AIErrorCode.INVALID_RESPONSE,
+                                f"Google Gemini streaming output exceeded the {GEMINI_MAX_STREAM_CHARS} character limit.",
+                                provider_id=GEMINI_PROVIDER_ID,
+                                model_id=normalized_model,
+                                secrets_to_scrub=self._secrets(),
+                            )
                         emitted_any = True
                         usage = None
                         is_done = finish_reason is not None
@@ -487,8 +671,18 @@ class GeminiClient:
                             model_id=normalized_model,
                             secrets_to_scrub=self._secrets(),
                         )
+        except asyncio.CancelledError:
+            raise
         except AIProviderError:
             raise
+        except httpx2.ConnectTimeout as exc:
+            raise AIProviderError(
+                AIErrorCode.REQUEST_TIMEOUT,
+                f"Connection to Google Gemini stream timed out for model '{normalized_model}'.",
+                provider_id=GEMINI_PROVIDER_ID,
+                model_id=normalized_model,
+                secrets_to_scrub=self._secrets(),
+            ) from exc
         except httpx2.TimeoutException as exc:
             raise AIProviderError(
                 AIErrorCode.REQUEST_TIMEOUT,

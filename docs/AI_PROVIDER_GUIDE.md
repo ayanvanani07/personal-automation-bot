@@ -9,7 +9,7 @@ Personal Automation Bot supports **four independent AI providers** unified behin
 | Provider | ID | Deployment | Credential Vault Key | Zero-Cost Policy Enforcement |
 | --- | --- | --- | --- | --- |
 | **Ollama** *(Default Primary)* | `ollama` | Local (`http://127.0.0.1:11434`) | None required | Loopback SSRF-locked local runtime; `:cloud` proxy tags blocked |
-| **Google Gemini** | `gemini` | Cloud (`generativelanguage.googleapis.com/v1beta`) | `ai.gemini.api_key` | Curated Flash / Flash-Lite Free Tier allowlist only; Pro/Ultra/Imagen/Veo blocked (`403`) |
+| **Google Gemini** | `gemini` | Cloud (`generativelanguage.googleapis.com/v1beta`) | `ai.gemini.api_key` | Live `/v1beta/models` discovery (Flash / Flash-Lite / Hydrogen free tier); deprecated (`1.0`/`1.5`) & paid (`Pro`/`Ultra`/`Imagen`/`Veo`) blocked |
 | **Groq** | `groq` | Cloud (`https://api.groq.com/openai/v1`) | `ai.groq.api_key` | Chat endpoints without billing activation; audio/TTS endpoints filtered; org RPM/TPM/TPD limits apply |
 | **OpenRouter** | `openrouter` | Cloud (`https://openrouter.ai/api/v1`) | `ai.openrouter.api_key` | Strictly restricted to `:free` and `openrouter/free` models verified at `$0` prompt & completion pricing |
 
@@ -44,13 +44,13 @@ Official documentation: [https://docs.ollama.com/](https://docs.ollama.com/) | D
 
 ## 3. Google Gemini Setup (Free Tier)
 
-Official documentation: [https://ai.google.dev/gemini-api/docs](https://ai.google.dev/gemini-api/docs)  
+Official documentation: [https://ai.google.dev/gemini-api/docs](https://ai.google.dev/gemini-api/docs) · Setup & troubleshooting: [Gemini Integration Guide](GEMINI_INTEGRATION_GUIDE.md)  
 Pricing & Free Tier reference: [https://ai.google.dev/gemini-api/docs/pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
-1. Sign in to **Google AI Studio** and create a Developer API key (`AIza...`) without linking paid Cloud Billing.
-2. In **Settings -> AI Configuration**, expand **Google Gemini -> Configure**, paste your API key into the write-only password field, and click **Save Key** (encrypted at rest using **Windows DPAPI** under `ai.gemini.api_key`).
-3. Click **Test Connection** to verify authentication and discover verified Free Tier models (e.g., `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`).
-4. Optionally adjust the per-provider **Timeout (s)** and click **Save Timeout** or **Set Google Gemini Default**.
+1. Sign in to **Google AI Studio** ([https://aistudio.google.com/](https://aistudio.google.com/)) and create a Developer API key (`AIza...`) without linking paid Cloud Billing.
+2. In **Settings -> AI Configuration -> Google Gemini**, paste your API key into the write-only password field and click **Save Key** (encrypted at rest using **Windows DPAPI** under `ai.gemini.api_key`; removable via **Remove Key** or **Disconnect**).
+3. Click **Connect Gemini** or **Test Connection** to authenticate via `x-goog-api-key` and dynamically discover current Free Tier models with context/output token limits and capability flags (no unlimited free usage guarantee; RPM/TPM/RPD limits apply).
+4. Configure independent **Connection Timeout (s)**, **Inference Timeout (s)**, **Default Temperature**, **Max Output Tokens**, and **Stream responses by default**, click **Save Gemini Configuration**, or click **Set Google Gemini Default**.
 
 ---
 

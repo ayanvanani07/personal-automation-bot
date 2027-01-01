@@ -2,8 +2,8 @@
 
 A Windows-first personal desktop automation platform built as a modular monorepo combining an **Electron + React + Vite + TypeScript** desktop application with a **Python + FastAPI + SQLAlchemy + Alembic + SQLite** local backend.
 
-> **Current Status — Phase 15.2.1 Local Ollama Integration Complete (`0.14.0-rc.1`)**
-> Phase 15.2.1 completes full **Ollama** local AI lifecycle support alongside **Google Gemini** (free tier), **Groq** (free tier), and **OpenRouter** (`:free` / `openrouter/free` models only) via the unified `AIProvider` & `AIOrchestrator` architecture—complete with `http://127.0.0.1:11434` loopback SSRF enforcement, Windows installation/daemon detection, persisted timeout/temperature/max-token/streaming settings, background model downloads with progress tracking & safe cancellation, explicit-confirmation model deletion, DPAPI cloud vault storage, and opt-in approved cloud fallback (`cloud_fallback_enabled=false` by default). See [Ollama Integration Guide](docs/OLLAMA_INTEGRATION_GUIDE.md) and [Phase 15.2 Multi-Provider AI Report](docs/PHASE15_2_MULTI_PROVIDER_AI_REPORT.md).
+> **Current Status — Phase 15.2.2 Google Gemini Integration Complete (`0.14.0-rc.1`)**
+> Phase 15.2.2 completes full **Google Gemini** free-tier cloud AI integration alongside primary local **Ollama**, plus **Groq** and **OpenRouter** (`:free` / `openrouter/free` models only) via the unified `AIProvider` & `AIOrchestrator` architecture—complete with paginated `GET /v1beta/models` discovery (without stale hardcoded models), HTTPS enforcement, `x-goog-api-key` DPAPI encrypted credential storage, `API_KEY_INVALID` HTTP 400 error mapping, independent connection/inference timeouts & temperature/max-token/streaming defaults, manual Assistant/Settings provider switching with zero silent fallback, and orchestrator plan validation. See [Gemini Integration Guide](docs/GEMINI_INTEGRATION_GUIDE.md), [Ollama Integration Guide](docs/OLLAMA_INTEGRATION_GUIDE.md), and [Phase 15.2 Multi-Provider AI Report](docs/PHASE15_2_MULTI_PROVIDER_AI_REPORT.md).
 
 ---
 
@@ -111,6 +111,7 @@ To stop background dev processes cleanly:
 - [Authenticode Signing Readiness](docs/AUTHENTICODE_SIGNING_READINESS.md)
 - [AI Provider Guide](docs/AI_PROVIDER_GUIDE.md)
 - [Ollama Integration Guide](docs/OLLAMA_INTEGRATION_GUIDE.md)
+- [Gemini Integration Guide](docs/GEMINI_INTEGRATION_GUIDE.md)
 - [AI Orchestration Guide](docs/AI_ORCHESTRATION_GUIDE.md)
 - [Automation Execution Guide](docs/AUTOMATION_EXECUTION_GUIDE.md)
 - [Windows Automation Guide](docs/WINDOWS_AUTOMATION_GUIDE.md)
