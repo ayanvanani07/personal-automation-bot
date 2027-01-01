@@ -50,6 +50,12 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to install backend dependencies."
     }
+
+    Write-Host "==> Installing Playwright Chromium browser..." -ForegroundColor Yellow
+    & $VenvPython -m playwright install chromium --no-progress
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to install Playwright Chromium browser."
+    }
 }
 finally {
     Pop-Location
